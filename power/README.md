@@ -1,5 +1,7 @@
 # ERCOT gas power-burn prototype
 
+**Next-day forecasts:** [FORECAST.md](FORECAST.md) explains the published ERCOT load/wind/solar forecast pipeline, saved vintages, assumptions, and offline replay. Run `python ercot_forecast.py --download` after preparing the historical inputs. This is a separate mode from the historical backcast described below.
+
 **Power dispatch extension:** see [POWER_COMPONENT.md](POWER_COMPONENT.md) for the EIA-derived ERCOT gas merit order, partial-load dispatch, capacity sensitivities, and hourly fuel input. Run `python ercot_power_model.py` followed by `python ercot_dispatch.py` in this folder. The extension follows the supplied neelsomani/gas-model reference while retaining the existing ERCOT data pipeline.
 
 This Python project estimates the natural gas needed to produce ERCOT's gas-fired electricity in 2025. It uses official hourly load and 15-minute generation data. It produces hourly, daily, and monthly results plus a chart.
