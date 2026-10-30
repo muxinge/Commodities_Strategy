@@ -1,0 +1,26 @@
+{
+  "reference": "https://github.com/neelsomani/gas-model/tree/e08fb23561dbea2fc3136ebcf348d09227c7df5d",
+  "fleet_year": 2024,
+  "capacity_basis": "EIA860 summer capacity, operating primary-NG generators at ERCO plants",
+  "combined_cycle": "CT, CA and CC grouped at plant to combine combustion and steam generation",
+  "heat_rate_screen": "5\u201320 MMBtu/MWh; invalid/missing plant blocks use generation-weighted valid ERCO technology average, flagged per row",
+  "fallback_blocks": 20,
+  "sources": [
+    "https://www.eia.gov/electricity/data/eia860/archive/xls/eia8602024.zip",
+    "https://www.eia.gov/electricity/data/eia923/archive/xls/f923_2024.zip"
+  ],
+  "files": [
+    {
+      "name": "2___Plant_Y2024.xlsx",
+      "sha256": "a7b4db94a337b1a7a0f29505a5aad9981b16173c366fbf94ad52c0b0a935f71d"
+    },
+    {
+      "name": "3_1_Generator_Y2024.xlsx",
+      "sha256": "249607e986846dcc9326b6583cef5d376f1c2421339957a75b93546d133b76c8"
+    },
+    {
+      "name": "EIA923_Schedules_2_3_4_5_M_12_2024_Final.xlsx",
+      "sha256": "c7c4d3d3dc79ba136920a38563ff28bad156fe35aa9d18d4a740fdf650f8e395"
+    }
+  ]
+}
