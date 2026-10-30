@@ -2,7 +2,47 @@
 
 These files are committed snapshots you can view or download directly from GitHub on the **dev** branch. New local runs do not automatically update these snapshots. The forecast below is for **October 28, 2026**, issued October 27 at 11:33 p.m. CDT; it is an archived forecast, not today's forecast.
 
-## Next-day forecast: October 28, 2026
+## Latest: live ERCOT API forecast for October 31, 2026
+
+Issued October 30, 2026 at 3:43 p.m. CDT using the authenticated ERCOT Public API (`--source api`) and the new weather-driven demand model (`--demand-model`).
+
+| | ERCOT published load | Our demand model |
+|---|---:|---:|
+| Forecast load | 1,234,234 MWh | 1,175,715 MWh |
+| Modeled gas generation | ~773,000 MWh | 714,813 MWh |
+| Peak gas generation | n/a | 33,792 MW |
+| **Implied gas burn** | **5.153 Bcf** | **4.727 Bcf** |
+
+**Bottom line:** the gas burn estimate ranges from 4.7 to 5.2 Bcf depending on whose demand forecast is used. ERCOT's own forecast is the more accurate of the two (see below), so treat **5.15 Bcf** as the better central estimate and 4.73 Bcf as a low case. Gas burn is inferred from a heat-rate assumption, not metered.
+
+### What supplies demand, hour by hour
+
+Gas (orange) fills whatever demand is left after nuclear, coal, wind and solar. Midday solar shrinks the gas need, and it rises again after sunset.
+
+![Supply stack for Oct 31](examples/live_api_2026-10-31/supply_stack.png)
+
+### How good is the demand forecast?
+
+We tested the weather model on data it never saw, against ERCOT's own day-ahead forecast. **ERCOT wins: 1.6% average hourly error versus 2.9% for our model.** Ours is still about half the error of simply repeating last week's load.
+
+![Demand forecast accuracy](examples/live_api_2026-10-31/accuracy.png)
+
+The last week of the test shows where ours misses: it undershoots the overnight low and some afternoons (Oct 24 to 26), while ERCOT tracks actual load closely.
+
+![Last 7 days](examples/live_api_2026-10-31/last_week.png)
+
+| Method | Hourly error | Daily energy error | Daily peak error |
+|---|---:|---:|---:|
+| ERCOT published day-ahead | 1.55% | 1.03% | 1.88% |
+| Our weather model | 2.86% | 2.27% | 2.72% |
+| Same hour 2 days ago | 6.0% | 5.2% | 6.5% |
+| Same hour last week | 7.3% | 6.5% | 8.3% |
+
+ERCOT and our model are compared on the same 2,827 hours from the last ~120 days. Baselines use the full ~11,500-hour test (July 2025 to October 2026). ERCOT's actual-load history on the API only goes back to December 2023, so the model trains on under three years of data.
+
+Files: [hourly forecast CSV](examples/live_api_2026-10-31/hourly_forecast.csv) (includes both load forecasts), [forecast summary](examples/live_api_2026-10-31/forecast_summary.json), [backtest metrics](examples/live_api_2026-10-31/demand_backtest_metrics.json), [backtest hourly CSV](examples/live_api_2026-10-31/demand_backtest_hourly.csv). Charts are rebuilt by `python make_result_charts.py`. Code: [ercot_api.py](ercot_api.py), [ercot_demand.py](ercot_demand.py).
+
+## Archived forecast: October 28, 2026
 
 | Metric | Saved result |
 |---|---:|
