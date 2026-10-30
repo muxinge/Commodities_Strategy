@@ -1,5 +1,7 @@
 # Next-day ERCOT power forecast
 
+**[View the saved forecast results and hourly table](RESULTS.md#next-day-forecast-october-28-2026).**
+
 This command combines published ERCOT demand, wind, and solar forecasts with explicit other-supply assumptions, then runs the existing gas merit-order dispatch. It forecasts the next Chicago calendar day, including 23/25-hour daylight-saving days.
 
 ## Run from the repository root

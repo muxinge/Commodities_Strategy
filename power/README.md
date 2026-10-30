@@ -1,5 +1,7 @@
 # ERCOT gas power-burn prototype
 
+**[View saved results, charts, and CSV downloads](RESULTS.md)** on GitHub. Includes the October 28, 2026 archived forecast and the 2025 historical runs.
+
 **Next-day forecasts:** [FORECAST.md](FORECAST.md) explains the published ERCOT load/wind/solar forecast pipeline, saved vintages, assumptions, and offline replay. Run `python ercot_forecast.py --download` after preparing the historical inputs. This is a separate mode from the historical backcast described below.
 
 **Power dispatch extension:** see [POWER_COMPONENT.md](POWER_COMPONENT.md) for the EIA-derived ERCOT gas merit order, partial-load dispatch, capacity sensitivities, and hourly fuel input. Run `python ercot_power_model.py` followed by `python ercot_dispatch.py` in this folder. The extension follows the supplied neelsomani/gas-model reference while retaining the existing ERCOT data pipeline.
@@ -19,7 +21,7 @@ python -m pip install -r requirements.txt
 python ercot_power_model.py
 ```
 
-The delivered package includes both input workbooks and the completed results. The script finds its `data/` folder automatically, even if you run it from a different directory. To fetch the official reports when the data folder is absent:
+The standalone package includes input workbooks and completed results. The GitHub repository includes fixed results snapshots under `examples/`; download the historical workbooks using `--download` for a fresh run. The script finds its `data/` folder automatically, even if you run it from a different directory. To fetch the official reports when the data folder is absent:
 
 ```bash
 python ercot_power_model.py --download
@@ -79,4 +81,4 @@ Heat rate and gas heat content are national proxies, not ERCOT plant-specific es
 
 To build a future forecast, supply forecast load, wind, solar, and other generation rather than actual values, preserve the forecast vintage, and backtest the whole pipeline. Plant-level EIA-860/EIA-923 capacity, generation, and fuel-use data would support better heat rates and a dispatch model. This project covers ERCOT power generation, not all Texas natural-gas demand.
 
-Raw data, generated results, virtual environments, and caches are excluded from Git by the supplied ignore rules. Source files and tests are intended to be versioned. No commit or push is required to run the model.
+Raw data, routine generated results, virtual environments, and caches are excluded from Git. Fixed published results and the replayable forecast snapshot are versioned under `examples/` and linked from [RESULTS.md](RESULTS.md). No commit or push is required to run the model.
