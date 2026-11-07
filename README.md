@@ -17,3 +17,7 @@ The October 28 forecast is an archived snapshot, not a current forecast. Histori
 - [Setup and historical model](power/README.md)
 - [Next-day forecast and offline replay](power/FORECAST.md)
 - [Power dispatch methodology](power/POWER_COMPONENT.md)
+
+## Far West gas storage
+
+[Net storage in Bcf, published monthly results and MarketView Excel import](storage/README.md)
