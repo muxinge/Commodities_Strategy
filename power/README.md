@@ -1,5 +1,7 @@
 # Commodities Strategy
 
+**[Far West weekly power model](far_west/README.md)** includes the Permian production regression, local plant fuel calibration and published weekly results.
+
 ## ERCOT power and gas model
 
 **[View saved results, charts, and downloadable CSVs](power/RESULTS.md)** — available on the `dev` branch.

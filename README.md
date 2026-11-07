@@ -1,5 +1,7 @@
 # Commodities Strategy
 
+**[Far West weekly power model and results](power/far_west/README.md)** · November 8–14, 2026: **2.177 Bcf** forecast power burn.
+
 ## ERCOT power and gas model
 
 **[View saved results, charts, and downloadable CSVs](power/RESULTS.md)** — available on the `dev` branch.

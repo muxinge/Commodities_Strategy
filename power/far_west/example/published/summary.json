@@ -1,0 +1,114 @@
+{
+  "issued_at": "2026-11-07T11:48:36.318236-06:00",
+  "start": "2026-11-08",
+  "end": "2026-11-14",
+  "trained_through": "2026-10-31",
+  "selected_model": "temperature_oil_gas",
+  "selection_rule": "Lowest 2025 daily MW MAE among four regressions; 2026 held out from selection.",
+  "metrics": {
+    "selection": {
+      "calendar": {
+        "days": 365,
+        "mae_mw": 1802.3528747731386,
+        "bias_mw": -1802.3528747731386,
+        "wape_pct": 24.101476344056717
+      },
+      "temperature": {
+        "days": 365,
+        "mae_mw": 1798.599844384281,
+        "bias_mw": -1798.599844384281,
+        "wape_pct": 24.051289960246073
+      },
+      "oil_gas": {
+        "days": 365,
+        "mae_mw": 300.5577898833167,
+        "bias_mw": -199.87440181354265,
+        "wape_pct": 4.019127754772501
+      },
+      "temperature_oil_gas": {
+        "days": 365,
+        "mae_mw": 265.0735974905374,
+        "bias_mw": -210.73067341995076,
+        "wape_pct": 3.544624989241542
+      },
+      "prior_week": {
+        "days": 365,
+        "mae_mw": 169.02977577610545,
+        "bias_mw": -11.887059779794518,
+        "wape_pct": 2.260304959882949
+      }
+    },
+    "test": {
+      "calendar": {
+        "days": 304,
+        "mae_mw": 1526.070465032367,
+        "bias_mw": -1514.3083626239468,
+        "wape_pct": 19.973629203150875
+      },
+      "temperature": {
+        "days": 304,
+        "mae_mw": 1477.4380853417024,
+        "bias_mw": -1474.475440513707,
+        "wape_pct": 19.337115266563035
+      },
+      "oil_gas": {
+        "days": 304,
+        "mae_mw": 409.0750162035036,
+        "bias_mw": 368.5563473086219,
+        "wape_pct": 5.35408611669083
+      },
+      "temperature_oil_gas": {
+        "days": 304,
+        "mae_mw": 455.5625602893447,
+        "bias_mw": 401.53695583325083,
+        "wape_pct": 5.962527856054436
+      },
+      "prior_week": {
+        "days": 304,
+        "mae_mw": 222.9672997953673,
+        "bias_mw": 9.468297496573463,
+        "wape_pct": 2.918257231618717
+      }
+    }
+  },
+  "fit": {
+    "columns": [
+      "weekend",
+      "heating_c",
+      "cooling_c",
+      "oil_mmbbl_d",
+      "marketed_gas_bcf_d"
+    ],
+    "training_mean": {
+      "weekend": 0.28611898016997167,
+      "heating_c": 2.70643059490085,
+      "cooling_c": 5.551671388101983,
+      "oil_mmbbl_d": 6.092946380656091,
+      "marketed_gas_bcf_d": 24.186831873288952
+    },
+    "training_sd": {
+      "weekend": 0.45194569292832854,
+      "heating_c": 4.679365197059236,
+      "cooling_c": 5.502739856805361,
+      "oil_mmbbl_d": 0.544746699483981,
+      "marketed_gas_bcf_d": 3.4198844744551202
+    },
+    "intercept_mw": 6386.938127332455,
+    "coefficients_mw": [
+      13.601580764503783,
+      4.898881714155111,
+      125.53682746782562,
+      541.1992394935962,
+      549.3999870668478
+    ],
+    "ridge_penalty": 10
+  },
+  "input_production_months": [
+    "2026-08"
+  ],
+  "weekly_power_burn_bcf": 2.1772165235079224,
+  "weekly_load_mwh": 1338902.4423243466,
+  "latest_available_weekday_scenario_bcf": 2.002971978326376,
+  "fuel_conversion_2025_monthly_mae_bcf": 0.8301818091065437,
+  "fuel_conversion_2025_wape_pct": 9.813616799319506
+}

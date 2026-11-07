@@ -1,5 +1,7 @@
 # Saved ERCOT power model results
 
+**[Far West weekly power forecast](far_west/README.md)** · [Download daily Bcf estimates](far_west/example/published/weekly_power.csv).
+
 These files are committed snapshots you can view or download directly from GitHub on the **dev** branch. New local runs do not automatically update these snapshots. The forecast below is for **October 28, 2026**, issued October 27 at 11:33 p.m. CDT; it is an archived forecast, not today's forecast.
 
 ## Next-day forecast: October 28, 2026
