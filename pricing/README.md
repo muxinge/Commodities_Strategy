@@ -9,7 +9,6 @@ Component models feeding the Waha balance `supply = demand + net exports + net s
 | `demand/power/` | ERCOT power burn — `mike/gas-model/` |
 | `net-storage/` | Net storage quantity forecast, AMPL rolling-intrinsic optimizer, 83 tests |
 | `net_exports/` | **Not done** |
-| `source_notes/` | Contributor branch notes |
 
 ## What changed in the cleanup
 
@@ -24,6 +23,9 @@ Component models feeding the Waha balance `supply = demand + net exports + net s
 - **Source data**: 93 MB of EIA-860/923 workbooks removed from git and replaced
   with `demand/power/mike/gas-model/fetch_eia_bulk.py`, which downloads them
   on demand.
+- **Source notes**: removed. Four of the five files were empty
+  `# Commodities_Strategy` stubs from branches that never had content; the
+  fifth was a stale copy of the old root README.
 
 Everything removed is recoverable from git history at `9745169`.
 
