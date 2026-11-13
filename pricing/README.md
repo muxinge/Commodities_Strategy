@@ -14,7 +14,7 @@ Consolidated model sources and data for the pricing project.
 
 ## Net storage
 
-Only the lead Net_Storage component is included in `net-storage/`. The older storage component is outside pricing, at the repository root in `storage/`.
+Only the lead Net_Storage component is included in `net-storage/`. The older `storage/` component has been removed from the dev branch.
 
 ## Power
 
