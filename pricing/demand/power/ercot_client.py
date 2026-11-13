@@ -228,17 +228,11 @@ def hourly_load(start: date, end: date, *, today: date | None = None) -> pd.Data
     return combined.loc[mask]
 
 
-def daily_mwh(hourly: pd.Series) -> pd.Series:
-    """Sum hourly MW readings (indexed by local naive timestamp, as produced
-    by hourly_load) into local-calendar-day MWh totals.
-
-    Grouping by the calendar date naturally sums however many hourly
-    readings each local day actually has -- 23 on the US/Central
-    spring-forward day, 25 on the fall-back day -- rather than assuming
-    every day has 24.
-    """
-    index = pd.DatetimeIndex(hourly.index)
-    return hourly.groupby(index.date).sum()
+# daily_mwh lives in native_load.py, the keyless module that is always
+# usable. This one is optional -- it needs credentials -- so the dependency
+# points that way round: if nobody ever sets the three environment
+# variables, nothing here is needed and nothing breaks.
+from native_load import daily_mwh  # noqa: E402,F401
 
 
 # ---------------------------------------------------------------------------

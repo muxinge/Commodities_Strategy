@@ -182,3 +182,35 @@ def test_an_unknown_step_is_refused():
     frame = pd.DataFrame({TARGET_COLUMN: range(10), "feature": range(10)}, index=index)
     with pytest.raises(ValueError, match="step"):
         score(frame, range(1, 3), step="W")
+
+
+def test_a_feature_equal_to_the_future_target_does_not_score_perfectly():
+    """The backtest must not hand the model the target date's own features.
+
+    `score` fits on `history.loc[:origin]` -- correct -- but then predicts
+    from `history.loc[[target_date], columns]`, the REALIZED features at the
+    target. For `cdd`/`hdd` that is the observed weather; for
+    `permian_production_bcfd` it is a revised figure published months later.
+    Neither is knowable at the origin, and persistence and seasonal-naive
+    get no equivalent help, so the comparison is not like-for-like.
+
+    A feature identical to the target is the limit case: if the backtest is
+    honest the model cannot use it to predict the future, because at the
+    origin it does not have it. If the backtest leaks, the model scores
+    almost exactly zero error.
+    """
+    index = pd.date_range("2019-01-01", periods=72, freq="MS")
+    rng = np.random.default_rng(0)
+    target = 5000 + rng.normal(0, 400, len(index)).cumsum()
+    frame = pd.DataFrame(
+        {TARGET_COLUMN: target, "oracle": target},   # the feature IS the answer
+        index=index,
+    )
+
+    scored = score(frame, range(1, 4), step="MS", seasonal_lag=12, min_history=24)
+    wape = (scored.model - scored.actual).abs().sum() / scored.actual.abs().sum()
+
+    assert wape > 0.005, (
+        f"model scored {wape:.5f} WAPE against a feature equal to the target "
+        "-- the backtest is predicting from information the origin did not have"
+    )

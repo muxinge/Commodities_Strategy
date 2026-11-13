@@ -82,8 +82,8 @@ notebook is not read by `fetch.py` or anything else in the run path.
 
 ## What was removed
 
-A second snapshot, `mike/`, held only two files and both were byte-identical
-to copies already inside `../demand/power/` (`fetch_eia_permian.py` and
-`data/eia_permian_steo.csv`). It was deleted as a pure duplicate. That script
-pulls four STEO series rather than one, so if the extra series are wanted
-later, take it from the power folder rather than re-adding a copy here.
+A second snapshot, `mike/`, held only two files, both byte-identical to
+copies in `../demand/power/`. Both copies are now gone too: `fetch.py`
+reads STEO from the public archive workbooks with no API key, which is
+what that script was for. To add a series, put its sheet in
+`_SERIES_SHEET` here rather than re-introducing a separate fetcher.

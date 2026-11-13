@@ -23,6 +23,8 @@ from datetime import date
 from pathlib import Path
 
 import pandas as pd
+import re
+
 import pytest
 
 import ercot_client
@@ -43,9 +45,17 @@ SRC_PATH = Path(__file__).resolve().parent.parent / "ercot_client.py"
 
 def test_source_contains_no_hardcoded_credentials():
     src = SRC_PATH.read_text()
-    assert "TradersatSMU" not in src
-    assert "@gmail.com" not in src
-    assert "21c00205a3ad487d9176986c46f916e7" not in src
+
+    # The point is that no credential is assigned in the source. Asserting on
+    # the literal values would have put the password and subscription key
+    # back into the repository, which is what this test exists to prevent --
+    # so it asserts on the SHAPE of an assignment instead.
+    for name in ("USERNAME", "PASSWORD", "SUB_KEY", "SUBSCRIPTION_KEY"):
+        assert not re.search(rf'^{name}\s*=\s*[\'"]', src, re.M), (
+            f"{name} looks assigned a literal in ercot_client.py"
+        )
+    # An env-var read is what should be there instead.
+    assert "os.environ" in src
 
 
 def test_credentials_raises_naming_first_missing_var_on_empty_environment(monkeypatch):

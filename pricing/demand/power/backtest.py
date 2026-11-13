@@ -74,6 +74,42 @@ def predict_linear(coefficients: np.ndarray, frame: pd.DataFrame, columns: list[
     return design @ coefficients
 
 
+# Columns a forecaster really does know for a future date, because they are
+# pure calendar arithmetic. Everything else -- weather, production -- has to
+# be stood in for with what the origin had actually seen.
+DETERMINISTIC_COLUMNS = ("is_weekend", "annual_sin", "annual_cos")
+
+
+def _origin_feature_row(history, origin, target_date, columns):
+    """The feature row as the origin could have built it.
+
+    Taking `history.loc[[target_date], columns]` instead hands the model the
+    realized weather and the revised production figure for a date it is
+    being asked to forecast -- neither knowable at the origin, and neither
+    available to persistence or seasonal-naive. A feature equal to the
+    target then scores 1.6e-16 WAPE, which is the test that caught this.
+
+    Weather is replaced by the calendar-month normal over the data the
+    origin had seen; anything else by its last observed value, which is the
+    honest stand-in for a forecast nobody has stored.
+    """
+    row = history.loc[[target_date], list(columns)].copy()
+    past = history.loc[:origin]
+    for column in columns:
+        if column in DETERMINISTIC_COLUMNS:
+            continue
+        if column in ("cdd", "hdd"):
+            same_month = past.loc[past.index.month == target_date.month, column].dropna()
+            fallback = past[column].dropna()
+            source = same_month if len(same_month) else fallback
+        else:
+            source = past[column].dropna()
+        if source.empty:
+            return None
+        row[column] = float(source.mean() if column in ("cdd", "hdd") else source.iloc[-1])
+    return row
+
+
 def score(
     history: pd.DataFrame,
     horizons: range,
@@ -141,8 +177,8 @@ def score(
             if pd.isna(actual):
                 continue
 
-            feature_row = history.loc[[target_date], columns]
-            if bool(feature_row.isna().to_numpy().any()):
+            feature_row = _origin_feature_row(history, origin, target_date, columns)
+            if feature_row is None or bool(feature_row.isna().to_numpy().any()):
                 continue
 
             model_prediction = float(predict_linear(coefficients, feature_row, columns)[0])

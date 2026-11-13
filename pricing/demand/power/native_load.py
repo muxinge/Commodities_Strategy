@@ -55,6 +55,7 @@ keylessly at weather-zone granularity).
 from __future__ import annotations
 
 import datetime as _dt
+import functools
 import io
 import re
 import sys
@@ -250,10 +251,22 @@ def _ensure_cached_workbook(year: int, today: date) -> Path:
     return path
 
 
+@functools.lru_cache(maxsize=16)
+def _parse_workbook_cached(path: Path, year: int, mtime: float) -> pd.DataFrame:
+    """Parse one archive workbook, memoised on the file it actually read.
+
+    Keyed on the resolved path and its modification time, not on the year:
+    keying on the year alone lets a test that points CACHE_DIR at a
+    synthetic workbook poison the entry every later caller reads, and would
+    keep serving a stale parse after the current year's file is refreshed.
+    """
+    return _parse_workbook(path, year)
+
+
 def _year_frame(year: int, today: date | None = None) -> pd.DataFrame:
     today = today or date.today()
     path = _ensure_cached_workbook(year, today)
-    return _parse_workbook(path, year)
+    return _parse_workbook_cached(path, year, path.stat().st_mtime)
 
 
 def hourly_load(start: date, end: date, *, today: date | None = None) -> pd.DataFrame:

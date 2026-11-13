@@ -344,12 +344,12 @@ seasonal-naive at a 12-month lag, 24 months minimum training:
 
 | horizon | both | production | temperature | weekend | persistence | seasonal-naive |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 | 3.29 | 3.83 | 27.44 | 28.01 | **1.84** | 11.76 |
-| 2 | 3.61 | 4.09 | 28.78 | 29.11 | **2.97** | 11.77 |
-| 3 | **3.84** | 4.30 | 29.58 | 30.08 | 3.87 | 11.62 |
-| 4 | **4.08** | 4.53 | 30.18 | 31.04 | 4.57 | 11.51 |
-| 5 | **4.21** | 4.78 | 29.95 | 31.06 | 5.50 | 11.46 |
-| 6 | **4.40** | 4.90 | 29.95 | 31.01 | 6.37 | 11.38 |
+| 1 | 3.88 | 4.23 | 28.24 | 28.01 | **1.84** | 11.76 |
+| 2 | 4.90 | 5.00 | 29.47 | 29.11 | **2.97** | 11.77 |
+| 3 | 5.50 | 5.72 | 30.24 | 30.08 | **3.87** | 11.62 |
+| 4 | 6.23 | 6.62 | 30.88 | 31.04 | **4.57** | 11.51 |
+| 5 | 7.20 | 7.57 | 30.72 | 31.06 | **5.50** | 11.46 |
+| 6 | 7.99 | 8.33 | 30.76 | 31.01 | **6.37** | 11.38 |
 
 Overall, horizons 1–6 pooled:
 
@@ -360,10 +360,25 @@ Overall, horizons 1–6 pooled:
 | production | 2020-01 .. 2026-10 | 333 | 4.40 | 4.16 | 11.59 |
 | **both** | 2020-01 .. 2026-10 | 333 | **3.90** | 4.16 | 11.59 |
 
-**What this says.** Persistence degrades with horizon (1.84% → 6.37%); the
-model does not (3.29% → 4.40%). They cross between horizon 3 and 4, and
-from horizon 3 onward `both` wins. Every candidate beats seasonal-naive at
-every monthly horizon.
+**What this says — corrected 2026-11-13.** An earlier version of this table
+showed `both` beating persistence from horizon 3 on. That was wrong. The
+backtest was predicting each target date from that date's **realized**
+`cdd`, `hdd` and `permian_production_bcfd` — the observed weather and a
+production figure published months later. Training was point-in-time;
+prediction was not, and the two baselines got no equivalent help. A test
+that hands the model a feature identical to the target scored
+**1.6e-16 WAPE**, which is how the leak was found.
+
+With the prediction built from what the origin actually knew
+(calendar-month weather normals, last observed production), **no candidate
+beats persistence at any horizon**. `both` is the best of the four and
+still beats seasonal-naive everywhere by a wide margin, and the gap to
+persistence narrows with horizon (2.1x at h1, 1.25x at h6) — but it does
+not close within six months.
+
+Treat "which regressor family to ship" as open again. `both` remains the
+best-performing candidate; what is no longer supported is the claim that
+it beats a free baseline.
 
 `weekend` and `temperature` collapse to ~30% because neither carries a
 trend term and Far West load grew 122% over the window — a single annual

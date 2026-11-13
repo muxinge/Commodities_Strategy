@@ -13,13 +13,10 @@ them is pure waste. The *current* release is re-fetched if the cached copy
 is more than a day old, since STEO revises its own in-progress release
 during the month.
 
-Two series are known to this module:
+One series is known to this module:
 
 - ``MARKETED_GAS`` (``NGMPPM``): Permian marketed natural gas production,
   already reported in Bcf/d — do not re-convert it.
-- ``CRUDE`` (``COPRPM``): Permian crude oil production, reported in million
-  barrels/day (its own native STEO unit, not Bcf/d).
-
 A changed upstream layout (missing sheet, missing header, missing series
 row) raises ``ValueError`` rather than silently returning an empty/partial
 series — an empty result is the dangerous failure mode here, since it would
@@ -28,6 +25,7 @@ flow downstream looking like a valid (if sparse) forecast input.
 from __future__ import annotations
 
 import datetime as _dt
+import functools
 import time
 import urllib.request
 from datetime import date
@@ -38,7 +36,6 @@ from openpyxl import load_workbook
 from openpyxl.workbook import Workbook
 
 MARKETED_GAS = "NGMPPM"
-CRUDE = "COPRPM"
 
 # The first archive release whose workbook carries the Permian breakout
 # (NGMPPM / COPRPM). Verified by scanning the archive: every release before
@@ -48,7 +45,6 @@ FIRST_PERMIAN_RELEASE = "jun24"
 # The sheet that carries each series' row in the STEO archive workbook.
 _SERIES_SHEET = {
     MARKETED_GAS: "5atab",
-    CRUDE: "4atab",
 }
 
 _ARCHIVE_URL = "https://www.eia.gov/outlooks/steo/archives/{release}_base.xlsx"
@@ -129,6 +125,31 @@ def _download(release: str) -> Path:
     _CACHE_DIR.mkdir(parents=True, exist_ok=True)
     path.write_bytes(payload)
     return path
+
+
+@functools.lru_cache(maxsize=40)
+def _parse_workbook(path: Path, mtime: float) -> Workbook:
+    """Parse one workbook, memoised on the file it actually read.
+
+    The key is the resolved path AND its modification time, not the
+    release name. Keying on the name alone is wrong twice over: a test
+    that points _CACHE_DIR at a synthetic workbook would poison the entry
+    for every later caller asking for the real one, and a re-downloaded
+    current release would keep serving the stale parse.
+    """
+    return load_workbook(path, data_only=True)
+
+
+def _workbook(release: str) -> Workbook:
+    """The parsed workbook for one release.
+
+    openpyxl costs ~1.6s per parse even when the file is already cached on
+    disk, and a single forecast() loads about 30 vintages twice over --
+    once for the series, once for the Dates sheet -- which was roughly 100
+    seconds of re-parsing the same bytes.
+    """
+    path = _download(release)
+    return _parse_workbook(path, path.stat().st_mtime)
 
 
 def _month_columns(sheet, series_id: str, sheet_name: str) -> dict[int, "pd.Period"]:
@@ -285,8 +306,7 @@ def release_metadata(release: str) -> dict:
     than returning a partial dict with silent defaults, if the 'Dates'
     sheet or any of its expected labels is absent.
     """
-    path = _download(release)
-    workbook = load_workbook(path, data_only=True)
+    workbook = _workbook(release)
 
     if _DATES_SHEET not in workbook.sheetnames:
         raise ValueError(
@@ -340,12 +360,10 @@ def release_metadata(release: str) -> dict:
 def steo_release(mon_yy: str) -> pd.DataFrame:
     """One archive release's known series, as series x month.
 
-    Values are each series' own native STEO unit (Bcf/d for
-    ``MARKETED_GAS``; million barrels/day for ``CRUDE``) -- no unit
-    conversion is applied here.
+    Values are the series' own native STEO unit -- Bcf/d for
+    ``MARKETED_GAS``. No unit conversion is applied here.
     """
-    path = _download(mon_yy)
-    workbook = load_workbook(path, data_only=True)
+    workbook = _workbook(mon_yy)
     series = {series_id: _extract(workbook, series_id) for series_id in _SERIES_SHEET}
     return pd.DataFrame(series).T
 
@@ -357,6 +375,4 @@ def steo_series(series_id: str, release: str | None = None) -> pd.Series:
     """
     if release is None:
         release = current_release(date.today())
-    path = _download(release)
-    workbook = load_workbook(path, data_only=True)
-    return _extract(workbook, series_id)
+    return _extract(_workbook(release), series_id)

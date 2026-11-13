@@ -171,6 +171,7 @@ def _degree_days(temp_f: pd.Series) -> pd.DataFrame:
     return pd.DataFrame({"cdd": cdd, "hdd": hdd}, index=temp_f.index)
 
 
+@functools.lru_cache(maxsize=1)
 def permian_production_history() -> pd.Series:
     """Monthly Permian marketed-gas production, Bcf/d, PeriodIndex.
 
@@ -512,6 +513,11 @@ def forecast(
     """PowerBurn forecast for Far West (Permian, ERCOT) plus New Mexico,
     conforming to pricing.contract.
 
+    `candidate` is the regressor set to fit. It defaults to
+    DEFAULT_CANDIDATE; pass "auto" to have `select_model` choose, which
+    costs a full rolling-origin refit of every candidate and is why it is
+    not the default.
+
     `source` picks which load series drives the regression end to end
     ("archive" by default, for credential-free operation -- see the
     module docstring; this is a default, not a finding). The candidate
@@ -519,10 +525,19 @@ def forecast(
     """
     today_ = today
     history = history_for(source, today=today_)
-    best, selection_report = select_model(history, holdout=holdout)
-    chosen = best if candidate == "auto" else candidate
-    if chosen not in CANDIDATES:
-        raise ValueError(f"unknown candidate {chosen!r}; expected one of {tuple(CANDIDATES)} or 'auto'")
+    # select_model refits every candidate at every origin, which is the
+    # bulk of a run. With the candidate already decided it was being run
+    # and then discarded, so it now runs only when it is actually asked to
+    # choose.
+    if candidate == "auto":
+        chosen, selection_report = select_model(history, holdout=holdout)
+    elif candidate in CANDIDATES:
+        chosen, selection_report = candidate, None
+    else:
+        raise ValueError(
+            f"unknown candidate {candidate!r}; expected one of "
+            f"{tuple(CANDIDATES)} or 'auto'"
+        )
     columns = CANDIDATES[chosen]
 
     fit_frame = history[["target"] + columns]
