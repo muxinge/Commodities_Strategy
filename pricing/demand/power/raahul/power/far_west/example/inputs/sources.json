@@ -1,0 +1,86 @@
+{
+  "issued_at": "2026-11-07T11:48:36.318236-06:00",
+  "start": "2026-11-08",
+  "sources": {
+    "ercot_index.html": {
+      "url": "https://www.ercot.com/gridinfo/load/load_hist",
+      "sha256": "a3ad144d1fe6b6324f654b7848a2af5c991a21de9c0354539872dd9e62226c86",
+      "retrieved_at": "2026-11-07T11:48:23.567850-06:00"
+    },
+    "load_2022.zip": {
+      "url": "https://www.ercot.com/files/docs/2022/02/08/Native_Load_2022.zip",
+      "sha256": "a90335ab621a5ad719bc885b27d7fd7ed0c90de0ad3f72736c30c26ada89a2ce",
+      "retrieved_at": "2026-11-07T11:48:23.731631-06:00"
+    },
+    "load_2023.zip": {
+      "url": "https://www.ercot.com/files/docs/2023/02/09/Native_Load_2023.zip",
+      "sha256": "34e7067d3273f56be42ce469e23747cff0db736d668519070ad63674c3ddecd4",
+      "retrieved_at": "2026-11-07T11:48:23.890337-06:00"
+    },
+    "load_2024.zip": {
+      "url": "https://www.ercot.com/files/docs/2024/02/06/Native_Load_2024.zip",
+      "sha256": "fe6dacd721ae66bdef63f9d755c4219ab6bc06361ef2044627fb45424c427198",
+      "retrieved_at": "2026-11-07T11:48:24.127190-06:00"
+    },
+    "load_2025.zip": {
+      "url": "https://www.ercot.com/files/docs/2025/02/11/Native_Load_2025.zip",
+      "sha256": "20f6699f4d1f577561e9581ce370a39b0b7af339c2c263c99c7b7fd605580854",
+      "retrieved_at": "2026-11-07T11:48:24.292600-06:00"
+    },
+    "load_2026.zip": {
+      "url": "https://www.ercot.com/files/docs/2026/02/10/Native_Load_2026.zip",
+      "sha256": "94e20fa206cffe28d2fe11b4cf27f0b86c160853efa14a7784db2e5fd32dc7a6",
+      "retrieved_at": "2026-11-07T11:48:24.421555-06:00"
+    },
+    "oil.xlsx": {
+      "url": "https://www.eia.gov/outlooks/steo/xls/Fig45.xlsx",
+      "sha256": "2e93e9109ce4a9dcb9901eaa2b51a66aa843c5de948749a85181cb073ac3f5a0",
+      "retrieved_at": "2026-11-07T11:48:24.477263-06:00"
+    },
+    "gas.xlsx": {
+      "url": "https://www.eia.gov/outlooks/steo/xls/Fig44.xlsx",
+      "sha256": "bdba34a5bd8c235f565cac5d6928a9f8b8db72f518e944b4652a54820f3c0cf6",
+      "retrieved_at": "2026-11-07T11:48:24.527012-06:00"
+    },
+    "fuel.zip": {
+      "url": "https://www.eia.gov/electricity/data/eia923/archive/xls/f923_2025.zip",
+      "sha256": "1bff7092a86f6678c069c986829da5a23104048fc1aafb65b0776e3c904284de",
+      "retrieved_at": "2026-11-07T11:48:26.580380-06:00"
+    },
+    "plants.zip": {
+      "url": "https://www.eia.gov/electricity/data/eia860/xls/eia8602025.zip",
+      "sha256": "2b27929d26cc1da9ad6a530da1cac6718cd8496098ee560c4d47cfffd96d08ba",
+      "retrieved_at": "2026-11-07T11:48:29.018562-06:00"
+    },
+    "fuel_2024.zip": {
+      "url": "https://www.eia.gov/electricity/data/eia923/archive/xls/f923_2024.zip",
+      "sha256": "272055f2d748f6486fc3076abd5a40ec736dbff45458bdb4c895761278c50f2b",
+      "retrieved_at": "2026-11-07T11:48:31.861597-06:00"
+    },
+    "plants_2024.zip": {
+      "url": "https://www.eia.gov/electricity/data/eia860/archive/xls/eia8602024.zip",
+      "sha256": "0aaae04812cd4ab87a3e346bdf93848a3cc15053fd4dc2a4cf82d2aeac95f12b",
+      "retrieved_at": "2026-11-07T11:48:34.429815-06:00"
+    },
+    "history_midland_odessa.json": {
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=31.94&longitude=-102.2&daily=temperature_2m_mean&timezone=America%2FChicago&start_date=2022-01-01&end_date=2026-10-31&models=era5",
+      "sha256": "3c00ea1862b6473a434c22c14322416a2b1dc0ee9e8ae1a8f3ce216b873b60c0",
+      "retrieved_at": "2026-11-07T11:48:35.100890-06:00"
+    },
+    "forecast_midland_odessa.json": {
+      "url": "https://api.open-meteo.com/v1/forecast?latitude=31.94&longitude=-102.2&daily=temperature_2m_mean&timezone=America%2FChicago&start_date=2026-11-08&end_date=2026-11-14&models=best_match",
+      "sha256": "6eff5feb71d336f2c663471a4c7ab0ff061e76710d006d6e3146a72bf857defd",
+      "retrieved_at": "2026-11-07T11:48:35.313755-06:00"
+    },
+    "history_pecos.json": {
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=31.42&longitude=-103.49&daily=temperature_2m_mean&timezone=America%2FChicago&start_date=2022-01-01&end_date=2026-10-31&models=era5",
+      "sha256": "dae05544aabd643995b739a9cf8243ea05ec0dd06cb4a18e3fe2e02b2983dfbb",
+      "retrieved_at": "2026-11-07T11:48:36.022450-06:00"
+    },
+    "forecast_pecos.json": {
+      "url": "https://api.open-meteo.com/v1/forecast?latitude=31.42&longitude=-103.49&daily=temperature_2m_mean&timezone=America%2FChicago&start_date=2026-11-08&end_date=2026-11-14&models=best_match",
+      "sha256": "355bd97d0511b77618840d5834c40dcac2924230f5d72693d61eff9b30b7ea32",
+      "retrieved_at": "2026-11-07T11:48:36.318197-06:00"
+    }
+  }
+}
