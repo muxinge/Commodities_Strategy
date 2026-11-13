@@ -21,6 +21,8 @@ implemented and scored, and the numbers are reported for you to pick from.
 | 4 | **Residential: keep production or not?** | It flips with the origin convention — dropped over 36 origins, kept over the live 24. 5%-threshold noise. |
 | 5 | **Net storage's band is not a band.** | p05 = base = p95 in the near months. The LP is bang-bang at the rate cap. Do not read it as uncertainty. |
 | 6 | **Rotate the ERCOT credentials.** | They are out of the source tree but still in git history. Deleting ≠ rotating. |
+| 7 | **Recalibrate power's load-to-burn step.** | On *actual* 2025 load it overstates observed burn by **46%** and misses the seasonal shape. There is now a measured target to fit against. |
+| 8 | **Which power regressor family ships?** | At monthly horizons `both` wins from horizon 3 on. At daily horizons nothing beats persistence. Numbers in §6. |
 
 I deliberately did **not** dig the credentials out of git history to run an
 8-year fetch against your ERCOT account while you were asleep. That turned
@@ -42,12 +44,32 @@ geographies with four output shapes. They could not be summed.
 | Commercial | 21 | yes |
 | Industrial | 21 | yes |
 | FieldUse | 21 | yes |
+| PowerBurn | 21 | yes |
 | NetStorage | 21 | yes |
 
 One balance-of-month + 6 months + 14 days, all in Bcf/d, all nine
 scenarios, one validator. `pricing/balance.py` assembles them and names
 anything missing rather than letting a dropped component silently inflate
 the implied-exports residual.
+
+**All seven components now assemble.** `base` scenario, Bcf/d:
+
+| period | Supply | Residential | Commercial | Industrial | FieldUse | PowerBurn | NetStorage | local_demand | implied_exports |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-11 (bom) | 31.12 | 0.018 | 0.016 | 0.267 | 1.178 | 0.519 | −0.338 | 2.00 | 29.46 |
+| 2026-12 | 31.20 | 0.032 | 0.021 | 0.269 | 1.179 | 0.551 | −0.338 | 2.05 | 29.49 |
+| 2027-01 | 30.41 | 0.043 | 0.025 | 0.264 | 1.179 | 0.546 | −0.256 | 2.06 | 28.60 |
+| 2027-02 | 31.21 | 0.038 | 0.022 | 0.255 | 1.193 | 0.553 | −0.194 | 2.06 | 29.34 |
+| 2027-03 | 31.40 | 0.021 | 0.017 | 0.256 | 1.200 | 0.558 | +0.230 | 2.05 | 29.12 |
+| 2027-04 | 31.61 | 0.012 | 0.013 | 0.256 | 1.201 | 0.547 | +0.227 | 2.03 | 29.36 |
+| 2027-05 | 31.85 | 0.012 | 0.013 | 0.256 | 1.201 | 0.557 | +0.222 | 2.04 | 29.59 |
+
+**Do not read `implied_exports` as exports yet.** `Supply` is EIA's
+*marketed* production — wet gas at the wellhead, before processing shrinkage
+— while the demand components are dry gas. Permian residue-gas takeaway is
+nothing like 29 Bcf/d. The identity closes arithmetically; it does not yet
+close physically, and reconciling shrinkage is the next piece of work before
+the residual means anything.
 
 ---
 
@@ -203,6 +225,72 @@ from plant data. No overlap.
 
 ---
 
+## 6b. Power: the backtest horizon changed the answer
+
+The agent's honest headline was "every candidate loses to persistence." That
+is true at **daily** horizons and it is the wrong horizon to judge this
+component on — the contract is one balance-of-month plus six months, and a
+basis calendar spread is a view on those months. At 1–6 days ahead, daily
+load is so autocorrelated that persistence is near-unbeatable by anything
+structural.
+
+I added a monthly step to the backtest. WAPE %, archive source:
+
+| horizon | both | production | temperature | weekend | persistence | seasonal-naive |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 3.29 | 3.83 | 27.44 | 28.01 | **1.84** | 11.76 |
+| 2 | 3.61 | 4.09 | 28.78 | 29.11 | **2.97** | 11.77 |
+| 3 | **3.84** | 4.30 | 29.58 | 30.08 | 3.87 | 11.62 |
+| 4 | **4.08** | 4.53 | 30.18 | 31.04 | 4.57 | 11.51 |
+| 5 | **4.21** | 4.78 | 29.95 | 31.06 | 5.50 | 11.46 |
+| 6 | **4.40** | 4.90 | 29.95 | 31.01 | 6.37 | 11.38 |
+
+Persistence degrades with horizon; the model does not. They cross between
+horizon 3 and 4, and from 3 onward `both` wins. Everything beats
+seasonal-naive everywhere.
+
+`weekend` and `temperature` collapse to ~30% because neither carries a trend
+term and Far West load grew 122% over the window. `production` partly works
+as a trend proxy — worth knowing before reading it as economics.
+
+**Which candidate ships is yours.** Nothing is hardcoded.
+
+## 6c. Power: the burn conversion is 46% too high, and now that is measurable
+
+The agent reported that no observed burn series exists in this project to
+calibrate against. One does — the same EIA-923 machinery that produced New
+Mexico produces Texas, for exactly the fleet `texas_merit_order()` describes.
+I added `texas_monthly_burn(year)` and `observed_capacity_factor(year)`.
+
+2025 observed: TX Far West **0.269** Bcf/d, NM **0.140**, Permian total
+**0.409**, NM share **34.3%** — agreeing with the 34% measured by a
+completely independent route. Implied capacity factor **0.4533** against the
+`0.475` placeholder.
+
+With a target to check against, the conversion turns out to be wrong. Running
+`texas_burn_bcfd` on **actual** 2025 load — no forecast error, just the
+load-to-burn step:
+
+| | model from actual load | observed (EIA-923) | ratio |
+|---|---:|---:|---:|
+| mean | 0.3925 | 0.2690 | **1.46** |
+| worst month (Apr) | 0.3781 | 0.1630 | 2.32 |
+| best month (Sep) | 0.4103 | 0.3514 | 1.17 |
+
+The level is 46% too high and the seasonal shape is wrong — the conversion is
+nearly flat (0.368–0.416) while observed burn swings 0.163–0.351.
+
+The cause ties back to the footprint finding: **Far West load grew 122% since
+2019 but the gas fleet did not**, because the new load is served by wind,
+solar and storage. Any conversion that scales burn proportionally with zone
+load will systematically over-forecast gas demand — which for a Waha basis
+trade overstates local demand and biases the basis one way.
+
+Not fixed, because how to recalibrate is your call. What changed is that it
+is measurable rather than assumed.
+
+---
+
 ## 7. Commits
 
 | Commit | What |
@@ -225,7 +313,8 @@ from plant data. No overlap.
 
 ## 8. Still open
 
-- **Power forecast + backtest** (plan tasks 6–7) was the last task running.
+- **Reconciling marketed vs dry gas** before `implied_exports` means
+  anything. This is now the largest single gap in the balance.
 - **Wind and solar exist only for 2025**, as committed CSVs, and are not
   available keylessly at weather-zone granularity (the public aggregated
   archives are ERCOT-wide — checked). This confines any net-load model to
