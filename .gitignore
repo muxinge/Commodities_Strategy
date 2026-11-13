@@ -8,3 +8,6 @@ __pycache__/
 # Run-time fetch caches (never committed; see the data handling policy in
 # docs/superpowers/specs/2026-11-13-component-modernisation-design.md)
 .cache/
+
+# Generated component forecast output, assembled per run.
+runs/
