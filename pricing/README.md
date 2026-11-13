@@ -1,23 +1,31 @@
-# Pricing
+# Pricing model
 
-Consolidated data and model sources from Raahul, Christian, Mike, rashedul, and the existing dev power component. This is a source organization change, not a newly calibrated integrated pricing model.
+Consolidated model sources and data for the pricing project.
 
 | Folder | Contents |
 | --- | --- |
-| `supply/` | Saved Permian production series and supply retrieval model/notebook |
-| `demand/residential_and_commercial/` | Joint model source and a Residential/Commercial-only saved forecast CSV |
-| `demand/industrial/` | Joint model source and an Industrial/Field Use-only saved forecast CSV |
-| `demand/power/` | Contributor-separated power model packages with their own data and outputs |
-| `net_exports/` | Explicit missing-model status plus a separately labeled capacity-balance reference |
-| `net_storage/` | Lead's Permian net storage optimizer, configuration, source, input workbooks, and tests |
-| `source_notes/` | Original branch README files |
+| `supply/` | Permian supply data, model code and notebook |
+| `demand/residential_and_commercial/` | Residential and commercial demand data and source model |
+| `demand/industrial/` | Industrial demand data and source model, with Field Use separately identified |
+| `demand/power/` | Complete power components from dev, Mike and rashedul, including data and saved outputs |
+| `net_storage/` | Combined storage and net storage components: lead optimizer, input data, configuration and tests, plus the original storage model in `storage/` |
+| `net_exports/` | **Not done** |
+| `source_notes/` | Contributor branch notes |
 
-The four named branches were inspected. Raahul and Christian have only README.md at the recorded snapshots. Mike provides the joint non-power demand model and gas-model package. rashedul provides power and supply notebooks/data. Existing dev power work is included. Existing dev files outside pricing remain unchanged, including storage.
+## Storage
 
-Net storage was added separately on dev in commit `373bf8e`, copying the lead's complete `Net_Storage/` component into `pricing/net_storage/`. The original component remains at the repository root. The source manifest below covers the earlier supply/demand consolidation; the net storage copy has its own Git commit provenance.
+The lead Net_Storage component is in `net_storage/`. The original storage component, including its model, public-data loader, examples, templates and tests, is in `net_storage/storage/`. Both components are together under one folder. Their separate model assumptions are preserved.
 
-`SOURCE_MANIFEST.json` records the exact branch, commit, original path, destination, size, and SHA-256 for every copied file. Repeated destinations from the same source are intentional: joint demand source packages are retained in both sector folders; selected supply and takeaway references are exposed separately. Generated Python bytecode is omitted and listed in the manifest.
+## Power
 
-For the non-power balance, use the two sector_forecast.csv files and select a scenario column such as base. Do not also sum the preserved joint-model Total rows. Power models and supply vintages overlap and must be selected/reconciled rather than summed. No net exports flow model was found. No missing model or forecast has been invented.
+All collected power model packages are in `demand/power/`, grouped by source to preserve their code, data and outputs.
 
-Original model code and saved outputs are preserved byte-for-byte. Their original limitations and assumptions still apply. Commands in original READMEs should run from the corresponding preserved project directory. Supply and demand geographic boundaries, marketed versus dry gas, frequency, vintages, and units must be aligned before producing an integrated price forecast.
+## Net exports
+
+**Net exports is not done.** Any capacity-balance files retained in `net_exports/reference_capacity_balance/` are source references, not a completed net exports model.
+
+## Source and usage notes
+
+`SOURCE_MANIFEST.json` records the earlier supply and demand consolidation, including source commits, paths and file hashes. Net storage and the subsequent storage folder move are recorded in Git history. Raahul and Christian had only README files at the inspected branch snapshots.
+
+The joint non-power demand source is preserved in both sector folders. Use the sector forecast CSVs and do not double-count their joint Total rows. Power models and supply vintages overlap and must be reconciled before combining forecasts. Run each original model from its preserved project directory. This organization does not establish a calibrated integrated price forecast.
