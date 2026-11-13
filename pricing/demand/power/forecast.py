@@ -66,6 +66,7 @@ from build_far_west_inputs import (  # noqa: E402
     MMBTU_PER_MCF,
     new_mexico_monthly_burn,
     texas_merit_order,
+    texas_monthly_burn,
 )
 
 # pricing/supply/fetch.py is read via its own file path (not a bare `import
@@ -79,7 +80,7 @@ _supply_fetch_spec.loader.exec_module(supply_fetch)
 
 API_LOAD_CSV = _POWER_DIR / "data" / "ercot_permian_load_2025.csv"
 
-LOAD_SOURCES: tuple[str, ...] = ("archive", "api")
+LOAD_SOURCES: tuple[str, ...] = ("archive", "api", "spliced")
 
 # Incremental on top of "weekend" (calendar effects only): temperature adds
 # weather, production adds STEO Permian marketed-gas production, both adds
@@ -100,6 +101,23 @@ CDD_HDD_BASE_F = 65.0
 # against directly -- see the module docstring. Picking the exact point in
 # that range is a product decision left open; this is a placeholder.
 CAPACITY_FACTOR_AT_REFERENCE_LOAD = 0.475
+
+# Muxin's ruling, 2026-11-13: ship `both` (temperature + production).
+# It wins at every monthly horizon and is the only candidate that beats
+# persistence from horizon 3 on. Pass candidate="auto" to let select_model
+# choose instead; the selection report is emitted either way.
+DEFAULT_CANDIDATE = "both"
+
+# Muxin's ruling, 2026-11-13: publish the conversion both ways.
+#   "raw"      - the original anchoring, CAPACITY_FACTOR_AT_REFERENCE_LOAD
+#                against the whole fitting window's mean load.
+#   "observed" - anchored so the conversion reproduces what EIA-923 says
+#                these plants actually burned in CALIBRATION_YEAR. On 2025
+#                the raw path runs 46% high, because it scales burn with a
+#                zone load that grew 122% while the gas fleet did not.
+CALIBRATIONS = ("raw", "observed")
+DEFAULT_CALIBRATION = "raw"
+CALIBRATION_YEAR = 2025
 
 DEFAULT_HOLDOUT = 60
 DEFAULT_HORIZONS = range(1, 7)
@@ -179,6 +197,57 @@ def _daily_production(index: pd.DatetimeIndex, monthly: pd.Series) -> pd.Series:
     return pd.Series(months.map(monthly).to_numpy(dtype=float), index=index, name="permian_production_bcfd")
 
 
+def monthly_source_offset() -> pd.Series:
+    """API minus archive Far West load, mean MW, by calendar month.
+
+    The two ERCOT publications measure different things, so they differ by
+    a systematic, seasonal amount rather than by noise: about +200 to +300
+    MW November through April and -40 to -70 MW in July and August. The
+    offset is measured on the overlap, never assumed.
+    """
+    archive = _daily_load_mw_archive(date(2019, 1, 1), date(2026, 10, 31))
+    api = _daily_load_mw_api()
+    common = pd.DatetimeIndex(archive.index).intersection(pd.DatetimeIndex(api.index))
+    if len(common) < 90:
+        raise ValueError(
+            f"only {len(common)} overlapping days between the archive and API load "
+            "series -- too few to measure the offset between them"
+        )
+    difference = pd.Series(
+        api.reindex(common).to_numpy(dtype=float) - archive.reindex(common).to_numpy(dtype=float),
+        index=common,
+    )
+    return difference.groupby(difference.index.month).mean()
+
+
+def _daily_load_mw_spliced(*, today: date | None = None) -> pd.Series:
+    """The API series where it exists, the archive elsewhere, both on the
+    API's basis.
+
+    Muxin's ruling, 2026-11-13: use the API as far back as it reaches and
+    the archive for older history. Splicing them raw does not work --
+    measured, it pushes the model from 3.897% WAPE to 4.333% and from
+    beating persistence (4.156%) to losing to it. Correcting the archive by
+    `monthly_source_offset` first recovers it exactly: 3.896%. So the
+    splice happens on one basis, not two.
+    """
+    archive = _daily_load_mw_archive(date(2019, 1, 1), date(2026, 10, 31), today=today)
+    api = _daily_load_mw_api()
+    offset = monthly_source_offset()
+
+    index = pd.DatetimeIndex(archive.index)
+    adjusted = pd.Series(
+        archive.to_numpy(dtype=float) + index.month.map(offset).to_numpy(dtype=float),
+        index=index,
+    )
+    api_index = pd.DatetimeIndex(api.index)
+    combined = adjusted.copy()
+    combined.loc[combined.index.intersection(api_index)] = api.reindex(
+        combined.index.intersection(api_index)
+    ).to_numpy(dtype=float)
+    return combined.sort_index()
+
+
 def history_for(source: str, *, today: date | None = None) -> pd.DataFrame:
     """The full daily regression dataset for one load source: `target`
     (Far West zone load, MW) plus every CANDIDATES feature column.
@@ -194,6 +263,8 @@ def history_for(source: str, *, today: date | None = None) -> pd.DataFrame:
         daily = _daily_load_mw_archive(date(2019, 1, 1), date(2026, 10, 31), today=today)
     elif source == "api":
         daily = _daily_load_mw_api()
+    elif source == "spliced":
+        daily = _daily_load_mw_spliced(today=today)
     else:
         raise ValueError(f"unknown load source {source!r}; expected one of {LOAD_SOURCES}")
 
@@ -314,7 +385,33 @@ def fleet_max_bcfd() -> float:
     return capacity_mw * 24.0 * heat_rate / (1e6 * MMBTU_PER_MCF)
 
 
-def texas_burn_bcfd(load_mw, reference_load_mw: float):
+def observed_burn_scale(history: pd.DataFrame, reference_load_mw: float) -> float:
+    """How far the raw conversion is from what EIA-923 actually measured.
+
+    Returned as a multiplier on the raw slope, so the two calibrations
+    differ by exactly one number the output can report.
+
+    Both sides must be measured over the SAME period. The observed burn is
+    CALIBRATION_YEAR's, so it is compared against CALIBRATION_YEAR's mean
+    load -- not against `reference_load_mw`, which is the whole fitting
+    window's mean and sits far below it. Anchoring to the reference load
+    instead gives 0.954, implying the raw path is only 5% high; the honest
+    figure against 2025's own load is 0.685, i.e. 46% high. That gap is the
+    whole finding, so getting the denominator right is the point.
+    """
+    observed_bcfd = float(texas_monthly_burn(CALIBRATION_YEAR).mean())
+    year_load = history.loc[str(CALIBRATION_YEAR), "target"].dropna()
+    if year_load.empty:
+        raise ValueError(
+            f"no load history in {CALIBRATION_YEAR} to calibrate against; "
+            "the observed-burn calibration needs the year EIA-923 covers"
+        )
+    raw_slope = CAPACITY_FACTOR_AT_REFERENCE_LOAD * fleet_max_bcfd() / reference_load_mw
+    observed_slope = observed_bcfd / float(year_load.mean())
+    return observed_slope / raw_slope
+
+
+def texas_burn_bcfd(load_mw, reference_load_mw: float, scale: float = 1.0):
     """Implied Far West Texas gas-fired generation burn, Bcf/d, from a
     predicted Far West zone load level.
 
@@ -328,7 +425,7 @@ def texas_burn_bcfd(load_mw, reference_load_mw: float):
     reference level.
     """
     fleet_max = fleet_max_bcfd()
-    slope = CAPACITY_FACTOR_AT_REFERENCE_LOAD * fleet_max / reference_load_mw
+    slope = CAPACITY_FACTOR_AT_REFERENCE_LOAD * fleet_max / reference_load_mw * scale
     burn = load_mw * slope
     return np.clip(burn, 0.0, fleet_max)
 
@@ -404,7 +501,14 @@ def _future_features(
     return frame
 
 
-def forecast(today: date, *, source: str = "archive", holdout: int = DEFAULT_HOLDOUT) -> pd.DataFrame:
+def forecast(
+    today: date,
+    *,
+    source: str = "archive",
+    holdout: int = DEFAULT_HOLDOUT,
+    candidate: str = DEFAULT_CANDIDATE,
+    calibration: str = DEFAULT_CALIBRATION,
+) -> pd.DataFrame:
     """PowerBurn forecast for Far West (Permian, ERCOT) plus New Mexico,
     conforming to pricing.contract.
 
@@ -415,7 +519,10 @@ def forecast(today: date, *, source: str = "archive", holdout: int = DEFAULT_HOL
     """
     today_ = today
     history = history_for(source, today=today_)
-    chosen, selection_report = select_model(history, holdout=holdout)
+    best, selection_report = select_model(history, holdout=holdout)
+    chosen = best if candidate == "auto" else candidate
+    if chosen not in CANDIDATES:
+        raise ValueError(f"unknown candidate {chosen!r}; expected one of {tuple(CANDIDATES)} or 'auto'")
     columns = CANDIDATES[chosen]
 
     fit_frame = history[["target"] + columns]
@@ -426,6 +533,12 @@ def forecast(today: date, *, source: str = "archive", holdout: int = DEFAULT_HOL
     residual_quantiles = {q: float(np.quantile(residuals, q)) for q in (0.05, 0.25, 0.75, 0.95)}
 
     reference_load_mw = float(clean["target"].mean())
+    # The newest load observation behind the fit -- this is what source_vintage means.
+    load_vintage = pd.Timestamp(history["target"].dropna().index.max()).date()
+
+    if calibration not in CALIBRATIONS:
+        raise ValueError(f"unknown calibration {calibration!r}; expected one of {CALIBRATIONS}")
+    burn_scale = 1.0 if calibration == "raw" else observed_burn_scale(history, reference_load_mw)
 
     temp_proxy = CDD_HDD_BASE_F + history["cdd"] - history["hdd"]
     monthly_climatology = temp_proxy.groupby(history.index.month).mean()
@@ -464,16 +577,18 @@ def forecast(today: date, *, source: str = "archive", holdout: int = DEFAULT_HOL
         is_daily = period_type == "day"
         for scenario, loads in scenario_load.items():
             load_value = float(loads[0]) if is_daily else float(np.mean(loads))
-            burn = float(texas_burn_bcfd(load_value, reference_load_mw)) + nm_bcfd
-            rows.append(_contract_row(period, period_type, scenario, burn, today_, source, chosen))
+            burn = float(texas_burn_bcfd(load_value, reference_load_mw, burn_scale)) + nm_bcfd
+            rows.append(_contract_row(period, period_type, scenario, burn, today_, source, chosen,
+                                      calibration, load_vintage))
 
         base_load_value = (
             float(scenario_load["base"][0]) if is_daily else float(np.mean(scenario_load["base"]))
         )
         for quantile_name, quantile in (("p05", 0.05), ("p25", 0.25), ("p75", 0.75), ("p95", 0.95)):
             shifted_load = base_load_value + residual_quantiles[quantile]
-            burn = float(texas_burn_bcfd(shifted_load, reference_load_mw)) + nm_bcfd
-            rows.append(_contract_row(period, period_type, quantile_name, burn, today_, source, chosen))
+            burn = float(texas_burn_bcfd(shifted_load, reference_load_mw, burn_scale)) + nm_bcfd
+            rows.append(_contract_row(period, period_type, quantile_name, burn, today_, source, chosen,
+                                      calibration, load_vintage))
 
     frame = pd.DataFrame(rows, columns=list(CORE_COLUMNS))
     frame.attrs["new_mexico_bcfd"] = new_mexico_bcfd_for_month(today_.month)
@@ -483,7 +598,16 @@ def forecast(today: date, *, source: str = "archive", holdout: int = DEFAULT_HOL
     return frame
 
 
-def _contract_row(period, period_type, scenario, value, today, source, chosen) -> dict:
+def _contract_row(period, period_type, scenario, value, today, source, chosen,
+                  calibration=DEFAULT_CALIBRATION, source_vintage=None) -> dict:
+    """One contract row.
+
+    `source_vintage` is the newest input observation date, which is what the
+    contract asks for and what contract.require_fresh checks. It used to
+    carry "{source}:{chosen}" -- a configuration string, not a date -- which
+    made the freshness check meaningless and put the configuration in the
+    wrong field. The configuration belongs in `method`, and now is there.
+    """
     return {
         "component": "PowerBurn",
         "period": period,
@@ -492,8 +616,11 @@ def _contract_row(period, period_type, scenario, value, today, source, chosen) -
         "value": float(value),
         "node": "permian",
         "issued_at": today.isoformat(),
-        "source_vintage": f"{source}:{chosen}",
-        "method": "far_west_load_regression+merit_order_capacity_factor+nm_monthly_normal",
+        "source_vintage": (source_vintage or today).isoformat(),
+        "method": (
+            "far_west_load_regression+merit_order_capacity_factor+nm_monthly_normal"
+            f"({source},{chosen},{calibration})"
+        ),
     }
 
 

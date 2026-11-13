@@ -12,12 +12,22 @@ estimate that burn separately, straight from EIA-860/923.
 """
 import calendar
 import csv
+import functools
 from collections import defaultdict
 from pathlib import Path
 
 import pandas as pd
 
 from build_natural_gas_merit_order import MIN_HEAT_RATE, XlsxReader, as_float, weighted_rate
+
+# These read EIA workbooks, and XlsxReader parses a whole sheet into an XML
+# DOM every time it is constructed. Measured, uncached: _tx_plant_counties
+# 7.0s on its SECOND call, texas_merit_order 28.8s, texas_monthly_burn
+# 13.4s. The forecast calls fleet_max_bcfd -> texas_merit_order once per
+# period per scenario, 189 times, which is how a single run came to take
+# over an hour. The workbooks do not change while the process runs, so the
+# results are memoised. Public functions hand back copies, because a cached
+# mutable that a caller edits corrupts every later caller.
 
 # The full ERCOT Far West footprint (22 counties), carried over from TODO.md /
 # the removed dev_component. Includes Pecos and Reeves (Waha hub, Waha Gas
@@ -85,6 +95,7 @@ def _normalize_county(value: object) -> str:
     return str(value or "").strip().upper()
 
 
+@functools.lru_cache(maxsize=1)
 def _tx_plant_counties() -> dict[str, str]:
     """plant_id -> normalized county, for ERCOT (BA=ERCO) TX plants whose
     county is in TX_COUNTIES."""
@@ -100,6 +111,7 @@ def _tx_plant_counties() -> dict[str, str]:
         xp.close()
 
 
+@functools.lru_cache(maxsize=1)
 def _nm_plant_ids() -> set[int]:
     """EIA-860 plant IDs sited in New Mexico's Eddy or Lea counties."""
     xp = XlsxReader(EIA860_PLANT_FILE)
@@ -129,7 +141,8 @@ def _assert_fleet_within_zone(fleet_counties: set[str], zone_counties: frozenset
     )
 
 
-def texas_merit_order() -> pd.DataFrame:
+@functools.lru_cache(maxsize=1)
+def _texas_merit_order_cached() -> pd.DataFrame:
     """Gas units in the Far West (ERCOT, TX_COUNTIES) footprint, with
     EIA-923-derived heat rates. One row per generator."""
     plant_counties = _tx_plant_counties()
@@ -209,7 +222,8 @@ def texas_merit_order() -> pd.DataFrame:
     return df
 
 
-def _monthly_burn(plant_ids: set[int], year: int, label: str, name: str) -> pd.Series:
+@functools.lru_cache(maxsize=8)
+def _monthly_burn(plant_ids: frozenset[int], year: int, label: str, name: str) -> pd.Series:
     """Natural-gas power burn for a set of EIA plant IDs, Bcf/d by month.
 
     EIA-923's monthly "Elec_MMBtu" columns (Quantity Consumed For
@@ -273,8 +287,9 @@ def new_mexico_monthly_burn(year: int) -> pd.Series:
     burn enters the model at all.
     """
     return _monthly_burn(
-        _nm_plant_ids(), year, "NM Permian (Eddy/Lea)", "nm_permian_gas_burn_bcfd"
-    )
+        frozenset(_nm_plant_ids()), year, "NM Permian (Eddy/Lea)",
+        "nm_permian_gas_burn_bcfd",
+    ).copy()
 
 
 def texas_monthly_burn(year: int) -> pd.Series:
@@ -286,11 +301,20 @@ def texas_monthly_burn(year: int) -> pd.Series:
     reports what these plants actually consumed.
     """
     return _monthly_burn(
-        {int(plant_id) for plant_id in _tx_plant_counties()},
+        frozenset(int(plant_id) for plant_id in _tx_plant_counties()),
         year,
         "TX Far West",
         "tx_far_west_gas_burn_bcfd",
-    )
+    ).copy()
+
+
+def texas_merit_order() -> pd.DataFrame:
+    """The Far West gas fleet, one row per generator.
+
+    A copy of the memoised frame, so a caller that edits it cannot corrupt
+    the cache every later caller reads.
+    """
+    return _texas_merit_order_cached().copy()
 
 
 def observed_capacity_factor(year: int) -> float:

@@ -18,6 +18,8 @@ from datetime import date
 import pandas as pd
 import pytest
 
+import forecast as forecast_module
+from build_far_west_inputs import texas_monthly_burn
 from contract import validate
 from forecast import (
     CANDIDATES,
@@ -175,3 +177,40 @@ def test_forecast_month_periods_do_not_vary_within_a_period_but_do_vary_across_p
 def test_forecast_attrs_name_the_chosen_candidate_and_source():
     assert F.attrs["chosen_candidate"] in CANDIDATES
     assert F.attrs["load_source"] == "archive"
+
+
+def test_observed_calibration_reproduces_measured_burn():
+    """The observed calibration must compare both sides over the same period.
+
+    It first anchored to `reference_load_mw` -- the whole fitting window's
+    mean, 5,370 MW -- while the observed burn it was matching is 2025's,
+    whose mean load is 7,478 MW. That reported the raw path as 5% high
+    instead of 46%, so the calibration barely calibrated. Anchoring to
+    CALIBRATION_YEAR's own mean load is the fix, and this pins it.
+    """
+    history = forecast_module.history_for("archive")
+    reference_load_mw = float(history["target"].dropna().mean())
+    scale = forecast_module.observed_burn_scale(history, reference_load_mw)
+
+    year_load = float(history.loc[str(forecast_module.CALIBRATION_YEAR), "target"].dropna().mean())
+    observed = float(texas_monthly_burn(forecast_module.CALIBRATION_YEAR).mean())
+
+    calibrated = float(forecast_module.texas_burn_bcfd(year_load, reference_load_mw, scale))
+    assert calibrated == pytest.approx(observed, rel=1e-6)
+
+    raw = float(forecast_module.texas_burn_bcfd(year_load, reference_load_mw, 1.0))
+    assert raw / observed == pytest.approx(1.46, abs=0.02), (
+        f"raw path is {raw / observed:.3f}x observed burn, not the measured 1.46x"
+    )
+
+
+def test_source_vintage_is_a_date_not_a_configuration():
+    """It carried "{source}:{candidate}" -- a config string where the
+    contract wants the newest input observation date, which made
+    contract.require_fresh meaningless on this component."""
+    row = forecast_module._contract_row(
+        "2026-11", "bom", "base", 0.5, date(2026, 11, 13), "archive", "both",
+        "raw", date(2026, 10, 31),
+    )
+    assert row["source_vintage"] == "2026-10-31"
+    assert "archive" in row["method"] and "both" in row["method"] and "raw" in row["method"]

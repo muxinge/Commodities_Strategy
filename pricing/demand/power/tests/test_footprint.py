@@ -169,3 +169,49 @@ def test_observed_capacity_factor_lands_in_the_assumed_range():
     0.453, so the assumption is close but it no longer has to be one."""
     cf = observed_capacity_factor(2025)
     assert 0.35 < cf < 0.60, f"implied capacity factor {cf:.4f}"
+
+
+def test_the_workbooks_are_read_once_not_once_per_call(monkeypatch):
+    """Measured: every repeat call cost the same as the first.
+
+        _tx_plant_counties()       7.81s then 7.01s
+        texas_merit_order()       40.37s then 28.77s
+        texas_monthly_burn(2025)  13.26s then 13.43s
+
+    XlsxReader opens the zip, parses sharedStrings.xml, then ET.fromstring
+    on the whole sheet into a DOM -- and nothing memoises the result. That
+    is survivable in a script but fatal in the forecast, where
+    texas_burn_bcfd calls fleet_max_bcfd -> texas_merit_order once per
+    period per scenario: 189 calls x ~29s is 90 minutes, which is exactly
+    how long a forecast run was observed to take.
+
+    This counts reads rather than seconds, so it cannot go flaky on a busy
+    machine.
+    """
+    import build_far_west_inputs as module
+
+    # Earlier tests in this file warm the caches, so the measurement has to
+    # start from cold or it reads zero workbooks and proves nothing.
+    for cached in (module._tx_plant_counties, module._nm_plant_ids,
+                   module._texas_merit_order_cached, module._monthly_burn):
+        cached.cache_clear()
+
+    reads = []
+    original = module.XlsxReader
+
+    def counting_reader(path):
+        reads.append(path)
+        return original(path)
+
+    monkeypatch.setattr(module, "XlsxReader", counting_reader)
+
+    module.texas_merit_order()
+    after_first = len(reads)
+    module.texas_merit_order()
+    module.texas_merit_order()
+
+    assert after_first > 0, "the first call should actually read the workbooks"
+    assert len(reads) == after_first, (
+        f"{len(reads) - after_first} extra workbook read(s) on repeat calls; "
+        "the result is not memoised"
+    )
