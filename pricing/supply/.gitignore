@@ -21,6 +21,10 @@ venv/
 data/raw/
 *.parquet
 
+# Cached EIA STEO archive workbooks (fetched at run time; past releases are
+# immutable so they are cached rather than re-downloaded every run).
+.cache/
+
 # Temporary files
 *.tmp
 *.log
