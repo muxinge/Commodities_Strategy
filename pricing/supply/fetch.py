@@ -27,6 +27,7 @@ flow downstream looking like a valid (if sparse) forecast input.
 """
 from __future__ import annotations
 
+import datetime as _dt
 import time
 import urllib.request
 from datetime import date
@@ -38,6 +39,11 @@ from openpyxl.workbook import Workbook
 
 MARKETED_GAS = "NGMPPM"
 CRUDE = "COPRPM"
+
+# The first archive release whose workbook carries the Permian breakout
+# (NGMPPM / COPRPM). Verified by scanning the archive: every release before
+# this one has only NGMPPUS/NGMPPAK/NGMPPGLF, no Permian row.
+FIRST_PERMIAN_RELEASE = "jun24"
 
 # The sheet that carries each series' row in the STEO archive workbook.
 _SERIES_SHEET = {
@@ -60,6 +66,40 @@ def current_release(today: date) -> str:
     e.g. ``current_release(date(2026, 11, 13)) == "nov26"``.
     """
     return f"{_MONTH_ABBR[today.month - 1].lower()}{today.year % 100:02d}"
+
+
+def _release_to_month_index(release: str) -> int:
+    """A monotonic integer (year*12 + month) for a ``mon_yy`` release name.
+
+    Assumes the 21st century (``yy`` in 00..99 maps to 2000..2099), which
+    covers every release this module deals with.
+    """
+    abbr = release[:3].title()
+    month = _MONTH_NUMBER[abbr]
+    year = 2000 + int(release[3:])
+    return year * 12 + (month - 1)
+
+
+def _month_index_to_release(month_index: int) -> str:
+    year, month0 = divmod(month_index, 12)
+    return f"{_MONTH_ABBR[month0].lower()}{year % 100:02d}"
+
+
+def permian_vintages(today: date) -> list[str]:
+    """Usable STEO releases that carry the Permian breakout, chronological.
+
+    Runs from ``FIRST_PERMIAN_RELEASE`` ("jun24") through the release
+    current as of ``today``, inclusive, with no gaps -- STEO is published
+    monthly without skipping. Pure month arithmetic: no network access.
+
+    Returns an empty list if ``today`` is before the first Permian release
+    (the function never emits a release earlier than ``FIRST_PERMIAN_RELEASE``).
+    """
+    first_index = _release_to_month_index(FIRST_PERMIAN_RELEASE)
+    current_index = _release_to_month_index(current_release(today))
+    if current_index < first_index:
+        return []
+    return [_month_index_to_release(i) for i in range(first_index, current_index + 1)]
 
 
 def _cache_path(release: str) -> Path:
@@ -176,6 +216,125 @@ def _extract(workbook: Workbook, series_id: str) -> pd.Series:
     series.index = pd.PeriodIndex(series.index, freq="M")
     series.name = series_id
     return series
+
+
+_DATES_SHEET = "Dates"
+_DATES_LABEL_COL = 1
+_DATES_VALUE_COL = 4
+
+# label (as it appears in the workbook, trailing dashes/spaces and all) for
+# each metadata field, keyed by what `release_metadata` returns it as.
+_DATES_LABELS = {
+    "forecast_month": "Forecast Month -",
+    "as_of": "Modeling and analysis completion - ",
+    "table_beginning_year": "Table Beginning Year--- ",
+    "table_beginning_month": "Table Beginning Month--- ",
+    "last_historical_month": "Last Historical Month--- ",
+}
+
+
+def _normalize_dates_label(value: object) -> str:
+    """Strip the trailing dashes/spaces the real 'Dates' sheet labels carry,
+    so labels are matched by content rather than exact punctuation.
+    """
+    if not isinstance(value, str):
+        return ""
+    return value.strip().rstrip("-").strip()
+
+
+def _parse_yyyymm(value: object, release: str, label: str) -> pd.Period:
+    if not isinstance(value, int):
+        raise ValueError(
+            f"{release}: {label!r} value {value!r} is not an integer YYYYMM "
+            "(layout may have changed)"
+        )
+    year, month = divmod(value, 100)
+    return pd.Period(year=year, month=month, freq="M")
+
+
+def _parse_month_name(value: object, release: str, label: str) -> pd.Period:
+    if not isinstance(value, str):
+        raise ValueError(
+            f"{release}: {label!r} value {value!r} is not a month-name string "
+            "(layout may have changed)"
+        )
+    try:
+        parsed = _dt.datetime.strptime(value.strip(), "%B %Y")
+    except ValueError as exc:
+        raise ValueError(
+            f"{release}: {label!r} value {value!r} could not be parsed as a "
+            "'Month YYYY' string (layout may have changed)"
+        ) from exc
+    return pd.Period(parsed, freq="M")
+
+
+def release_metadata(release: str) -> dict:
+    """Read the 'Dates' sheet of ``release``'s archive workbook.
+
+    Returns a dict with (at least):
+      - ``release``: the release name passed in
+      - ``as_of``: a ``date``, EIA's "Modeling and analysis completion" date
+        -- the vintage's true as-of date
+      - ``last_historical_month``: a monthly ``pd.Period``, the last month
+        EIA treats as history in this vintage (months after it are EIA's
+        forecast)
+      - ``forecast_month``: a monthly ``pd.Period``, the release's own
+        nominal month
+
+    Raises ``ValueError`` -- naming the missing sheet or label -- rather
+    than returning a partial dict with silent defaults, if the 'Dates'
+    sheet or any of its expected labels is absent.
+    """
+    path = _download(release)
+    workbook = load_workbook(path, data_only=True)
+
+    if _DATES_SHEET not in workbook.sheetnames:
+        raise ValueError(
+            f"{release}: sheet {_DATES_SHEET!r} is missing from the workbook "
+            "(layout may have changed)"
+        )
+    sheet = workbook[_DATES_SHEET]
+
+    wanted = {key: _normalize_dates_label(label) for key, label in _DATES_LABELS.items()}
+    found: dict[str, object] = {}
+    for row in range(1, sheet.max_row + 1):
+        label = _normalize_dates_label(sheet.cell(row=row, column=_DATES_LABEL_COL).value)
+        if not label:
+            continue
+        for key, wanted_label in wanted.items():
+            if key not in found and label == wanted_label:
+                found[key] = sheet.cell(row=row, column=_DATES_VALUE_COL).value
+
+    missing = [key for key in _DATES_LABELS if key not in found]
+    if missing:
+        missing_labels = [_DATES_LABELS[key] for key in missing]
+        raise ValueError(
+            f"{release}: 'Dates' sheet is missing label(s) {missing_labels} "
+            "(layout may have changed)"
+        )
+
+    as_of_raw = found["as_of"]
+    if not isinstance(as_of_raw, (_dt.date, _dt.datetime)):
+        raise ValueError(
+            f"{release}: 'Modeling and analysis completion' value "
+            f"{as_of_raw!r} is not a date (layout may have changed)"
+        )
+    as_of = as_of_raw.date() if isinstance(as_of_raw, _dt.datetime) else as_of_raw
+
+    return {
+        "release": release,
+        "as_of": as_of,
+        "last_historical_month": _parse_yyyymm(
+            found["last_historical_month"], release, "Last Historical Month"
+        ),
+        "forecast_month": _parse_month_name(
+            found["forecast_month"], release, "Forecast Month"
+        ),
+        "table_beginning_year": found["table_beginning_year"],
+        "table_beginning_month": _parse_yyyymm(
+            found["table_beginning_month"], release, "Table Beginning Month"
+        ),
+    }
 
 
 def steo_release(mon_yy: str) -> pd.DataFrame:

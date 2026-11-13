@@ -7,9 +7,10 @@ series id in column A). One additional test cross-checks against the real
 workbook, but only runs if a copy has been cached locally; it is skipped in
 a fresh checkout / CI where no such cache exists.
 """
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from openpyxl import Workbook
 
@@ -91,3 +92,103 @@ def test_real_archive_workbook_matches_known_value():
     s = fetch.steo_series(fetch.MARKETED_GAS, release="jul25")
     assert s.index.freqstr == "M"
     assert s.loc["2025-06"] == pytest.approx(27.330825, rel=1e-6)
+
+
+# --- release_metadata ------------------------------------------------------
+
+def _build_dates_workbook(forecast_month, as_of, beginning_year, beginning_month,
+                           last_historical_month, omit=None):
+    """A minimal workbook mimicking the real STEO 'Dates' sheet geometry:
+    label in column A (with the real trailing dashes/spaces), value in
+    column D, on rows 1/2/3/5/7 (rows 4 and 6 blank, as in the real sheet).
+    `omit` drops one labelled row entirely, to simulate a changed layout.
+    """
+    wb = Workbook()
+    wb.remove(wb.active)
+    ws = wb.create_sheet("Dates")
+    rows = {
+        "forecast_month": (1, "Forecast Month -", forecast_month),
+        "as_of": (2, "Modeling and analysis completion - ", as_of),
+        "table_beginning_year": (3, "Table Beginning Year--- ", beginning_year),
+        "table_beginning_month": (5, "Table Beginning Month--- ", beginning_month),
+        "last_historical_month": (7, "Last Historical Month--- ", last_historical_month),
+    }
+    for key, (row, label, value) in rows.items():
+        if key == omit:
+            continue
+        ws.cell(row=row, column=1, value=label)
+        ws.cell(row=row, column=4, value=value)
+    return wb
+
+
+def test_release_metadata_reads_the_dates_sheet(tmp_path, monkeypatch):
+    monkeypatch.setattr(fetch, "_CACHE_DIR", tmp_path)
+    wb = _build_dates_workbook(
+        forecast_month="November 2026",
+        as_of=datetime(2026, 11, 5),
+        beginning_year=2022,
+        beginning_month=202201,
+        last_historical_month=202610,
+    )
+    wb.save(tmp_path / "nov26_base.xlsx")
+
+    meta = fetch.release_metadata("nov26")
+
+    assert meta["release"] == "nov26"
+    assert meta["as_of"] == date(2026, 11, 5)
+    assert meta["last_historical_month"] == pd.Period("2026-10", freq="M")
+    assert meta["forecast_month"] == pd.Period("2026-11", freq="M")
+
+
+def test_release_metadata_raises_on_missing_label(tmp_path, monkeypatch):
+    monkeypatch.setattr(fetch, "_CACHE_DIR", tmp_path)
+    wb = _build_dates_workbook(
+        forecast_month="August 2024",
+        as_of=datetime(2024, 8, 6),
+        beginning_year=2020,
+        beginning_month=202001,
+        last_historical_month=202407,
+        omit="last_historical_month",
+    )
+    wb.save(tmp_path / "aug24_base.xlsx")
+
+    with pytest.raises(ValueError, match="(?i)last historical month"):
+        fetch.release_metadata("aug24")
+
+
+def test_release_metadata_raises_when_dates_sheet_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(fetch, "_CACHE_DIR", tmp_path)
+    wb = Workbook()  # default single "Sheet", no "Dates" sheet at all
+    wb.save(tmp_path / "sep24_base.xlsx")
+
+    with pytest.raises(ValueError, match="(?i)dates"):
+        fetch.release_metadata("sep24")
+
+
+# --- permian_vintages --------------------------------------------------
+
+def test_permian_vintages_starts_and_ends_correctly():
+    vintages = fetch.permian_vintages(date(2026, 11, 13))
+    assert vintages[0] == fetch.FIRST_PERMIAN_RELEASE == "jun24"
+    assert vintages[-1] == fetch.current_release(date(2026, 11, 13)) == "nov26"
+
+
+def test_permian_vintages_is_strictly_chronological_with_no_gaps():
+    today = date(2026, 11, 13)
+    vintages = fetch.permian_vintages(today)
+
+    def month_index(release: str) -> int:
+        abbr = release[:3].title()
+        yy = int(release[3:])
+        return (2000 + yy) * 12 + _MONTH_ABBR.index(abbr)
+
+    indices = [month_index(r) for r in vintages]
+    # Strictly increasing by exactly one month, i.e. no gaps and no repeats.
+    assert indices == list(range(indices[0], indices[0] + len(indices)))
+    assert len(set(vintages)) == len(vintages)
+
+
+def test_permian_vintages_never_emits_a_release_before_the_first_permian_one():
+    assert fetch.permian_vintages(date(2019, 1, 1)) == []
+    assert fetch.permian_vintages(date(2024, 3, 1)) == []
+    assert fetch.permian_vintages(date(2024, 6, 15)) == ["jun24"]
