@@ -105,3 +105,28 @@ def test_write_forecast_refuses_an_invalid_frame(tmp_path):
     with pytest.raises(ContractError):
         write_forecast(bad, out)
     assert not out.exists()
+
+
+def test_each_component_is_checked_against_its_own_band():
+    """A multi-component frame must not hold every component to one band.
+
+    The demand model emits Residential, Commercial, Industrial and FieldUse
+    together. FieldUse legitimately runs to 5 Bcf/d, far outside
+    Residential's (0, 1); validating the joint frame must not reject it.
+    """
+    frame = pd.concat([
+        _valid_frame("Residential", value=0.4),
+        _valid_frame("FieldUse", value=4.2),
+    ], ignore_index=True)
+
+    validate(frame, "Residential")   # must not raise
+
+
+def test_a_bad_row_is_caught_even_when_another_component_is_named():
+    frame = pd.concat([
+        _valid_frame("Residential", value=0.4),
+        _valid_frame("FieldUse", value=4200.0),   # Bcf/month by mistake
+    ], ignore_index=True)
+
+    with pytest.raises(ContractError, match="FieldUse"):
+        validate(frame, "Residential")

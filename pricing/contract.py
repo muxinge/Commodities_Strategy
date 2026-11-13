@@ -101,7 +101,14 @@ def validate(frame: pd.DataFrame, component: str) -> None:
 
     Raises ContractError when a required column is missing, a scenario is
     not one of the nine known scenarios, or a "base"-scenario value falls
-    outside the component's plausible magnitude band.
+    outside its own component's plausible magnitude band.
+
+    A frame may carry several components (the demand model emits four at
+    once). Each row is checked against the band for the component named in
+    its own `component` column, so validating a multi-component frame does
+    not hold every component to the band of the one named in `component`.
+    That argument supplies the band for any component absent from
+    MAGNITUDE, and names the frame in error messages.
     """
     missing = [column for column in CORE_COLUMNS if column not in frame.columns]
     if missing:
@@ -117,14 +124,16 @@ def validate(frame: pd.DataFrame, component: str) -> None:
             f"{unknown_scenarios}; scenario must be one of {SCENARIOS}"
         )
 
-    band = MAGNITUDE.get(component)
-    if band is not None:
+    base_rows = frame[frame["scenario"] == "base"]
+    for name, rows in base_rows.groupby("component", sort=True):
+        band = MAGNITUDE.get(name, MAGNITUDE.get(component))
+        if band is None:
+            continue
         low, high = band
-        base_rows = frame[frame["scenario"] == "base"]
-        out_of_band = base_rows[(base_rows["value"] < low) | (base_rows["value"] > high)]
+        out_of_band = rows[(rows["value"] < low) | (rows["value"] > high)]
         if not out_of_band.empty:
             raise ContractError(
-                f"{component}: base scenario value(s) {list(out_of_band['value'])} "
+                f"{name}: base scenario value(s) {list(out_of_band['value'])} "
                 f"fall outside the plausible magnitude band {band} Bcf/d "
                 f"(are these Bcf/month instead of Bcf/d?)"
             )
@@ -137,8 +146,7 @@ def write_forecast(frame: pd.DataFrame, path: Path) -> None:
     last gate before another component consumes the file; an unvalidated frame
     must never reach disk.
     """
-    for component in frame["component"].unique():
-        validate(frame[frame["component"] == component], component)
+    validate(frame, ", ".join(sorted(frame["component"].unique())))
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     frame.to_csv(path, index=False)

@@ -10,9 +10,15 @@ the Permian demand component, plus the benchmark for comparison.
 """
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import pandas as pd
+
+# `contract.py` lives in pricing/, two levels up from this file (src ->
+# net-storage -> pricing). Mirrors the bootstrap in pricing/tests/conftest.py.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from contract import CORE_COLUMNS, periods as contract_periods, write_forecast  # noqa: E402
 
 import charts
 from benchmarks import PERMIAN_TX, aggregate_inventory
@@ -94,6 +100,106 @@ def _long_format(table, as_of, curve_date):
     return pd.DataFrame(rows)
 
 
+def _month_key(period: str) -> int:
+    """Sortable key for a "YYYY-MM"[-DD] period string: months since year 0."""
+    year, month = int(period[:4]), int(period[5:7])
+    return year * 12 + month
+
+
+def to_contract(native: pd.DataFrame, today) -> pd.DataFrame:
+    """Reshape the native long-format forecast (one row per month per
+    mean/worst/best/p05/p25/p50/p75/p95 scenario, value in Bcf/month) onto
+    the shared nine-scenario contract, for the balance-of-month + 6-month +
+    14-day horizon as of `today`.
+
+    Bcf/month is converted to Bcf/d by dividing by the days in that delivery
+    month. p50 maps onto `base`; the real p05/p25/p75/p95 quantiles are
+    preferred, with `worst`/`best` used only as a fallback when a quantile
+    is absent. Net storage has no weather or production scenario, so
+    warm/cold/high_production/low_production repeat `base` and say so in
+    `method`. Where the native forecast has no row for a required period,
+    the nearest available native month is used instead and that fill is
+    recorded in `method` -- nothing is invented silently.
+    """
+    native = native.copy()
+    native["period"] = native["month"].apply(lambda m: pd.Period(m, freq="M").strftime("%Y-%m"))
+
+    issued_at = str(native["issued"].iloc[0]) if "issued" in native.columns and len(native) else today.isoformat()
+    source_vintage = (
+        str(native["curve_as_of"].iloc[0]) if "curve_as_of" in native.columns and len(native) else today.isoformat()
+    )
+
+    per_period = {}
+    for period in sorted(native["period"].unique(), key=_month_key):
+        by_scenario = native[native.period == period].set_index("scenario")["value"]
+        days = pd.Period(period, freq="M").days_in_month
+        values = {}
+        if "p50" not in by_scenario.index:
+            raise ValueError(f"to_contract: native forecast for {period!r} has no p50 scenario")
+        values["base"] = float(by_scenario["p50"]) / days
+        for quantile, fallback in (("p05", "worst"), ("p25", None), ("p75", None), ("p95", "best")):
+            if quantile in by_scenario.index:
+                values[quantile] = float(by_scenario[quantile]) / days
+            elif fallback is not None and fallback in by_scenario.index:
+                values[quantile] = float(by_scenario[fallback]) / days
+        per_period[period] = values
+
+    available = sorted(per_period, key=_month_key)
+    if not available:
+        raise ValueError("to_contract: native storage forecast has no rows")
+
+    horizon = contract_periods(today)
+    month_rows = horizon[horizon.period_type.isin(("bom", "month"))]
+    day_rows = horizon[horizon.period_type == "day"]
+
+    rows = []
+    monthly_scenarios = {}
+    for _, hrow in month_rows.iterrows():
+        period = hrow.period
+        if period in per_period:
+            src = per_period[period]
+            fill_note = ""
+        else:
+            nearest = min(available, key=lambda p: abs(_month_key(p) - _month_key(period)))
+            src = per_period[nearest]
+            fill_note = (
+                f"; filled from nearest available native month {nearest} "
+                f"(no native forecast for {period})"
+            )
+
+        base = src["base"]
+        scenarios = {
+            "base": (base, "p50 quantile, Bcf/month / days-in-month" + fill_note),
+            "p05": (src.get("p05", base), "p05 quantile (or worst-case fallback)" + fill_note),
+            "p25": (src.get("p25", base), "p25 quantile" + fill_note),
+            "p75": (src.get("p75", base), "p75 quantile" + fill_note),
+            "p95": (src.get("p95", base), "p95 quantile (or best-case fallback)" + fill_note),
+            "warm": (base, "net storage has no weather scenario; repeats base" + fill_note),
+            "cold": (base, "net storage has no weather scenario; repeats base" + fill_note),
+            "high_production": (base, "net storage has no production scenario; repeats base" + fill_note),
+            "low_production": (base, "net storage has no production scenario; repeats base" + fill_note),
+        }
+        monthly_scenarios[period] = scenarios
+        for scenario, (value, method) in scenarios.items():
+            rows.append(dict(
+                component="NetStorage", period=period, period_type=hrow.period_type,
+                scenario=scenario, value=round(float(value), 6), node="permian",
+                issued_at=issued_at, source_vintage=source_vintage, method=method,
+            ))
+
+    for _, hrow in day_rows.iterrows():
+        owning_month = hrow.period[:7]
+        for scenario, (value, method) in monthly_scenarios[owning_month].items():
+            rows.append(dict(
+                component="NetStorage", period=hrow.period, period_type="day",
+                scenario=scenario, value=round(float(value), 6), node="permian",
+                issued_at=issued_at, source_vintage=source_vintage,
+                method=method + f"; repeats owning month {owning_month} (no daily resolution)",
+            ))
+
+    return pd.DataFrame(rows, columns=list(CORE_COLUMNS))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("history", type=Path)
@@ -107,9 +213,12 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
 
     table = scenario_table(built["scenarios"])
-    _long_format(table, as_of, built["tidy"].as_of.max()).to_csv(
-        args.output / "s_net.csv", index=False
-    )
+    native = _long_format(table, as_of, built["tidy"].as_of.max())
+    native.to_csv(args.output / "s_net.csv", index=False)
+
+    # The shared contract file the balance consumes, in Bcf/d.
+    contract_frame = to_contract(native, as_of.date())
+    write_forecast(contract_frame, args.output / "net_storage_contract.csv")
     table.to_csv(args.output / "s_net_wide.csv")
     built["scenarios"].to_csv(args.output / "s_net_paths.csv", index=False)
     built["deterministic"].to_csv(args.output / "intrinsic_schedule.csv")
@@ -136,6 +245,7 @@ def main():
             p05=round(float(built["scenarios"].sum(axis=1).quantile(0.05)), 2),
             p95=round(float(built["scenarios"].sum(axis=1).quantile(0.95)), 2),
         ),
+        contract_rows=len(contract_frame),
         validated=False,
         note="Unvalidated: the backtest needs historical forward curves that "
              "are not yet pulled. Benchmark to beat is 2.467 Bcf MAE.",
