@@ -1,0 +1,140 @@
+"""Tests for the point-in-time benchmark scoring."""
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from benchmarks import PERMIAN_TX, aggregate_inventory, score_benchmarks
+
+HISTORY = Path(__file__).parent.parent / "runs" / "history" / "facility_history.csv"
+
+pytestmark = pytest.mark.skipif(
+    not HISTORY.exists(),
+    reason="run `python src/refresh.py data_cache/reports runs/history --offline`",
+)
+
+
+@pytest.fixture(scope="module")
+def history():
+    return pd.read_csv(HISTORY)
+
+
+def test_aggregate_inventory_is_in_bcf(history):
+    inventory = aggregate_inventory(history, PERMIAN_TX)
+    assert inventory.index.freqstr == "M"
+    assert 5 < inventory.max() < 25  # Bcf, not MMcf
+
+
+def test_every_origin_forecasts_from_stale_data(history):
+    """The reports lag publication, so no origin may see its own month."""
+    scored = score_benchmarks(history, PERMIAN_TX)
+    assert (scored.stale_months >= 1).all()
+
+
+def test_truncating_future_reports_does_not_change_past_forecasts(history):
+    """The real look-ahead test: hiding later reports must leave earlier
+    origins untouched. If it does not, the scoring is peeking."""
+    cutoff = pd.Timestamp("2025-01-01", tz="UTC")
+    full = score_benchmarks(history, PERMIAN_TX)
+    truncated = score_benchmarks(
+        history[pd.to_datetime(history.published_at, utc=True, format="mixed") < cutoff],
+        PERMIAN_TX,
+    )
+    shared = truncated.merge(
+        full, on=["origin", "horizon"], suffixes=("_truncated", "_full")
+    )
+    assert len(shared) > 50
+    for column in ("zero", "persistence", "seasonal"):
+        pd.testing.assert_series_equal(
+            shared[f"{column}_truncated"],
+            shared[f"{column}_full"],
+            check_names=False,
+        )
+
+
+def test_seasonal_median_beats_forecasting_zero(history):
+    """The bar the optimizer has to clear, and the reason it is not zero."""
+    scored = score_benchmarks(history, PERMIAN_TX)
+    error = lambda column: (scored[column] - scored.actual).abs().mean()
+    assert error("seasonal") < error("zero") < error("persistence")
+
+
+def test_including_new_mexico_raises_the_inventory_level(history):
+    """New Mexico adds ~39 Bcf to a ~12 Bcf Texas Permian footprint."""
+    from eia import parse_state_series
+
+    new_mexico = parse_state_series(
+        (Path(__file__).parent / "fixtures" / "eia-new-mexico.html").read_text()
+    )
+    texas_only = aggregate_inventory(history, PERMIAN_TX)
+    with_nm = aggregate_inventory(history, PERMIAN_TX, extra=new_mexico)
+    shared = texas_only.index.intersection(with_nm.index)
+    assert (with_nm[shared] > texas_only[shared] + 10).all()
+
+
+def test_new_mexico_is_held_back_by_its_assumed_publication_lag(history):
+    """EIA publishes no per-vintage dates, so the lag is an assumption and
+    must still keep the series out of an origin's view."""
+    from eia import parse_state_series
+
+    new_mexico = parse_state_series(
+        (Path(__file__).parent / "fixtures" / "eia-new-mexico.html").read_text()
+    )
+    scored = score_benchmarks(history, PERMIAN_TX, extra=new_mexico)
+    assert (scored.stale_months >= 1).all()
+    assert len(scored) > 100
+
+
+def test_projected_path_compounds_the_forecast_changes(history):
+    """Monthly changes are what the model predicts; the inventory path is their
+    running sum, which is how a small per-month bias becomes a large drift."""
+    from benchmarks import project_inventory
+
+    scored = score_benchmarks(history, PERMIAN_TX)
+    origin = scored.origin.iloc[20]
+    path = project_inventory(history, PERMIAN_TX, origin, "seasonal", scored)
+    assert path.index[-1] == origin + 6
+    assert path.index[0] == path.attrs["start_month"] + 1
+    steps = path.diff()
+    steps.iloc[0] = path.iloc[0] - path.attrs["start"]
+    assert path.iloc[-1] == pytest.approx(path.attrs["start"] + steps.sum())
+
+
+def test_projection_fills_the_unobserved_gap_before_the_origin(history):
+    """The last published inventory is 2-4 months stale. A path that jumps
+    straight from it to origin+1 omits the gap months' flows entirely, which
+    biases the whole level path."""
+    from benchmarks import project_inventory
+
+    scored = score_benchmarks(history, PERMIAN_TX)
+    origin = scored.origin.iloc[30]
+    path = project_inventory(history, PERMIAN_TX, origin, "seasonal", scored)
+    start_month = path.attrs["start_month"]
+    gap = origin.ordinal - start_month.ordinal
+    assert gap >= 1
+    # every month from the last observation to the end of the horizon is covered
+    assert path.attrs["months_projected"] == gap + 6
+
+
+def test_the_mid_month_preliminary_gives_a_fresher_anchor(history):
+    """Each report carries its own month-end AND the next mid-month
+    preliminary, so the freshest observation is ~15 days newer than
+    month-end alone. That is the LP's starting inventory."""
+    from benchmarks import latest_observation
+
+    from eia import parse_state_series
+
+    new_mexico = parse_state_series(
+        (Path(__file__).parent / "fixtures" / "eia-new-mexico.html").read_text()
+    )
+    as_of = pd.Timestamp("2026-11-12", tz="UTC")
+    final = latest_observation(
+        history, PERMIAN_TX, as_of, use_preliminary=False, extra=new_mexico
+    )
+    fresh = latest_observation(
+        history, PERMIAN_TX, as_of, use_preliminary=True, extra=new_mexico
+    )
+    assert fresh["observed_on"] > final["observed_on"]
+    assert (fresh["observed_on"] - final["observed_on"]).days >= 14
+    assert fresh["source"] == "mid-month preliminary"
+    assert 20 < fresh["level_bcf"] < 80
