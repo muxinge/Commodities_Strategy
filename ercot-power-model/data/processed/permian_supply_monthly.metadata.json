@@ -2,7 +2,7 @@
   "source": "https://api.eia.gov/v2/steo/data/",
   "series_id": "NGMPPM",
   "start": "2024-01",
-  "retrieved_at_utc": "2026-11-13T04:47:26.669067+00:00",
+  "retrieved_at_utc": "2026-11-13T04:58:01.515847+00:00",
   "eia_units": [
     "billion cubic feet per day"
   ],
