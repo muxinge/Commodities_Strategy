@@ -1,0 +1,13 @@
+[    19s] pass1 rows 10M, leases 62843
+[    40s] pass1 rows 20M, leases 67088
+[    61s] pass1 rows 30M, leases 70283
+[    80s] pass1 rows 40M, leases 70283
+[   102s] pass1 rows 50M, leases 70283
+[   123s] pass1 rows 60M, leases 70283
+[   142s] pass1 rows 70M, leases 70283
+[   156s] pass1 done: 70283 Permian leases from 77M rows
+[   227s] pass2 rows 10M
+[   274s] pass2 rows 20M
+[   308s] pass2 rows 30M
+[   337s] pass2 rows 40M
+[   363s] pass2 done 256 rows

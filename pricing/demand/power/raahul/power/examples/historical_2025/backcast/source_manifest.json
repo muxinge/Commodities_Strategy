@@ -1,0 +1,22 @@
+{
+  "source_selection_as_of": "2026-10-27",
+  "sources": {
+    "fuel_mix": "https://www.ercot.com/files/docs/2025/02/07/IntGenbyFuel2025.xlsx",
+    "native_load": "https://www.ercot.com/files/docs/2025/02/11/Native_Load_2025.zip",
+    "heat_rate": "https://www.eia.gov/electricity/annual/html/epa_08_01.html",
+    "heat_content": "https://www.eia.gov/dnav/ng/ng_cons_heat_dcu_nus_a.htm",
+    "storage_reporting_change": "https://www.ercot.com/services/comm/mkt_notices/M-C110525-01"
+  },
+  "files": [
+    {
+      "name": "IntGenbyFuel2025.xlsx",
+      "sha256": "bb534618700ff3500eee36b62fa2a9ab07b0923ed536f6d049868101189cfc54",
+      "bytes": 3048958
+    },
+    {
+      "name": "Native_Load_2025.xlsx",
+      "sha256": "23664b0cddb047692f6cac26a4300e987c6309795395d394bf2dc223f37b53aa",
+      "bytes": 1098164
+    }
+  ]
+}

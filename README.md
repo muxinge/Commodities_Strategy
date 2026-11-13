@@ -1,5 +1,7 @@
 # Commodities Strategy
 
+**[Pricing data and models](pricing/README.md)**: consolidated supply, demand by sector, power models, and net exports status with source provenance.
+
 **[Far West weekly power model and results](power/far_west/README.md)** · November 8–14, 2026: **2.177 Bcf** forecast power burn.
 
 ## ERCOT power and gas model

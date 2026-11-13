@@ -1,0 +1,46 @@
+{
+  "as_of_utc": "2026-10-30T20:27:58.904504+00:00",
+  "target_date": "2026-10-31",
+  "reports": {
+    "load": {
+      "published_utc": "2026-10-30T19:30:00+00:00",
+      "retrieved_utc": "2026-10-30T20:27:57.158667+00:00",
+      "source_name": "np3-565-cd/lf_by_model_weather_zone",
+      "url": "https://api.ercot.com/api/public-reports/np3-565-cd/lf_by_model_weather_zone",
+      "listing_url": null,
+      "file": "load.zip",
+      "sha256": "5c93857ac89a2b8519c436aba90ea5f310e1e7cac2cb2627908a63d7e31d2ac1",
+      "forecast_column": "SystemTotal"
+    },
+    "wind": {
+      "published_utc": "2026-10-30T19:55:14+00:00",
+      "retrieved_utc": "2026-10-30T20:27:57.833855+00:00",
+      "source_name": "np4-732-cd/wpp_hrly_avrg_actl_fcast",
+      "url": "https://api.ercot.com/api/public-reports/np4-732-cd/wpp_hrly_avrg_actl_fcast",
+      "listing_url": null,
+      "file": "wind.zip",
+      "sha256": "bc93b992042db64ed61eb60c194c28c1a867f38d5d460cfad4c81489597c806b",
+      "forecast_column": "STWPF_SYSTEM_WIDE"
+    },
+    "solar": {
+      "published_utc": "2026-10-30T19:55:15+00:00",
+      "retrieved_utc": "2026-10-30T20:27:58.778670+00:00",
+      "source_name": "np4-737-cd/spp_hrly_avrg_actl_fcast",
+      "url": "https://api.ercot.com/api/public-reports/np4-737-cd/spp_hrly_avrg_actl_fcast",
+      "listing_url": null,
+      "file": "solar.zip",
+      "sha256": "5df724bc0a57047a27f67c8ce5e20fa6f5fa020a351ff018712214dde43e375d",
+      "forecast_column": "STPPF_SYSTEM_WIDE"
+    }
+  },
+  "other_supply": {
+    "source_sha256": "1a1584e212ec24e8293ec5dc5a006f2229de8871e0a6898a5c136d52b6a6b757",
+    "source_year": 2025,
+    "source_month": 10,
+    "method": "Mean by Chicago hour of day in latest available historical target month; not a current outage or dispatch forecast",
+    "storage": "Signed historical WSL retained; Other remains intact, so no additional storage discharge is subtracted"
+  },
+  "other_supply_sha256": "cff4f6a7c80e7847d91e8e7bc17fa1f91b9af310d8c227a8aaf7a15fe2589458",
+  "stack_sha256": "8ff838c151168e08ca89b8b4eb5afc51100ad8ecccfe1b64ae1538d5e37af8a6",
+  "fleet_vintage": 2024
+}
