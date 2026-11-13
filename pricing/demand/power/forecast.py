@@ -1,0 +1,507 @@
+#!/usr/bin/env python3
+"""Far West (Permian, ERCOT) power-burn demand forecast.
+
+The recipe: regress daily Far West zone load (MW) on a choice of
+calendar / weather / production regressors, convert the predicted load to
+an implied Texas gas-fired generation burn through the merit order's
+fleet capacity and heat rate, then add New Mexico's monthly Bcf/d (Eddy +
+Lea, outside ERCOT, no daily resolution) as a flat additive term.
+
+Two choices are deliberately left open here, both discussed at length in
+README.md -- this module implements every option and measures them, it
+does not pick a winner:
+
+1. **Which load source.** `ercot_client`'s credentialed API and
+   `native_load`'s keyless archive disagree by ~300 MW sd in Far West --
+   enough that fitting on one and backtesting on the other would put a
+   regime break at the join. `history_for(source)` builds a self-contained
+   history end to end on exactly one of them; the two are never spliced.
+   `forecast`'s `source` keyword defaults to "archive" only because it
+   needs no credentials to run unattended, not because it has been shown
+   more accurate -- README.md reports both, it does not resolve this.
+2. **Which candidate regressor set.** `select_model` picks automatically
+   by holdout error (never seen during selection), so no CANDIDATES entry
+   is hardcoded as "the" model; `forecast` calls it rather than assuming
+   an answer.
+
+A third thing is a plain limitation, not a choice: there is no observed
+historical time series of *actual* Texas Far West gas burn anywhere in
+this project's data. EIA-860/923 only gives the *registered* gas fleet's
+capacity (2,681 MW) and heat rate, and that fleet is a small fraction of
+zone load (~7,500 MW) -- most Far West load is served by behind-the-meter
+generation and imports EIA-860 cannot see (see build_far_west_inputs.py's
+TODO.md). So `texas_burn_bcfd` below is a simple, documented linear
+scaling of predicted load, anchored to the single cross-checked capacity
+factor TODO.md measured (45-50%, via an independent route) -- not a fit
+against a ground truth that does not exist. Which exact point in that
+range is right, and whether the relationship is even linear, is a product
+decision, flagged, not resolved, by this code.
+"""
+from __future__ import annotations
+
+import calendar
+import functools
+import importlib.util
+import sys
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+_POWER_DIR = Path(__file__).resolve().parent
+if str(_POWER_DIR) not in sys.path:
+    sys.path.insert(0, str(_POWER_DIR))
+
+_PRICING_DIR = _POWER_DIR.parents[1]
+if str(_PRICING_DIR) not in sys.path:
+    sys.path.insert(0, str(_PRICING_DIR))
+
+from contract import CORE_COLUMNS, periods, validate  # noqa: E402
+
+import backtest  # noqa: E402
+import native_load  # noqa: E402
+import weather  # noqa: E402
+from build_far_west_inputs import (  # noqa: E402
+    MMBTU_PER_MCF,
+    new_mexico_monthly_burn,
+    texas_merit_order,
+)
+
+# pricing/supply/fetch.py is read via its own file path (not a bare `import
+# fetch`) so this never collides with another module of the same name on
+# sys.path -- e.g. pricing/supply's own tests, which also do `import fetch`
+# with pricing/supply on sys.path -- if both ever load in one process.
+_SUPPLY_FETCH_PATH = _PRICING_DIR / "supply" / "fetch.py"
+_supply_fetch_spec = importlib.util.spec_from_file_location("power_supply_fetch", _SUPPLY_FETCH_PATH)
+supply_fetch = importlib.util.module_from_spec(_supply_fetch_spec)
+_supply_fetch_spec.loader.exec_module(supply_fetch)
+
+API_LOAD_CSV = _POWER_DIR / "data" / "ercot_permian_load_2025.csv"
+
+LOAD_SOURCES: tuple[str, ...] = ("archive", "api")
+
+# Incremental on top of "weekend" (calendar effects only): temperature adds
+# weather, production adds STEO Permian marketed-gas production, both adds
+# both. See select_model for how one of these is actually chosen.
+CANDIDATES: dict[str, list[str]] = {
+    "weekend": ["is_weekend", "annual_sin", "annual_cos"],
+    "temperature": ["is_weekend", "annual_sin", "annual_cos", "cdd", "hdd"],
+    "production": ["is_weekend", "annual_sin", "annual_cos", "permian_production_bcfd"],
+    "both": ["is_weekend", "annual_sin", "annual_cos", "cdd", "hdd", "permian_production_bcfd"],
+}
+
+CDD_HDD_BASE_F = 65.0
+
+# Midpoint of the 45-50% Far West gas-fleet capacity factor that
+# build_far_west_inputs.py's TODO.md cross-check implies (0.594 Bcf/d at
+# 100% CF against New Mexico's independently measured ~0.140 Bcf/d /
+# 32-34% share). There is no observed burn series to calibrate this
+# against directly -- see the module docstring. Picking the exact point in
+# that range is a product decision left open; this is a placeholder.
+CAPACITY_FACTOR_AT_REFERENCE_LOAD = 0.475
+
+DEFAULT_HOLDOUT = 60
+DEFAULT_HORIZONS = range(1, 7)
+
+
+# ---------------------------------------------------------------------------
+# History assembly
+# ---------------------------------------------------------------------------
+
+
+def _daily_mean(hourly_mw: pd.Series) -> pd.Series:
+    daily = hourly_mw.groupby(hourly_mw.index.date).mean()
+    daily.index = pd.DatetimeIndex(daily.index)
+    return daily
+
+
+def _daily_load_mw_archive(start: date, end: date, *, today: date | None = None) -> pd.Series:
+    hourly = native_load.hourly_load(start, end, today=today)
+    return _daily_mean(hourly["far_west_mw"])
+
+
+def _daily_load_mw_api() -> pd.Series:
+    """The committed ercot_client API extract for 2025 -- the one source
+    this component can use without ERCOT credentials (which nobody has
+    set here). Index built exactly as instructed: date + (hour_ending's
+    leading two digits - 1) hours."""
+    raw = pd.read_csv(API_LOAD_CSV)
+    hour = raw["hour_ending"].str.slice(0, 2).astype(int) - 1
+    index = pd.to_datetime(raw["date"]) + pd.to_timedelta(hour, unit="h")
+    hourly = pd.Series(raw["far_west_mw"].to_numpy(dtype=float), index=pd.DatetimeIndex(index)).sort_index()
+    return _daily_mean(hourly)
+
+
+def _calendar_features(index: pd.DatetimeIndex) -> pd.DataFrame:
+    day_of_year = index.dayofyear.to_numpy(dtype=float)
+    year_length = np.where(index.is_leap_year, 366.0, 365.0)
+    angle = 2 * np.pi * day_of_year / year_length
+    return pd.DataFrame(
+        {
+            "is_weekend": (index.dayofweek >= 5).astype(float),
+            "annual_sin": np.sin(angle),
+            "annual_cos": np.cos(angle),
+        },
+        index=index,
+    )
+
+
+def _degree_days(temp_f: pd.Series) -> pd.DataFrame:
+    cdd = (temp_f - CDD_HDD_BASE_F).clip(lower=0.0)
+    hdd = (CDD_HDD_BASE_F - temp_f).clip(lower=0.0)
+    return pd.DataFrame({"cdd": cdd, "hdd": hdd}, index=temp_f.index)
+
+
+def permian_production_history() -> pd.Series:
+    """Monthly Permian marketed-gas production, Bcf/d, PeriodIndex.
+
+    Combines the `jun24` STEO vintage (the earliest with the Permian
+    breakout; covers 2020-01 on) with the current release (which revises
+    recent months and extends into EIA's own forward STEO forecast) --
+    the current release wins on any overlapping month.
+    """
+    base = supply_fetch.steo_series(supply_fetch.MARKETED_GAS, release="jun24")
+    current = supply_fetch.steo_series(supply_fetch.MARKETED_GAS)
+    return current.combine_first(base).sort_index()
+
+
+def historical_production_cutoff(today: date) -> pd.Period:
+    """STEO's last actually-*historical* month as of `today`: the month
+    before the one `today` falls in. Later months in
+    `permian_production_history()` are EIA's own forecast and must not be
+    used as a historical regressor (only as a forward input, in `forecast`)."""
+    return pd.Period(today.isoformat(), freq="M") - 1
+
+
+def _daily_production(index: pd.DatetimeIndex, monthly: pd.Series) -> pd.Series:
+    months = pd.PeriodIndex(index, freq="M")
+    return pd.Series(months.map(monthly).to_numpy(dtype=float), index=index, name="permian_production_bcfd")
+
+
+def history_for(source: str, *, today: date | None = None) -> pd.DataFrame:
+    """The full daily regression dataset for one load source: `target`
+    (Far West zone load, MW) plus every CANDIDATES feature column.
+
+    Never mixes load sources (see module docstring). `source="api"` is
+    confined to whatever the committed 2025 extract covers; any candidate
+    using `permian_production_bcfd` is further confined to the months
+    STEO's historical data actually covers (2020-01 on, per the jun24
+    vintage) within that window.
+    """
+    today = today or date.today()
+    if source == "archive":
+        daily = _daily_load_mw_archive(date(2019, 1, 1), date(2026, 10, 31), today=today)
+    elif source == "api":
+        daily = _daily_load_mw_api()
+    else:
+        raise ValueError(f"unknown load source {source!r}; expected one of {LOAD_SOURCES}")
+
+    index = pd.DatetimeIndex(daily.index)
+    frame = _calendar_features(index)
+    frame["target"] = daily.to_numpy(dtype=float)
+
+    temp = weather.daily_temperature_f(index.min().date(), index.max().date(), today=today)
+    temp = temp.reindex(index)
+    frame = frame.join(_degree_days(temp))
+
+    cutoff = historical_production_cutoff(today)
+    monthly_production = permian_production_history()
+    monthly_production = monthly_production[monthly_production.index <= cutoff]
+    frame["permian_production_bcfd"] = _daily_production(index, monthly_production)
+
+    return frame[
+        ["target", "is_weekend", "annual_sin", "annual_cos", "cdd", "hdd", "permian_production_bcfd"]
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Model selection (Task 6)
+# ---------------------------------------------------------------------------
+
+
+def select_model(
+    history: pd.DataFrame, holdout: int, *, horizons: range = DEFAULT_HORIZONS
+) -> tuple[str, pd.DataFrame]:
+    """Pick the CANDIDATES entry with the lowest selection-window MAE.
+
+    "Selection window" means every rolling-origin score (`backtest.score`)
+    whose origin is NOT one of the last `holdout` origins any candidate
+    was scored at -- the holdout tail is never looked at while choosing,
+    only reported alongside the choice, so a holdout-vs-selection gap
+    (selection overfitting) is visible rather than silently absorbed into
+    the winning pick. See README.md's selection-vs-holdout table.
+
+    Returns `(chosen, report)`. `report` carries, per candidate: selection-
+    and holdout-window MAE (`selection_mae_mw`/`holdout_mae_mw`), how many
+    scored rows each covered (`selection_n`/`holdout_n`), and the full
+    `selection_origins`/`holdout_origins` sets (padded to the longer
+    column's length with NaT, so the two are directly comparable with
+    `.isin` -- see test_selection_uses_a_holdout_never_seen_during_selection).
+    """
+    per_candidate = {
+        name: backtest.score(history[["target"] + columns], horizons)
+        for name, columns in CANDIDATES.items()
+    }
+
+    all_origins = sorted(
+        set().union(*(set(scored["origin"]) for scored in per_candidate.values()))
+    )
+    if len(all_origins) <= holdout:
+        raise ValueError(
+            f"only {len(all_origins)} scoreable origins available for a holdout of {holdout}"
+        )
+    holdout_origins = all_origins[-holdout:]
+    selection_origins = all_origins[:-holdout]
+    holdout_set = set(holdout_origins)
+    selection_set = set(selection_origins)
+
+    def _mae(frame: pd.DataFrame) -> float:
+        if frame.empty:
+            return float("nan")
+        return float((frame["model"] - frame["actual"]).abs().mean())
+
+    rows = []
+    for name, scored in per_candidate.items():
+        selection_rows = scored[scored["origin"].isin(selection_set)]
+        holdout_rows = scored[scored["origin"].isin(holdout_set)]
+        rows.append(
+            {
+                "candidate": name,
+                "selection_mae_mw": _mae(selection_rows),
+                "holdout_mae_mw": _mae(holdout_rows),
+                "selection_n": int(len(selection_rows)),
+                "holdout_n": int(len(holdout_rows)),
+            }
+        )
+    scores = pd.DataFrame(rows)
+    chosen = str(scores.loc[scores["selection_mae_mw"].idxmin(), "candidate"])
+
+    report = pd.DataFrame(
+        {
+            "candidate": scores["candidate"],
+            "selection_mae_mw": scores["selection_mae_mw"],
+            "holdout_mae_mw": scores["holdout_mae_mw"],
+            "selection_n": scores["selection_n"],
+            "holdout_n": scores["holdout_n"],
+            "selection_origins": pd.Series(selection_origins),
+            "holdout_origins": pd.Series(holdout_origins),
+        }
+    )
+    return chosen, report
+
+
+# ---------------------------------------------------------------------------
+# Load -> Texas gas burn
+# ---------------------------------------------------------------------------
+
+
+@functools.lru_cache(maxsize=1)
+def _fleet_capacity_and_heat_rate() -> tuple[float, float]:
+    units = texas_merit_order()
+    capacity_mw = float(units["nameplate_mw"].sum())
+    weighted_heat_rate = float(
+        (units["nameplate_mw"] * units["heat_rate_mmbtu_per_mwh"]).sum() / capacity_mw
+    )
+    return capacity_mw, weighted_heat_rate
+
+
+def fleet_max_bcfd() -> float:
+    """What the Far West gas fleet would burn, Bcf/d, running at 100%
+    capacity factor -- the hard physical ceiling `texas_burn_bcfd` clips
+    to."""
+    capacity_mw, heat_rate = _fleet_capacity_and_heat_rate()
+    return capacity_mw * 24.0 * heat_rate / (1e6 * MMBTU_PER_MCF)
+
+
+def texas_burn_bcfd(load_mw, reference_load_mw: float):
+    """Implied Far West Texas gas-fired generation burn, Bcf/d, from a
+    predicted Far West zone load level.
+
+    A linear scaling, not a dispatch simulation -- see the module
+    docstring for why no dispatch-against-observed-burn calibration is
+    possible here. The fleet's capacity factor is assumed proportional to
+    zone load, anchored so `reference_load_mw` (the fitting history's own
+    mean load) implies CAPACITY_FACTOR_AT_REFERENCE_LOAD. Clipped to
+    [0, fleet_max_bcfd()] since the registered fleet cannot burn more than
+    its own 100%-CF ceiling regardless of how far load runs above the
+    reference level.
+    """
+    fleet_max = fleet_max_bcfd()
+    slope = CAPACITY_FACTOR_AT_REFERENCE_LOAD * fleet_max / reference_load_mw
+    burn = load_mw * slope
+    return np.clip(burn, 0.0, fleet_max)
+
+
+@functools.lru_cache(maxsize=1)
+def _nm_monthly_normal() -> pd.Series:
+    """New Mexico Permian (Eddy + Lea) burn, Bcf/d, by calendar month, for
+    the only year EIA-860/923 give us (2025) -- used as a standing
+    seasonal normal for any requested month, in or out of 2025. NM is
+    outside ERCOT, has no daily resolution, and is a flat additive term
+    regardless of which TX candidate/source is in play."""
+    return new_mexico_monthly_burn(2025)
+
+
+def new_mexico_bcfd_for_month(month: int) -> float:
+    return float(_nm_monthly_normal()[pd.Period(f"2025-{month:02d}", freq="M")])
+
+
+# ---------------------------------------------------------------------------
+# Forecast (Task 6)
+# ---------------------------------------------------------------------------
+
+
+def _period_days(period: str, period_type: str, today: date) -> list[pd.Timestamp]:
+    """The calendar days one `periods()` row stands for.
+
+    "day" periods are exactly their own date. "bom"/"month" periods are
+    the forecastable remainder of that calendar month: for "bom" that is
+    tomorrow (today's own gas day is already the present, like the 14
+    "day" periods, which also start tomorrow) through month end; for a
+    full forward "month" it is the whole month. If "today" is itself the
+    last day of its month, "bom" would otherwise be empty, so it falls
+    back to month-end (today) itself rather than emitting nothing.
+    """
+    if period_type == "day":
+        return [pd.Timestamp(period)]
+
+    year, month = (int(part) for part in period.split("-"))
+    last_day = calendar.monthrange(year, month)[1]
+    month_start = pd.Timestamp(year=year, month=month, day=1)
+    month_end = pd.Timestamp(year=year, month=month, day=last_day)
+    if period_type == "bom":
+        start = max(pd.Timestamp(today) + pd.Timedelta(days=1), month_start)
+        if start > month_end:
+            start = month_end
+    else:
+        start = month_start
+    return list(pd.date_range(start, month_end, freq="D"))
+
+
+def _climatological_temp_by_month(history: pd.DataFrame) -> pd.Series:
+    """Recovers the original daily temperature from cdd/hdd (cdd - hdd ==
+    temp - base) and averages it by calendar month -- the "normal" used
+    for every future period, since no short-range weather forecast feed
+    is wired in (see README.md's open product decisions)."""
+    temp_proxy = CDD_HDD_BASE_F + history["cdd"] - history["hdd"]
+    return temp_proxy.groupby(history.index.month).mean()
+
+
+def _future_features(
+    days: pd.DatetimeIndex,
+    history: pd.DataFrame,
+    monthly_production: pd.Series,
+    *,
+    temp_shift_f: float = 0.0,
+    production_multiplier: float = 1.0,
+) -> pd.DataFrame:
+    frame = _calendar_features(days)
+    temp_normal = _climatological_temp_by_month(history)
+    temp = pd.Series(days.month, index=days).map(temp_normal).astype(float) + temp_shift_f
+    frame = frame.join(_degree_days(pd.Series(temp.to_numpy(), index=days, name="temp_f")))
+    frame["permian_production_bcfd"] = _daily_production(days, monthly_production * production_multiplier)
+    return frame
+
+
+def forecast(today: date, *, source: str = "archive", holdout: int = DEFAULT_HOLDOUT) -> pd.DataFrame:
+    """PowerBurn forecast for Far West (Permian, ERCOT) plus New Mexico,
+    conforming to pricing.contract.
+
+    `source` picks which load series drives the regression end to end
+    ("archive" by default, for credential-free operation -- see the
+    module docstring; this is a default, not a finding). The candidate
+    regressor set is chosen automatically by `select_model`.
+    """
+    today_ = today
+    history = history_for(source, today=today_)
+    chosen, selection_report = select_model(history, holdout=holdout)
+    columns = CANDIDATES[chosen]
+
+    fit_frame = history[["target"] + columns]
+    coefficients = backtest.fit_linear(fit_frame)
+    clean = fit_frame.dropna()
+    fitted = backtest.predict_linear(coefficients, clean, columns)
+    residuals = clean["target"].to_numpy(dtype=float) - fitted
+    residual_quantiles = {q: float(np.quantile(residuals, q)) for q in (0.05, 0.25, 0.75, 0.95)}
+
+    reference_load_mw = float(clean["target"].mean())
+
+    temp_proxy = CDD_HDD_BASE_F + history["cdd"] - history["hdd"]
+    monthly_climatology = temp_proxy.groupby(history.index.month).mean()
+    anomaly = temp_proxy - history.index.month.map(monthly_climatology).astype(float)
+    temp_anomaly_std = float(anomaly.std())
+
+    cutoff = historical_production_cutoff(today_)
+    monthly_production_full = permian_production_history()
+    monthly_production_hist = monthly_production_full[monthly_production_full.index <= cutoff]
+    production_spread = float(monthly_production_hist.pct_change().dropna().std())
+    if not np.isfinite(production_spread):
+        production_spread = 0.0
+
+    rows: list[dict] = []
+    for _, period_row in periods(today_).iterrows():
+        period, period_type = period_row["period"], period_row["period_type"]
+        days = pd.DatetimeIndex(_period_days(period, period_type, today_))
+        month = int(days[0].month)
+        nm_bcfd = new_mexico_bcfd_for_month(month)
+
+        def _load(temp_shift: float = 0.0, production_multiplier: float = 1.0) -> np.ndarray:
+            future = _future_features(
+                days, history, monthly_production_full,
+                temp_shift_f=temp_shift, production_multiplier=production_multiplier,
+            )
+            return backtest.predict_linear(coefficients, future, columns)
+
+        scenario_load = {
+            "base": _load(),
+            "warm": _load(temp_shift=temp_anomaly_std),
+            "cold": _load(temp_shift=-temp_anomaly_std),
+            "high_production": _load(production_multiplier=1 + production_spread),
+            "low_production": _load(production_multiplier=1 - production_spread),
+        }
+
+        is_daily = period_type == "day"
+        for scenario, loads in scenario_load.items():
+            load_value = float(loads[0]) if is_daily else float(np.mean(loads))
+            burn = float(texas_burn_bcfd(load_value, reference_load_mw)) + nm_bcfd
+            rows.append(_contract_row(period, period_type, scenario, burn, today_, source, chosen))
+
+        base_load_value = (
+            float(scenario_load["base"][0]) if is_daily else float(np.mean(scenario_load["base"]))
+        )
+        for quantile_name, quantile in (("p05", 0.05), ("p25", 0.25), ("p75", 0.75), ("p95", 0.95)):
+            shifted_load = base_load_value + residual_quantiles[quantile]
+            burn = float(texas_burn_bcfd(shifted_load, reference_load_mw)) + nm_bcfd
+            rows.append(_contract_row(period, period_type, quantile_name, burn, today_, source, chosen))
+
+    frame = pd.DataFrame(rows, columns=list(CORE_COLUMNS))
+    frame.attrs["new_mexico_bcfd"] = new_mexico_bcfd_for_month(today_.month)
+    frame.attrs["chosen_candidate"] = chosen
+    frame.attrs["load_source"] = source
+    frame.attrs["selection_report"] = selection_report
+    return frame
+
+
+def _contract_row(period, period_type, scenario, value, today, source, chosen) -> dict:
+    return {
+        "component": "PowerBurn",
+        "period": period,
+        "period_type": period_type,
+        "scenario": scenario,
+        "value": float(value),
+        "node": "permian",
+        "issued_at": today.isoformat(),
+        "source_vintage": f"{source}:{chosen}",
+        "method": "far_west_load_regression+merit_order_capacity_factor+nm_monthly_normal",
+    }
+
+
+if __name__ == "__main__":
+    today_ = date.today()
+    result = forecast(today_)
+    validate(result, "PowerBurn")
+    print(result.to_string(index=False))
+    print(f"chosen candidate: {result.attrs['chosen_candidate']}")
+    print(f"load source: {result.attrs['load_source']}")
+    print(f"new mexico bcfd: {result.attrs['new_mexico_bcfd']:.4f}")

@@ -209,17 +209,18 @@ def texas_merit_order() -> pd.DataFrame:
     return df
 
 
-def new_mexico_monthly_burn(year: int) -> pd.Series:
-    """NM Permian (Eddy + Lea) natural-gas power burn, Bcf/d by month.
+def _monthly_burn(plant_ids: set[int], year: int, label: str, name: str) -> pd.Series:
+    """Natural-gas power burn for a set of EIA plant IDs, Bcf/d by month.
 
-    EIA-860 identifies the plants (New Mexico, county Eddy or Lea); EIA-923's
-    monthly "Elec_MMBtu" columns (Quantity Consumed For Electricity, MMBtu --
-    the real column name in the extracted sheet, which is NOT literally
-    "Elec Fuel Consumption (MMBtu)") give fuel-type-NG consumption by month.
-    MMBtu -> Mcf at 1.036 MMBtu/Mcf, then Mcf -> Bcf (/1e6), then /days-in-month
-    for Bcf/d.
+    EIA-923's monthly "Elec_MMBtu" columns (Quantity Consumed For
+    Electricity, MMBtu -- the real column name in the extracted sheet, which
+    is NOT literally "Elec Fuel Consumption (MMBtu)"; that one is the annual
+    year-to-date column) give fuel-type-NG consumption by month. MMBtu ->
+    Mcf at 1.036 MMBtu/Mcf, then Mcf -> Bcf (/1e6), then /days-in-month.
+
+    Raises ValueError naming `label` and the year if no row matched, rather
+    than returning a Series of zeros that would read as a real collapse.
     """
-    nm_ids = _nm_plant_ids()
     monthly_mmbtu = [0.0] * 12
     matched_year = False
 
@@ -230,7 +231,7 @@ def new_mexico_monthly_burn(year: int) -> pd.Series:
                 plant_id = int(str(r.get(0, "")).strip())
             except ValueError:
                 continue
-            if plant_id not in nm_ids:
+            if plant_id not in plant_ids:
                 continue
             if str(r.get(14, "")).strip().upper() != "NG":
                 continue
@@ -247,8 +248,8 @@ def new_mexico_monthly_burn(year: int) -> pd.Series:
 
     if not matched_year:
         raise ValueError(
-            f"No EIA-923 NM Permian (Eddy/Lea) natural-gas data for {year} "
-            f"in {EIA923_FILE}; EIA-923 workbooks are fetched per-year by "
+            f"No EIA-923 {label} natural-gas data for {year} in "
+            f"{EIA923_FILE}; EIA-923 workbooks are fetched per-year by "
             f"fetch_eia_bulk.py, so check that year's workbook is present."
         )
 
@@ -262,7 +263,49 @@ def new_mexico_monthly_burn(year: int) -> pd.Series:
     index = pd.PeriodIndex(
         [f"{year}-{month:02d}" for month in range(1, 13)], freq="M", name="month"
     )
-    return pd.Series(bcfd, index=index, name="nm_permian_gas_burn_bcfd")
+    return pd.Series(bcfd, index=index, name=name)
+
+
+def new_mexico_monthly_burn(year: int) -> pd.Series:
+    """NM Permian (Eddy + Lea) natural-gas power burn, Bcf/d by month.
+
+    New Mexico is outside ERCOT, so this is the only way its Permian power
+    burn enters the model at all.
+    """
+    return _monthly_burn(
+        _nm_plant_ids(), year, "NM Permian (Eddy/Lea)", "nm_permian_gas_burn_bcfd"
+    )
+
+
+def texas_monthly_burn(year: int) -> pd.Series:
+    """TX Far West (the 22 TX_COUNTIES) natural-gas power burn, Bcf/d by month.
+
+    This is the **observed** burn for the same fleet `texas_merit_order()`
+    describes -- the series a bottom-up load-to-burn model should be
+    calibrated and validated against. It is measured, not modelled: EIA-923
+    reports what these plants actually consumed.
+    """
+    return _monthly_burn(
+        {int(plant_id) for plant_id in _tx_plant_counties()},
+        year,
+        "TX Far West",
+        "tx_far_west_gas_burn_bcfd",
+    )
+
+
+def observed_capacity_factor(year: int) -> float:
+    """The TX Far West fleet's implied capacity factor in `year`.
+
+    Observed burn (EIA-923) divided by what the fleet would burn running
+    flat out at its capacity-weighted heat rate. This is the number a
+    load-to-burn conversion should use instead of an assumed one.
+    """
+    burn_bcfd = float(texas_monthly_burn(year).mean())
+    fleet = texas_merit_order()
+    capacity_mw = float(fleet.nameplate_mw.sum())
+    heat_rate = float((fleet.nameplate_mw * fleet.heat_rate_mmbtu_per_mwh).sum() / capacity_mw)
+    flat_out_bcfd = capacity_mw * 24 * heat_rate / MMBTU_PER_MCF / 1e6
+    return burn_bcfd / flat_out_bcfd
 
 
 def build_merit_order(out_path: Path) -> None:

@@ -1,147 +1,96 @@
-# Simple Gas Model: Runbook
+# Power burn: runbook
 
-This README shows exactly how to run the scripts in this folder and generate the output graphs/files.
+This replaces a stale RUNBOOK that documented a California/CAISO model
+(`NP15_DEMAND`, `CA_SACRAMENTO` weather, a hardcoded `/Users/neelsomani/Desktop/gas_model`
+path) which has nothing to do with this component. What is actually here is
+an ERCOT Far West (Permian) power-burn demand forecast. See README.md for
+the model itself, its data sources, and the measured scorecard; this file
+is just how to run it.
 
-## 1) Prerequisites
+## Prerequisites
 
-- macOS/Linux shell
-- `python3` available on PATH
-- Run commands from:
-  - `/Users/neelsomani/Desktop/gas_model`
+- `/opt/anaconda3/bin/python3` (this environment's Python; `pandas`,
+  `numpy`, `requests`, `openpyxl` already present).
+- No credentials of any kind are required for anything below. ERCOT's
+  credentialed API (`ercot_client.py`) is never called at run time by this
+  runbook -- it needs `ERCOT_USERNAME` / `ERCOT_PASSWORD` /
+  `ERCOT_SUBSCRIPTION_KEY`, which nobody has set in this environment; its
+  committed 2025 extract is read as a plain CSV instead.
+- Run every command from this directory, `pricing/demand/power/`.
 
-No extra Python packages are required (all scripts use standard library only).
-
-## 2) Input files expected
-
-Put raw/source files in `data/`.
-
-Demand + weather:
-- `data/20250601_NP15_DEMAND.csv`
-- `data/20250701_NP15_DEMAND.csv`
-- `data/20250801_NP15_DEMAND.csv`
-- `data/2025_CA_SACRAMENTO-METRO-AP_724839_WEATHER.FIN4`
-
-EIA workbook:
-- `data/2026_CA_GENERATOR_HEAT_RATE_EIA_923_860.xlsx`
-
-## 3) Train LR on June/July, predict August, and make train/test plots
-
-Run:
+## 1) Fetch the EIA-860/923 workbooks (once; cached after)
 
 ```bash
-python3 expected_demand_regression.py
+python fetch_eia_bulk.py
 ```
 
-This produces:
-- `output/august_demand_prediction_vs_actual.csv`
-- `output/train_jun_jul_actual_vs_pred.svg`
-- `output/test_aug_actual_vs_pred.svg`
+Downloads the two archives and extracts only the three sheets
+`build_far_west_inputs.py` reads, into `downloads/` (git-ignored).
 
-Model logic:
-- Independent variable `x`: daily average of hourly `(DBT + DPT)/2`
-- Dependent variable `y`: daily demand (sum of hourly MW by day)
-- Train months: June + July
-- Test month: August
-
-## 4) Build hourly August prediction result (your final adjustment)
-
-Your final requested adjustment was:
-- take daily predicted demand
-- allocate evenly to hours (`1/24` each hour)
-- subtract `14000/3`
-- then subtract `2000`
-
-Run:
+## 2) Run the tests
 
 ```bash
-python3 produce_net_hourly_power_demand.py \
-  --input output/august_demand_prediction_vs_actual.csv \
-  --value-cols predicted_demand_units \
-  --subtract-renewables 4666.666666666667 \
-  --subtract-imports 2000 \
-  --output output/august_pred_only_hourly_allocated.csv
+/opt/anaconda3/bin/python3 -m pytest tests/ -q
 ```
 
-This produces:
-- `output/august_pred_only_hourly_allocated.csv`
+`test_footprint.py` needs step 1's workbooks (skips itself if they're
+missing). `test_native_load.py`, `test_ercot_client.py`, `test_weather.py`
+and `test_backtest.py`'s mechanics tests are network-free. `test_forecast.py`
+and `test_backtest.py`'s HISTORY-building tests fetch real data over the
+network (ERCOT's keyless Native Load archive, Open-Meteo, EIA's STEO
+archive) -- all keyless, cached under `.cache/` (git-ignored) after the
+first run. Expect the full suite to take a few minutes the first time
+(`test_forecast.py` alone calls the end-to-end `forecast()` once, which
+runs a rolling-origin backtest for all four candidates to pick one); it is
+much faster once `.cache/` is warm.
 
-## 5) Plot the final August prediction-only result
-
-Run:
+## 3) Produce a forecast
 
 ```bash
-python3 plot_hourly_allocation.py \
-  --input output/august_pred_only_hourly_allocated.csv \
-  --series predicted_demand_units_hourly_minus_4666_minus_2000 \
-  --output output/august_prediction_final_result.svg
+/opt/anaconda3/bin/python3 forecast.py
 ```
 
-This produces:
-- `output/august_prediction_final_result.svg`
+Prints the `pricing.contract`-conforming PowerBurn forecast (every period
+x every scenario) for today, plus which load source and candidate
+regressor set were used. Takes roughly the same couple of minutes as the
+`test_forecast.py` run above, for the same reason (model selection reruns
+the backtest across all four candidates).
 
-## 6) Build natural gas merit order from EIA-923 + EIA-860
+To use directly:
 
-Run:
+```python
+from datetime import date
+import forecast
+
+f = forecast.forecast(date.today())                       # default: keyless archive load source
+f_api = forecast.forecast(date.today(), source="api")      # the committed 2025 API extract instead
+```
+
+`source="archive"` and `source="api"` are never mixed within one call --
+see README.md for why.
+
+## 4) Reproduce the measurement behind README.md's scorecard
 
 ```bash
-python3 build_natural_gas_merit_order.py
+/opt/anaconda3/bin/python3 -c "
+import backtest, forecast
+history = forecast.history_for('archive')
+scored = backtest.score(history[['target'] + forecast.CANDIDATES['both']], range(1, 7))
+print(backtest.scorecard(scored)['overall'])
+"
 ```
 
-This produces:
-- `output/eia923_ng_unit_heat_rates.csv`
-- `output/natural_gas_merit_order.csv`
+Swap `'archive'` for `'api'`, or `'both'` for any other key of
+`forecast.CANDIDATES`, to reproduce any other cell of README.md's table.
 
-Rules applied:
-- Compute gas-unit heat rates from EIA-923 rows where `Reported Fuel Type Code = NG` using:
-  - `heat_rate = Elec Fuel Consumption (MMBtu) / Net Generation (MWh)`
-- Build merit-order rows from EIA-860 for all units **except** energy source in `{SUN, WAT/WATER, WND/WIND}`
-- Attach heat rate by plant + prime mover where available
-- If missing in 923, set heat rate to `7`
-- Lower-bound (clip floor) all computed/assigned heat rates at `5.5`
+## What this is not
 
-## 7) Quick “rerun everything” sequence
-
-```bash
-python3 expected_demand_regression.py
-python3 produce_net_hourly_power_demand.py \
-  --input output/august_demand_prediction_vs_actual.csv \
-  --value-cols predicted_demand_units \
-  --subtract-renewables 4666.666666666667 \
-  --subtract-imports 2000 \
-  --output output/august_pred_only_hourly_allocated.csv
-python3 plot_hourly_allocation.py \
-  --input output/august_pred_only_hourly_allocated.csv \
-  --series predicted_demand_units_hourly_minus_4666_minus_2000 \
-  --output output/august_prediction_final_result.svg
-python3 build_natural_gas_merit_order.py
-```
-
-## 8) Outputs to inspect
-
-Main graph outputs:
-- `output/train_jun_jul_actual_vs_pred.svg`
-- `output/test_aug_actual_vs_pred.svg`
-- `output/august_prediction_final_result.svg`
-
-Main table outputs:
-- `output/august_demand_prediction_vs_actual.csv`
-- `output/august_pred_only_hourly_allocated.csv`
-- `output/natural_gas_merit_order.csv`
-
-## 9) Merit cumulative capacity + hourly selected fleet heat input
-
-This computes:
-- Cumulative nameplate capacity by merit rank
-- For each hourly demand row: select only units where `cumulative_nameplate_capacity_mw <= demand_mw`
-- Sum `nameplate_capacity_mw * heat_rate_mmbtu_per_mwh` across selected units
-
-Run:
-
-```bash
-python3 compute_hourly_merit_heat_input.py
-```
-
-This produces:
-- `output/natural_gas_merit_order_with_cumulative.csv`
-- `output/power_burn.csv`
-- `output/power_burn_by_day.csv` (daily sum across hours of `sum_nameplate_x_heat_rate`)
+This runbook does not cover New Mexico's Eddy/Lea power burn as a
+standalone script -- it is `build_far_west_inputs.new_mexico_monthly_burn`,
+already wired into `forecast.py` as a flat monthly additive term, with no
+separate CLI of its own. It also does not cover `ercot_client.py`'s
+credentialed live fetch (needs credentials nobody has set) or its legacy
+`download_renewable`/`download_weather` helpers (kept only to regenerate
+`data/ercot_wind_west_2025.csv` / `data/ercot_solar_far_west_2025.csv` /
+`data/midland_weather_2025.csv` by hand; not part of any run-time path
+above).

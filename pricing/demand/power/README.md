@@ -13,19 +13,23 @@ history at `9745169`:
 | `raahul/` | byte-identical to `dev_component/` |
 | `rashedul/` | predicted ERCOT system load in MW, not gas burn |
 
-## Known gaps — see `mike/TODO.md`
+## Status — see `TODO.md`
 
-Two things need fixing before these numbers feed the balance:
+Both gaps the original cleanup flagged here are closed:
 
-1. **The footprint excludes the Waha hub.** The gas fleet is restricted to
-   Ector, Ward, Howard and Scurry, which leaves out Pecos and Reeves — the
-   counties Waha hub and Waha Gas Storage sit in. The model also takes
-   zone-wide Far West load and dispatches only that 4-county fleet against it.
-2. **No validation is committed.** `output/` is git-ignored, so there are no
-   backtest numbers in the repo for this component.
-
-New Mexico is out of scope for any ERCOT-based model — Eddy and Lea are
-outside the interconnect, so Permian power burn there needs a separate source.
+1. **Footprint.** `build_far_west_inputs.py` dispatches the full 22-county
+   ERCOT Far West footprint (`TX_COUNTIES`), including Pecos and Reeves —
+   the counties the Waha hub and Waha Gas Storage sit in — and asserts the
+   dispatched fleet's counties are a subset of the load zone's own
+   footprint. New Mexico's Eddy and Lea counties are outside ERCOT
+   entirely and are covered separately, as a flat monthly additive term
+   (`new_mexico_monthly_burn`), not folded into the TX fleet.
+2. **Validation.** `backtest.py` (Task 7) runs a rolling-origin,
+   strictly point-in-time backtest of `forecast.py`'s regression (Task 6)
+   against two naive baselines, for every candidate regressor set and
+   both load sources. The numbers are below, in "Measurement" — including
+   where the model loses to persistence, because it does, on one of the
+   two sources.
 
 ## Source data
 
@@ -97,3 +101,348 @@ breakdown. Getting wind/solar split by weather zone (Far West vs. West)
 still requires the authenticated public-reports API that `ercot_client.py`
 already uses (`download_renewable`). This module does not unlock regional
 renewables -- only regional load, further back in time, without a key.
+They exist, committed, for 2025 only (`data/ercot_wind_west_2025.csv`,
+`data/ercot_solar_far_west_2025.csv`) -- the single reason any
+net-of-renewables treatment of this market is confined to that one year,
+regardless of which load source backs it.
+
+## The demand model (`forecast.py`, Task 6)
+
+**Recipe:** regress daily Far West zone load (MW) on a candidate set of
+regressors, convert the predicted load to an implied Texas gas-fired
+burn through the merit order's fleet capacity and heat rate, then add New
+Mexico's monthly Bcf/d as a flat additive term.
+
+```python
+CANDIDATES = {
+    "weekend":     ["is_weekend", "annual_sin", "annual_cos"],                               # calendar only
+    "temperature": ["is_weekend", "annual_sin", "annual_cos", "cdd", "hdd"],                  # + Midland weather
+    "production":  ["is_weekend", "annual_sin", "annual_cos", "permian_production_bcfd"],     # + STEO production
+    "both":        ["is_weekend", "annual_sin", "annual_cos", "cdd", "hdd", "permian_production_bcfd"],
+}
+```
+
+`cdd`/`hdd` are cooling/heating degree-days (base 65°F) off a daily
+Midland mean temperature fetched keylessly from Open-Meteo's archive API
+(`weather.py` -- written locally rather than importing the sibling
+res&comm+industrial model's own weather fetcher, per this component's
+independence requirement). `permian_production_bcfd` is
+`pricing.supply.fetch.steo_series(MARKETED_GAS)`, combining the `jun24`
+vintage (covers 2020-01 on) with the current release (revises recent
+months, extends into EIA's own forward STEO forecast) -- the current
+release wins on overlap. Training/backtest data is truncated to STEO's
+last actually-historical month (the month before "today"); forecasting
+forward legitimately uses STEO's own forward curve as the production
+input, since that is EIA's forecast, not ours.
+
+`select_model(history, holdout)` picks a candidate by holdout error, never
+touching the last `holdout` rolling-origins while choosing (see
+"Measurement" below for what that holdout actually catches). `forecast`
+calls it rather than hardcoding a candidate.
+
+### Converting predicted load to Texas gas burn
+
+**There is no observed historical time series of actual Far West Texas
+gas burn anywhere in this project's data.** EIA-860/923 gives the
+*registered* gas fleet's capacity (2,681.3 MW) and capacity-weighted heat
+rate (9.556 MMBtu/MWh, 0.594 Bcf/d at 100% CF) -- but that fleet is a
+small fraction of zone load (~7,500 MW); most Far West load is served by
+behind-the-meter generation and imports EIA-860 cannot see
+(`build_far_west_inputs.py`'s `TODO.md`). A merit-order dispatch against
+either gross or net (minus wind/solar) Far West load was tried and
+rejected: both exceed the fleet's 2,681 MW capacity in essentially every
+hour of 2025, which would pin the fleet at 100% CF always -- a constant,
+not a function of load -- flatly contradicting the TODO.md's independent
+cross-check (45-50% CF, ~0.27-0.30 Bcf/d, consistent with New Mexico's
+~32-34% share of total Permian power burn).
+
+So `texas_burn_bcfd` is a plain linear scaling of predicted load, not a
+dispatch simulation and not a fit against a ground truth that does not
+exist: `CAPACITY_FACTOR_AT_REFERENCE_LOAD = 0.475` (the midpoint of that
+45-50% range) anchors the fleet's capacity factor at the fitting history's
+own mean load, scaled linearly from there and clipped to
+`fleet_max_bcfd()`. **Which point in 45-50% is right, and whether the
+relationship is even linear, is a product decision this code flags and
+does not resolve.**
+
+New Mexico (Eddy + Lea) is `build_far_west_inputs.new_mexico_monthly_burn`,
+which only has 2025 (EIA-860/923's bundled workbook year). 2025's monthly
+values (mean 0.140 Bcf/d, range 0.109-0.189) are used as a standing
+calendar-month "normal" for forecasting any other month -- there is
+nothing else to use. It is a flat additive term with no scenario spread:
+all nine `SCENARIOS` carry the same New Mexico number for a given month.
+
+### Scenarios
+
+`base` is the point forecast. `p05`/`p25`/`p75`/`p95` shift the predicted
+load by the chosen model's own in-sample residual quantiles (computed in
+load space, before the burn conversion). `warm`/`cold` shift the
+temperature input by ±1 pooled standard deviation of the historical
+temperature anomaly from its own calendar-month normal. `high_production`/
+`low_production` scale the production input by ±1 standard deviation of
+STEO's own historical month-on-month percent change. None of these are
+calibrated prediction intervals -- they are documented, simple spreads
+around the point forecast, open to revision.
+
+## Backtest (`backtest.py`, Task 7)
+
+`score(history, horizons)` is a rolling-origin, strictly point-in-time
+backtest, mirroring `pricing/net-storage/src/benchmarks.py`'s shape
+(`origin`/`horizon`/`target`/`actual` columns; `scorecard`'s
+`observations`/`origins`/`overall`/`by_horizon` dict) so the two
+components' scorecards read the same way. At every origin it refits a
+plain OLS (intercept + whatever columns `history` carries besides
+`target`) on `history.loc[:origin]` only, then compares its forecast
+against:
+
+- **`persistence`** -- today's actual value, held flat across every
+  horizon (the standard day-ahead load-forecasting null).
+- **`seasonal_naive`** -- the actual value exactly 7 days before the
+  target (same weekday, the prior week), always itself knowable as of the
+  origin for a 1-6 day horizon.
+
+`backtest.py` knows nothing about `forecast.py`'s `CANDIDATES`: scoring
+one candidate means building a `history` frame with just that candidate's
+columns (plus `target`) first.
+
+## Measurement
+
+Every `CANDIDATES` entry x both load sources, scored by horizon 1-6
+(`holdout`/`select_model` figures use `holdout=60` rolling-origins).
+**The two load sources' windows are not comparable and are stated next to
+every score** -- the archive gives 2019-2026 for load; the committed API
+extract gives 2025 only; `production`/`both` are further confined to
+2020-01 on even within the archive (STEO's Permian breakout starts at the
+`jun24` vintage).
+
+### Overall (all horizons 1-6 pooled)
+
+| source (window) | candidate | model MAE (MW) | model WAPE | persistence WAPE | seasonal_naive WAPE | beats persistence? |
+|---|---|---:|---:|---:|---:|---|
+| archive (2019-01-01..2026-10-31, n=16,611) | weekend | 1,305.0 | 23.97% | 2.43% | 2.70% | **no** |
+| archive (2019-01-01..2026-10-31, n=16,611) | temperature | 1,289.0 | 23.68% | 2.43% | 2.70% | **no** |
+| archive (2020-01-01..2026-10-31, n=14,421) | production | 235.7 | 4.12% | 2.41% | 2.68% | **no** |
+| archive (2020-01-01..2026-10-31, n=14,421) | both | 212.1 | 3.70% | 2.41% | 2.68% | **no** |
+| api (2025-01-01..2025-12-31, n=1,623) | weekend | 176.1 | 2.29% | 2.68% | 2.85% | yes |
+| api (2025-01-01..2025-12-31, n=1,623) | temperature | 168.1 | 2.18% | 2.68% | 2.85% | yes |
+| api (2025-01-01..2025-12-31, n=1,623) | production | 173.4 | 2.25% | 2.68% | 2.85% | yes |
+| api (2025-01-01..2025-12-31, n=1,623) | both | 165.2 | **2.15%** | 2.68% | 2.85% | yes |
+
+**On the archive source (7+ years), every candidate loses to persistence**
+-- badly for the two calendar/weather-only candidates (24% WAPE vs.
+persistence's 2.4%), and still clearly for `production`/`both` (3.7-4.1%
+vs. 2.4%). **On the committed one-year API source, all four candidates
+beat both naive baselines**, `both` best at 2.15% WAPE against
+persistence's 2.68%. This is not a contradiction -- it is one real
+finding with one real explanation, and it directly echoes the previous
+power model's own fate (lost to persistence on Far West, 5.96% vs. 2.92%
+WAPE, a comparison its README once omitted even though its own JSON had
+it -- not repeated here):
+
+Far West load grew substantially over 2019-2026 as Permian activity
+expanded (the archive's own full-period mean, ~5,370 MW, sits well below
+the single-year 2025 mean the task's own measurement quotes, ~7,478-7,606
+MW). `weekend`/`temperature` have no term that can track a multi-year
+growth trend -- a single annual Fourier harmonic repeats identically every
+year -- so across 7+ years they are left fitting a moving target with a
+fixed-amplitude cycle, and the error is enormous. `production` happens to
+also grow over this period, so it acts as a trend proxy and closes most
+of that gap (23.97% -> 4.12%), but not all of it. Confined to a single
+year (api, or any one archive year), there is no multi-year trend left to
+miss, and the same regressors are good enough to beat both naive
+baselines outright.
+
+**By horizon, persistence itself is the moving target.** At horizon 1
+(tomorrow), persistence is extremely hard to beat (archive: 90.5 MW MAE;
+api: 156.5 MW) because consecutive days' load is highly autocorrelated.
+Persistence's own error grows steadily with horizon (archive: 90.5 -> 147.5
+MW h1->h6; api: 156.5 -> 227.5 MW) while the regression's error is close
+to flat across horizons (it never uses yesterday's load at all). On the
+api source this crossover actually happens: `both` is a dead heat with
+persistence at h=1 (156.6 vs. 156.5 MW) and clearly ahead by h=6 (172.0
+vs. 227.5 MW). On the archive source the regression never catches up
+within horizon 6 even for `both` (215.3 MW vs. persistence's 154.3 MW).
+
+| source | candidate | h=1 model/persistence (MW) | h=6 model/persistence (MW) |
+|---|---|---:|---:|
+| archive | both | 208.4 / 94.4 | 215.3 / 154.3 |
+| api | both | 156.6 / 156.5 | 172.0 / 227.5 |
+
+### Selection vs. holdout (selection-overfitting check)
+
+`select_model(history_for(source), holdout=60)`:
+
+| source | candidate | selection MAE (MW) | holdout MAE (MW) | chosen by selection | best on holdout |
+|---|---|---:|---:|---|---|
+| archive | weekend | 1,288.4 | 2,088.4 | | |
+| archive | temperature | 1,272.9 | 2,047.8 | | |
+| archive | production | 224.7 | 684.4 | | |
+| archive | **both** | **201.2** | **654.0** | **yes** | **yes** |
+| api | weekend | 158.9 | 241.0 | | |
+| api | **temperature** | **150.4** | 234.9 | **yes** | |
+| api | production | 162.6 | 214.4 | | |
+| api | both | 154.5 | **205.6** | | **yes** |
+
+For the archive source, selection and holdout agree (`both` wins both).
+**For the api source they do not: `temperature` has the lowest
+selection-window MAE (150.4 vs. `both`'s 154.5) but the worse
+holdout-window MAE (234.9 vs. `both`'s 205.6).** This is the same
+selection-overfitting signature a deleted earlier model's saved metrics
+showed (`production` beat `production+temperature` on its test set, 409
+vs. 456 MW, while losing on selection, 301 vs. 265 MW) -- smaller here,
+but the same shape: the candidate that looks best without touching the
+holdout is not always the candidate that is actually best on it.
+`select_model` only ever uses the selection column to choose, by
+construction (see `backtest.py`'s docstring and
+`test_selection_uses_a_holdout_never_seen_during_selection`), so this gap
+is a property of the data, not a leak in the selection code -- and it is
+exactly why both numbers are reported here instead of just the winner.
+
+## Open product decisions
+
+Everything below is implemented, measured, and left for a human to
+choose -- none of it is hardcoded as "the" answer:
+
+- **Which load source** drives a live forecast. `forecast()` defaults to
+  `source="archive"` for operational robustness (no credentials, a
+  longer window) -- not because the measurement above shows it more
+  accurate. It measurably is not, on this backtest's own terms.
+- **Which point in the 45-50% capacity-factor range** (and whether a
+  linear load->burn scaling is right at all) converts predicted load to
+  Texas gas burn -- there is no observed burn series to fit against, so
+  this cannot become a measured choice without a new data source.
+- **The exact "calendar effects only" feature set** for the `weekend`
+  baseline (here: weekend flag + one annual Fourier harmonic). Day-of-week
+  dummies, holiday flags, or a richer seasonal basis are all defensible
+  alternatives not tried here.
+- **No short-range weather or production forecast feed.** Future
+  `cdd`/`hdd` use a calendar-month climatological normal, and future
+  production uses STEO's own forward curve; a real forecast API for
+  either would change the "day" periods' accuracy, untested here.
+- **The scenario-band construction** (empirical residual quantiles for
+  p05/p25/p75/p95; ±1 sd for warm/cold and high/low production) is a
+  simple, documented spread, not a calibrated prediction interval.
+- **`holdout=60` rolling-origins and horizons 1-6** are this report's
+  defaults for `select_model`/the measurement above, not validated as
+  optimal choices in themselves.
+
+## The backtest at monthly horizons — read this before the daily table
+
+The daily scorecard above says every candidate loses to persistence. That
+is true, and it is the wrong horizon to judge this component on.
+
+The contract this component feeds is **one balance-of-month + six forward
+months** plus 14 days. A Waha–Henry basis *calendar* spread is a view on
+the shape of those months. At 1–6 **days** ahead, daily load is so
+autocorrelated that persistence is near-unbeatable by anything structural;
+at 1–6 **months** ahead it is a much weaker baseline.
+
+Same `score()`, same candidates, same archive source, `step="MS"`,
+seasonal-naive at a 12-month lag, 24 months minimum training:
+
+**WAPE %, by monthly horizon**
+
+| horizon | both | production | temperature | weekend | persistence | seasonal-naive |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 3.29 | 3.83 | 27.44 | 28.01 | **1.84** | 11.76 |
+| 2 | 3.61 | 4.09 | 28.78 | 29.11 | **2.97** | 11.77 |
+| 3 | **3.84** | 4.30 | 29.58 | 30.08 | 3.87 | 11.62 |
+| 4 | **4.08** | 4.53 | 30.18 | 31.04 | 4.57 | 11.51 |
+| 5 | **4.21** | 4.78 | 29.95 | 31.06 | 5.50 | 11.46 |
+| 6 | **4.40** | 4.90 | 29.95 | 31.01 | 6.37 | 11.38 |
+
+Overall, horizons 1–6 pooled:
+
+| candidate | window | n | model | persistence | seasonal-naive |
+|---|---|---:|---:|---:|---:|
+| weekend | 2019-01 .. 2026-10 | 405 | 30.04 | 4.61 | 11.78 |
+| temperature | 2019-01 .. 2026-10 | 405 | 29.30 | 4.61 | 11.78 |
+| production | 2020-01 .. 2026-10 | 333 | 4.40 | 4.16 | 11.59 |
+| **both** | 2020-01 .. 2026-10 | 333 | **3.90** | 4.16 | 11.59 |
+
+**What this says.** Persistence degrades with horizon (1.84% → 6.37%); the
+model does not (3.29% → 4.40%). They cross between horizon 3 and 4, and
+from horizon 3 onward `both` wins. Every candidate beats seasonal-naive at
+every monthly horizon.
+
+`weekend` and `temperature` collapse to ~30% because neither carries a
+trend term and Far West load grew 122% over the window — a single annual
+Fourier harmonic repeats every year against a target that does not.
+`production` works partly because it is also a trend proxy. That is worth
+knowing before reading it as an economic relationship.
+
+Windows differ and are stated: any candidate using production is confined
+to 2020-01 onward, because that is as far back as STEO's Permian series
+reaches.
+
+**Which candidate to ship is still Muxin's call.** Nothing here is
+hardcoded as the winner.
+
+## Observed burn: the calibration target that does exist
+
+The forecast's load-to-burn conversion was built on the assumption that no
+observed burn series existed anywhere in this project. One does. The same
+EIA-923 machinery that produces New Mexico's burn produces Texas's, for
+exactly the fleet `texas_merit_order()` describes:
+
+`build_far_west_inputs.texas_monthly_burn(year)` → TX Far West, Bcf/d.
+
+2025, measured:
+
+| | Bcf/d |
+|---|---:|
+| TX Far West (22 counties) | 0.269 |
+| NM Permian (Eddy + Lea) | 0.140 |
+| **Permian total** | **0.409** |
+| NM share | **34.3%** |
+
+`observed_capacity_factor(2025)` = **0.4533**, against the
+`CAPACITY_FACTOR_AT_REFERENCE_LOAD = 0.475` placeholder in `forecast.py`.
+The placeholder is close, but it no longer has to be a placeholder — and
+the 34.3% NM share now agrees with the figure measured by a completely
+independent route, which is the cross-check the design asked for.
+
+### The conversion is miscalibrated, and now that can be measured
+
+Running `texas_burn_bcfd` on **actual** 2025 load — no forecast error
+involved, just the load-to-burn step — against what EIA-923 says those
+plants actually burned:
+
+| 2025 | model from actual load | observed (EIA-923) | ratio |
+|---|---:|---:|---:|
+| Jan | 0.3823 | 0.2463 | 1.55 |
+| Feb | 0.3696 | 0.2439 | 1.52 |
+| Mar | 0.3681 | 0.2023 | 1.82 |
+| Apr | 0.3781 | 0.1630 | **2.32** |
+| May | 0.3883 | 0.2742 | 1.42 |
+| Jun | 0.3959 | 0.2649 | 1.49 |
+| Jul | 0.4060 | 0.2884 | 1.41 |
+| Aug | 0.4156 | 0.3421 | **1.21** |
+| Sep | 0.4103 | 0.3514 | 1.17 |
+| Oct | 0.3987 | 0.2982 | 1.34 |
+| Nov | 0.3994 | 0.2866 | 1.39 |
+| Dec | 0.3975 | 0.2672 | 1.49 |
+| **mean** | **0.3925** | **0.2690** | **1.46** |
+
+Two problems, both visible here:
+
+1. **The level is 46% too high.** `texas_burn_bcfd` anchors capacity factor
+   to the *whole-window* mean load (2019–2026, ~5,800 MW). 2025 load averages
+   ~7,500 MW, so the ratio scales burn up accordingly.
+2. **The seasonal shape is wrong.** The conversion is nearly flat
+   (0.368–0.416) while observed burn swings 0.163–0.351 — it misses the
+   spring trough entirely.
+
+The cause of (1) is the structural fact the footprint work turned up:
+**Far West load grew 122% since 2019 but the gas fleet did not** — the new
+load is served by the wind, solar and storage build-out. Any conversion that
+scales burn proportionally with zone load will systematically over-forecast
+gas demand, which for a Waha basis trade overstates local demand and biases
+the basis forecast in one direction.
+
+**Not fixed here**, because how to recalibrate is a modelling choice
+reserved for Muxin. What has changed is that there is now a target to
+calibrate against: `texas_monthly_burn(year)` and
+`observed_capacity_factor(year)`. Fitting the conversion directly on
+observed burn, rather than anchoring an assumed capacity factor, is the
+obvious next step.

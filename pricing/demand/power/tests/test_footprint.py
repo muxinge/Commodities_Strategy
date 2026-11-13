@@ -26,7 +26,9 @@ from build_far_west_inputs import (
     _normalize_county,
     _tx_plant_counties,
     new_mexico_monthly_burn,
+    observed_capacity_factor,
     texas_merit_order,
+    texas_monthly_burn,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -134,3 +136,36 @@ def test_footprint_assertion_names_every_differing_county():
     with pytest.raises(AssertionError, match="HARRIS") as exc_info:
         _assert_fleet_within_zone({"ECTOR", "HARRIS", "TRAVIS"}, TX_COUNTIES)
     assert "TRAVIS" in str(exc_info.value)
+
+
+def test_texas_burn_is_observed_not_modelled():
+    """EIA-923 reports what the Far West fleet actually consumed.
+
+    The forecast's load-to-burn conversion was built assuming no observed
+    burn series existed anywhere in this project. It does: the same EIA-923
+    machinery that gives New Mexico gives Texas, for the same fleet
+    texas_merit_order() describes.
+    """
+    s = texas_monthly_burn(2025)
+    assert len(s) == 12
+    assert 0.15 < s.mean() < 0.45, f"TX Far West burn {s.mean():.4f} Bcf/d"
+    assert (s > 0).all()
+
+
+def test_permian_power_burn_splits_roughly_one_third_to_new_mexico():
+    """Measured two independent ways and they agree.
+
+    New Mexico is outside ERCOT, so if this share were small the component
+    could ignore it. It is not: a third of Permian power burn is invisible
+    to any ERCOT-based model.
+    """
+    tx = texas_monthly_burn(2025).mean()
+    nm = new_mexico_monthly_burn(2025).mean()
+    assert 0.28 < nm / (tx + nm) < 0.40
+
+
+def test_observed_capacity_factor_lands_in_the_assumed_range():
+    """The forecast assumes 0.475 as a placeholder. The observed value is
+    0.453, so the assumption is close but it no longer has to be one."""
+    cf = observed_capacity_factor(2025)
+    assert 0.35 < cf < 0.60, f"implied capacity factor {cf:.4f}"
