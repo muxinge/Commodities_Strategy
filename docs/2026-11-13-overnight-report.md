@@ -15,7 +15,7 @@ implemented and scored, and the numbers are reported for you to pick from.
 
 | # | Decision | Why it can't be made without you |
 |---|---|---|
-| 1 | **De-bias STEO, or not?** | Measured over 29 vintages, STEO under-projects the Permian by 5.5–8.8% (p05) at horizons 1–6. The band now reflects that; `base` does not. |
+| 1 | ~~De-bias STEO?~~ **SETTLED 2026-11-13: no.** | Keep STEO's own projection as `base`. The measured bias is reported, never applied — which is what the code already does. Note `base` is therefore not the band's median. |
 | 2 | **Which ERCOT load series drives Far West gas burn?** | The keyless archive and the credentialed API disagree: corr 0.780 in Far West against 0.997 ERCOT-wide. They are different quantities. |
 | 3 | **Do you trust Field Use's production regressor?** | Field Use and the regressor correlate **0.992 in levels**. `history.py` builds Field Use *from* production. The MAE gain is circular. |
 | 4 | **Residential: keep production or not?** | It flips with the origin convention — dropped over 36 origins, kept over the live 24. 5%-threshold noise. |
