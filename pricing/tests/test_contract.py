@@ -6,6 +6,7 @@ import pytest
 
 from contract import (
     CORE_COLUMNS,
+    SCENARIOS,
     ContractError,
     StaleInputError,
     periods,
@@ -32,6 +33,14 @@ def _valid_row(component: str = "Supply", scenario: str = "base", value: float =
 
 def _valid_frame(component: str = "Supply", scenario: str = "base", value: float = 30.0) -> pd.DataFrame:
     return pd.DataFrame([_valid_row(component=component, scenario=scenario, value=value)])
+
+
+def _complete_frame(component: str = "Supply", value: float = 30.0) -> pd.DataFrame:
+    """Every scenario for one period -- what a real component writes, and
+    what write_forecast now requires."""
+    return pd.DataFrame(
+        [_valid_row(component=component, scenario=s, value=value) for s in SCENARIOS]
+    )
 
 
 def frame_with_scenario(scenario: str) -> pd.DataFrame:
@@ -88,7 +97,7 @@ def test_require_fresh_raises_with_source_and_age():
 
 
 def test_write_forecast_round_trips(tmp_path):
-    frame = _valid_frame("Supply")
+    frame = _complete_frame("Supply")
     out = tmp_path / "nested" / "supply.csv"
     write_forecast(frame, out)
     assert out.exists()
@@ -130,3 +139,48 @@ def test_a_bad_row_is_caught_even_when_another_component_is_named():
 
     with pytest.raises(ContractError, match="FieldUse"):
         validate(frame, "Residential")
+
+
+# --- hardening: failure cases the contract did not catch --------------------
+
+def test_a_nan_value_is_rejected():
+    """NaN slips through every comparison silently.
+
+    `value < low` and `value > high` are both False for NaN, so a NaN base
+    row passes the magnitude band and reaches the balance, where it poisons
+    local_demand and implied_exports for that whole period.
+    """
+    frame = _valid_frame("Supply", value=float("nan"))
+    with pytest.raises(ContractError, match="NaN|not a number|missing"):
+        validate(frame, "Supply")
+
+
+def test_a_duplicated_period_and_scenario_is_rejected():
+    """One row per (component, period, scenario) is the whole shape of the
+    contract. A duplicate is summed by the balance's pivot, so the component
+    is silently double-counted."""
+    frame = pd.concat([_valid_frame("Supply"), _valid_frame("Supply")], ignore_index=True)
+    with pytest.raises(ContractError, match="duplicate"):
+        validate(frame, "Supply")
+
+
+def test_write_forecast_refuses_an_empty_frame(tmp_path):
+    """An empty frame passes every check -- no bad column, no bad scenario,
+    no bad value -- and writes a header-only CSV that reads downstream as a
+    component with nothing to say."""
+    empty = _valid_frame("Supply").iloc[0:0]
+    with pytest.raises(ContractError, match="empty|no rows"):
+        write_forecast(empty, tmp_path / "supply.csv")
+
+
+def test_write_forecast_requires_all_nine_scenarios(tmp_path):
+    """Components repeat `base` where they have no view rather than dropping
+    the scenario, so a file missing one means something went wrong upstream.
+    Catching it at the write gate is the last chance before the balance
+    tries to build a band out of scenarios that are not there."""
+    partial = pd.concat(
+        [_valid_frame("Supply", scenario=s) for s in ("base", "p05", "p95")],
+        ignore_index=True,
+    )
+    with pytest.raises(ContractError, match="scenario"):
+        write_forecast(partial, tmp_path / "supply.csv")

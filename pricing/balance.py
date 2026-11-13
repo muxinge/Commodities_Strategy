@@ -61,6 +61,21 @@ def assemble(paths: list[Path]) -> pd.DataFrame:
 
     combined = pd.concat(frames, ignore_index=True)
 
+    # A component may only arrive once. Power writes one file per
+    # calibration and both carry PowerBurn, so handing in both would sum
+    # them into a plausible-looking number at roughly double. The pivot
+    # below aggregates with sum, which is what makes this silent.
+    sources = {}
+    for path, frame in zip(paths, frames):
+        for name in frame["component"].unique():
+            if name in sources:
+                raise ContractError(
+                    f"{name} appears in two files: {Path(sources[name]).name} and "
+                    f"{Path(path).name}. The balance sums its pivot, so this would "
+                    f"double-count {name}. Pass exactly one file per component."
+                )
+            sources[name] = path
+
     # Horizon first: components forecasting different periods cannot be summed
     # at all, and that is true whether or not every component turned up.
     period_sets = {

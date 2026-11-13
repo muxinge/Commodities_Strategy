@@ -117,6 +117,27 @@ def validate(frame: pd.DataFrame, component: str) -> None:
             f"{', '.join(missing)}"
         )
 
+    missing_values = frame[frame["value"].isna()]
+    if not missing_values.empty:
+        where = missing_values.iloc[0]
+        raise ContractError(
+            f"{component}: value is NaN for {where['component']} "
+            f"{where['period']} {where['scenario']}. NaN compares False against "
+            "every bound, so it would pass the magnitude band and reach the "
+            "balance unnoticed."
+        )
+
+    keys = ["component", "period", "scenario"]
+    duplicated = frame[frame.duplicated(subset=keys, keep=False)]
+    if not duplicated.empty:
+        first = duplicated.iloc[0]
+        raise ContractError(
+            f"{component}: duplicate row for {first['component']} "
+            f"{first['period']} {first['scenario']}. One row per component, "
+            "period and scenario -- the balance sums its pivot, so a "
+            "duplicate double-counts that component."
+        )
+
     unknown_scenarios = sorted(set(frame["scenario"]) - set(SCENARIOS))
     if unknown_scenarios:
         raise ContractError(
@@ -146,7 +167,25 @@ def write_forecast(frame: pd.DataFrame, path: Path) -> None:
     last gate before another component consumes the file; an unvalidated frame
     must never reach disk.
     """
+    if frame.empty:
+        raise ContractError(
+            "refusing to write an empty forecast: it passes every other check "
+            "and lands as a header-only file that reads downstream as a "
+            "component with nothing to say"
+        )
+
     validate(frame, ", ".join(sorted(frame["component"].unique())))
+
+    for name, rows in frame.groupby("component", sort=True):
+        absent = sorted(set(SCENARIOS) - set(rows["scenario"]))
+        if absent:
+            raise ContractError(
+                f"{name}: forecast is missing scenario(s) {absent}. A component "
+                "with no view repeats `base` and says so in `method` rather "
+                "than dropping the scenario, so an absent one means something "
+                "went wrong upstream."
+            )
+
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     frame.to_csv(path, index=False)

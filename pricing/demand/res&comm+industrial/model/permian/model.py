@@ -29,6 +29,18 @@ STEPS = [("AR(1) errors", [dict(ar=True)]),
          ("apparent temperature (wind chill)", [dict(src="app")]),
          ("Permian production (STEO) as a regressor", [dict(prod=True)])]
 
+# Muxin's ruling, 2026-11-13: production is offered to Field Use only.
+#   Residential and Commercial are weather-driven -- de-seasonalised correlation of monthly change
+#   is HDD +0.81 / +0.79 against production -0.42 / -0.31 -- and Residential's "keep" was noise at
+#   the 5% threshold: -6.4% over the live 24 selection origins, but only -1.7% over all 36, so the
+#   decision flipped with the convention rather than with the evidence.
+#   Field Use keeps it knowingly: its history is built as measured production x a fuel rate, so the
+#   regressor correlates 0.992 with the target in levels. That is an identity, not a discovery, and
+#   it is accepted as one.
+#   Industrial's own procedure dropped it under both conventions, so this changes nothing there.
+PRODUCTION_STEP = "Permian production (STEO) as a regressor"
+PRODUCTION_COMPONENTS = frozenset({"Field Use"})
+
 # ---- Permian production (STEO) as an optional candidate regressor --------------------------------
 # Offered to the forward-selection procedure above like any other step; the procedure (not a human
 # hunch) decides whether it earns its place. See the component README for the measured correlations
@@ -275,6 +287,10 @@ def select_cfg(hist, comp, sel_origins, tol=0.05, log=print):
     than crashing the whole selection."""
     cfg = dict(BASE); cur = score_cfg(hist, comp, cfg, sel_origins); rows = [("baseline (v1-style OLS)", cur, cur, "-")]
     for name, opts in STEPS:
+        if name == PRODUCTION_STEP and comp not in PRODUCTION_COMPONENTS:
+            rows.append((name, cur, cur, "excluded by decision: offered to Field Use only"))
+            log(f"   {comp:11s} {name:36s} EXCLUDED (offered to Field Use only)")
+            continue
         best = None; reason = None
         for o in opts:
             c2 = {**cfg, **o}

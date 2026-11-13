@@ -122,3 +122,28 @@ def test_cross_check_says_so_when_the_periods_do_not_overlap(tmp_path):
     a = assemble(_all_seven(tmp_path))
     elsewhere = pd.Series([0.4], index=pd.PeriodIndex(["2019-01"], freq="M"))
     assert cross_check(a, elsewhere).loc["PowerBurn", "flag"] == "no overlap"
+
+
+# --- hardening: failure cases the balance did not catch ---------------------
+
+def test_the_same_component_from_two_files_is_rejected(tmp_path):
+    """Power now writes two files -- one per calibration -- and both carry
+    PowerBurn. Passing both sums them, so PowerBurn lands in the balance at
+    roughly double, with no warning and a plausible-looking number.
+    """
+    paths = _all_seven(tmp_path)
+    second = tmp_path / "PowerBurn_observed.csv"
+    _contract_frame("PowerBurn", _NOV).to_csv(second, index=False)
+
+    with pytest.raises(ContractError, match="PowerBurn"):
+        assemble(paths + [second])
+
+
+def test_a_nan_in_one_component_does_not_silently_zero_the_balance(tmp_path):
+    paths = _all_seven(tmp_path)
+    bad = pd.read_csv(paths[0])
+    bad.loc[0, "value"] = float("nan")
+    bad.to_csv(paths[0], index=False)
+
+    with pytest.raises(ContractError, match="NaN|not a number"):
+        assemble(paths)

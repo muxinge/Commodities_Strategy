@@ -34,19 +34,28 @@ def test_production_is_offered_as_a_selection_step():
     assert any("production" in n.lower() for n in names)
 
 
-def test_selection_rejects_production_for_residential():
-    # measured: de-seasonalised corr HDD +0.69 vs production -0.17 (n=36)
+def test_production_is_not_offered_to_residential():
+    """Muxin's ruling, 2026-11-13: production goes to Field Use only.
+
+    Residential's measured evidence runs the other way (de-seasonalised
+    correlation of monthly change, HDD +0.81 against production -0.42),
+    and the procedure's "keep" was noise at the 5% threshold: -6.4% over
+    the live 24 selection origins but only -1.7% over all 36. The step is
+    now excluded before it is scored, not scored and dropped.
+    """
     cfg, table = select_cfg(HIST, "Residential", ORIGINS, log=_QUIET)
     row = table[table.step.str.contains("production", case=False)]
-    assert row.decision.iloc[0] == "dropped"
+    assert row.decision.iloc[0].startswith("excluded by decision")
+    assert cfg["prod"] is False
 
 
-def test_selection_rejects_production_for_commercial():
-    # measured: de-seasonalised corr HDD +0.66 vs production -0.13 (n=36)
+def test_production_is_not_offered_to_commercial():
+    # Same ruling. The procedure had already dropped it here (+9.5% MAE).
     origins = M.origins_for(HIST, "Commercial", 36)
     cfg, table = select_cfg(HIST, "Commercial", origins, log=_QUIET)
     row = table[table.step.str.contains("production", case=False)]
-    assert row.decision.iloc[0] == "dropped"
+    assert row.decision.iloc[0].startswith("excluded by decision")
+    assert cfg["prod"] is False
 
 
 def test_existing_steps_are_untouched_by_adding_the_production_step():
@@ -164,8 +173,8 @@ def test_missing_production_series_is_skipped_with_a_reason_not_a_crash(monkeypa
     monkeypatch.setattr(M, "production_history", _boom)
     monkeypatch.setattr(M, "production_full", _boom)
 
-    origins = M.origins_for(HIST, "Residential", 12)
-    cfg, table = select_cfg(HIST, "Residential", origins, log=_QUIET)
+    origins = M.origins_for(HIST, "Field Use", 12)
+    cfg, table = select_cfg(HIST, "Field Use", origins, log=_QUIET)
 
     row = table[table.step.str.contains("production", case=False)]
     assert len(row) == 1
@@ -188,8 +197,8 @@ def test_too_short_a_production_overlap_is_skipped_not_fit(monkeypatch):
 
     monkeypatch.setattr(M, "production_history", _short_history)
 
-    origins = M.origins_for(HIST, "Residential", 12)
-    cfg, table = select_cfg(HIST, "Residential", origins, log=_QUIET)
+    origins = M.origins_for(HIST, "Field Use", 12)
+    cfg, table = select_cfg(HIST, "Field Use", origins, log=_QUIET)
     row = table[table.step.str.contains("production", case=False)]
     assert row.decision.iloc[0].startswith("skipped")
 
