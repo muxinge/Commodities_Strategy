@@ -4,7 +4,11 @@ Per state-sector series y (Bcf/d):  g(y_t) = month effect + b1*(HDD - normal) [+
 e_t = rho*e_{t-1} + u_t. g = log or identity. Weather normals use only data available at the forecast origin.
 Scenarios: every historical weather year is run through the model (keeps month-to-month correlation).
 """
+import sys
 import warnings
+from datetime import date
+from pathlib import Path
+
 import numpy as np, pandas as pd
 from statsmodels.tsa.holtwinters import ExponentialSmoothing
 from . import config as C
@@ -14,7 +18,7 @@ STATES = C.STATES
 H = C.HORIZON_MONTHS
 TB_GRID = [55.0, 60.0, 65.0, 70.0]
 OUTL = [("2021-02-01", "2021-03-01"), ("2020-03-01", "2020-06-01")]  # Winter Storm Uri, COVID (Fern/Jan-2024 dummies tested: no gain, removed)
-BASE = dict(log=False, ar=False, tb=65.0, lag=1.0, nl=False, robust=False, outl=False, win=60, hl=None, src="temp")
+BASE = dict(log=False, ar=False, tb=65.0, lag=1.0, nl=False, robust=False, outl=False, win=60, hl=None, src="temp", prod=False)
 STEPS = [("AR(1) errors", [dict(ar=True)]),
          ("log scale", [dict(log=True)]),
          ("estimated base temperature", [dict(tb="auto")]),
@@ -22,7 +26,95 @@ STEPS = [("AR(1) errors", [dict(ar=True)]),
          ("nonlinear cold response (HDD²)", [dict(nl=True)]),
          ("robust fit + Uri/COVID dummies", [dict(robust=True, outl=True)]),
          ("longer window with decay", [dict(win=120, hl=36), dict(win=None, hl=48)]),
-         ("apparent temperature (wind chill)", [dict(src="app")])]
+         ("apparent temperature (wind chill)", [dict(src="app")]),
+         ("Permian production (STEO) as a regressor", [dict(prod=True)])]
+
+# ---- Permian production (STEO) as an optional candidate regressor --------------------------------
+# Offered to the forward-selection procedure above like any other step; the procedure (not a human
+# hunch) decides whether it earns its place. See the component README for the measured correlations
+# that motivated offering it, and for what the procedure actually did with it.
+
+
+class ProductionUnavailable(Exception):
+    """Raised when the Permian-production regressor cannot be computed (no network, a changed STEO
+    workbook layout, or too little overlapping history to fit on). Callers must catch this and skip
+    the step with a recorded reason rather than letting it crash the whole selection/backtest."""
+
+
+_PRODUCTION_EARLY_RELEASE = "jun24"  # earliest STEO archive vintage whose workbook carries NGMPPM (Permian marketed gas)
+_MIN_PRODUCTION_MONTHS = 24          # below this much history overlapping the fit window, treat production as unusable
+_prod_cache: dict = {}
+
+
+def _last_historical_month(release=None):
+    """The current STEO release's last historical (non-forecast) month, as a `pd.Timestamp`.
+
+    Delegates to `fetch.release_metadata()`'s `last_historical_month` -- e.g. 2026-10 for the
+    nov26 release. (`fetch.py` is read-only here; this task does not modify it.)
+    """
+    fetch = _production_fetch_module()
+    release = release or fetch.current_release(date.today())
+    return fetch.release_metadata(release)["last_historical_month"].to_timestamp()
+
+
+def _production_fetch_module():
+    """Import `pricing/supply/fetch.py` (read-only; never modified here)."""
+    pricing_dir = Path(__file__).resolve().parents[4]  # permian/ -> model/ -> res&comm+industrial/ -> demand/ -> pricing/
+    supply_dir = str(pricing_dir / "supply")
+    if supply_dir not in sys.path:
+        sys.path.insert(0, supply_dir)
+    import fetch
+    return fetch
+
+
+def _load_production():
+    """Fetch + stitch Permian marketed-gas production (NGMPPM, Bcf/d) once per process.
+
+    The earliest obtainable Permian history is 2020-01, from the `jun24` STEO archive vintage --
+    no earlier vintage's workbook carries a Permian-specific marketed-gas row. The current release
+    alone only reaches back to 2022-01, so `jun24`'s early months are stitched onto the current
+    release's history.
+
+    Returns `(history, full)`:
+    - `history` is truncated at the current release's own last historical month -- the series a
+      historical *fit* may use without look-ahead (using EIA's in-release forecast months as a
+      regressor on historical demand would contaminate the fit with EIA's own forecast error).
+    - `full` additionally carries the current release's forward STEO outlook past that cut, for use
+      only when *generating* a forecast for months beyond `history`'s end -- not for fitting.
+    """
+    if "err" in _prod_cache:
+        raise ProductionUnavailable(_prod_cache["err"])
+    if "history" in _prod_cache:
+        return _prod_cache["history"], _prod_cache["full"]
+    try:
+        fetch = _production_fetch_module()
+        current = fetch.steo_series(fetch.MARKETED_GAS)
+        early = fetch.steo_series(fetch.MARKETED_GAS, release=_PRODUCTION_EARLY_RELEASE)
+        last_hist = _last_historical_month()
+
+        full = pd.concat([early[early.index < current.index.min()], current]).sort_index()
+        full.index = full.index.to_timestamp()
+        history_series = full[full.index <= last_hist]
+    except Exception as e:
+        _prod_cache["err"] = str(e)
+        raise ProductionUnavailable(str(e)) from e
+    _prod_cache["history"], _prod_cache["full"] = history_series, full
+    return history_series, full
+
+
+def production_history():
+    """Permian marketed-gas production (Bcf/d, monthly), 2020-01 onward, truncated at the current
+    STEO release's last historical month -- never extends into EIA's own forecast region. For use
+    when fitting/backtesting a historical regression; raises `ProductionUnavailable` if the source
+    can't be reached or parsed."""
+    return _load_production()[0]
+
+
+def production_full():
+    """Permian marketed-gas production (Bcf/d, monthly) including the current STEO release's own
+    forward outlook past `production_history`'s cut. For use only when generating a forecast for
+    months beyond that cut, never for fitting; raises `ProductionUnavailable` like `production_history`."""
+    return _load_production()[1]
 
 def label(cfg):
     d = [f"{k}={v}" for k, v in cfg.items() if BASE.get(k) != v]
@@ -34,13 +126,20 @@ def _normals(F, upto):
     g = f.groupby(f.index.month).mean()
     return g.reindex(range(1, 13))
 
-def _design(idx, hdd, hdd2, mu, t0, cfg):
+def _design(idx, hdd, hdd2, mu, t0, cfg, prod=None):
     m = idx.month.to_numpy()
     cols = [(m[:, None] == np.arange(1, 13)[None, :]).astype(float), (hdd - mu["hdd"].to_numpy()[m - 1])[:, None]]
     if cfg["nl"]: cols.append((hdd2 - mu["hdd2"].to_numpy()[m - 1])[:, None])
     cols.append(((idx.year - t0.year) + (idx.month - t0.month) / 12).to_numpy(float)[:, None])
     if cfg["outl"]:
         for lo, hi in OUTL: cols.append(((idx >= lo) & (idx <= hi)).astype(float)[:, None])
+    if cfg.get("prod"):
+        if prod is None:
+            raise ProductionUnavailable("no production series supplied to _design")
+        p = prod.reindex(idx)
+        if p.isna().any():
+            raise ProductionUnavailable(f"production series missing {int(p.isna().sum())}/{len(idx)} required months")
+        cols.append(p.to_numpy(float)[:, None])
     return np.hstack(cols)
 
 def _wls(X, y, w, ridge=1e-6):
@@ -59,9 +158,15 @@ def _fit_one(y, F, cfg, origin):
     yy = y.iloc[-cfg["win"]:] if cfg["win"] else y
     ok = F["hdd"].reindex(yy.index).notna().to_numpy() & yy.notna().to_numpy()
     if cfg["log"]: ok &= (yy.to_numpy() > 0)
+    prod_hist = None
+    if cfg.get("prod"):
+        prod_hist = production_history()  # raises ProductionUnavailable if the source can't be reached
+        ok &= prod_hist.reindex(yy.index).notna().to_numpy()
     yy = yy[ok]; idx = yy.index
+    if cfg.get("prod") and len(idx) < _MIN_PRODUCTION_MONTHS:
+        raise ProductionUnavailable(f"only {len(idx)} months overlap the production history (need >= {_MIN_PRODUCTION_MONTHS})")
     mu = _normals(F, idx[-1]); t0 = idx[0]
-    X = _design(idx, F["hdd"].reindex(idx).to_numpy(), F["hdd2"].reindex(idx).to_numpy(), mu, t0, cfg)
+    X = _design(idx, F["hdd"].reindex(idx).to_numpy(), F["hdd2"].reindex(idx).to_numpy(), mu, t0, cfg, prod=prod_hist)
     z = np.log(yy.to_numpy()) if cfg["log"] else yy.to_numpy()
     age = np.arange(len(z))[::-1].astype(float); w = 0.5 ** (age / cfg["hl"]) if cfg["hl"] else np.ones(len(z))
     b = _beta(X, z, w, cfg["robust"]); rho = 0.0
@@ -99,7 +204,10 @@ def state_forecast(y, cfg, origin, idx_full, K=15, M=0, rng=None):
     m = fit(y, cfg, origin); paths = weather_paths(m, origin, idx_full, K)
     h = ((idx_full.year - m["last"].year) * 12 + idx_full.month - m["last"].month).to_numpy()
     rho, sig = m["rho"], m["sig"]; var_h = sig ** 2 * (1 - rho ** (2 * h)) / (1 - rho ** 2) if rho > 0 else sig ** 2 * np.ones(len(h))
-    means = np.array([_design(idx_full, P["hdd"].to_numpy(), P["hdd2"].to_numpy(), m["mu"], m["t0"], cfg) @ m["b"] + rho ** h * m["last_err"] for P in paths])
+    # `production_full` (not `production_history`) here: idx_full may extend past the last historical
+    # month when generating a live forecast, where EIA's own forward STEO outlook is legitimate input.
+    prod_full = production_full() if cfg.get("prod") else None
+    means = np.array([_design(idx_full, P["hdd"].to_numpy(), P["hdd2"].to_numpy(), m["mu"], m["t0"], cfg, prod=prod_full) @ m["b"] + rho ** h * m["last_err"] for P in paths])
     back = (lambda a, v: np.exp(a + 0.5 * v)) if cfg["log"] else (lambda a, v: a)
     pm = back(means, var_h); mean = pm.mean(axis=0); m["path_means"] = pm
     if not M: return mean, None, m
@@ -160,13 +268,26 @@ def score_cfg(hist, comp, cfg, origins, K=12):
     return float(np.nanmean(err))
 
 def select_cfg(hist, comp, sel_origins, tol=0.05, log=print):
-    """Greedy forward selection: keep a change only if it cuts selection-window MAE by more than tol."""
+    """Greedy forward selection: keep a change only if it cuts selection-window MAE by more than tol.
+
+    A step whose every option raises `ProductionUnavailable` (source unreachable, or too little
+    history to fit on) is skipped -- recorded with its reason in the `decision` column -- rather
+    than crashing the whole selection."""
     cfg = dict(BASE); cur = score_cfg(hist, comp, cfg, sel_origins); rows = [("baseline (v1-style OLS)", cur, cur, "-")]
     for name, opts in STEPS:
-        best = None
+        best = None; reason = None
         for o in opts:
-            c2 = {**cfg, **o}; s = score_cfg(hist, comp, c2, sel_origins)
+            c2 = {**cfg, **o}
+            try:
+                s = score_cfg(hist, comp, c2, sel_origins)
+            except ProductionUnavailable as e:
+                reason = str(e); continue
             if best is None or s < best[1]: best = (c2, s, o)
+        if best is None:
+            decision = f"skipped: {reason}" if reason else "skipped: no usable option"
+            rows.append((name, cur, cur, decision))
+            log(f"   {comp:11s} {name:36s} SKIPPED ({reason})")
+            continue
         kept = best[1] < cur * (1 - tol)
         rows.append((name, cur, best[1], "kept" if kept else "dropped"))
         log(f"   {comp:11s} {name:36s} {cur*1000:8.2f} -> {best[1]*1000:8.2f} MMcf/d  {'KEPT' if kept else 'dropped'}")
