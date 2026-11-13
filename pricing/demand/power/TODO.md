@@ -5,7 +5,7 @@ the variants removed in this cleanup (recoverable from git history at `9745169`)
 
 ## 1. Geographic footprint does not cover the Waha hub
 
-`gas-model/build_far_west_inputs.py` currently restricts the gas fleet to:
+`build_far_west_inputs.py` currently restricts the gas fleet to:
 
     COUNTIES = {"ECTOR", "WARD", "HOWARD", "SCURRY"}
 
@@ -28,13 +28,13 @@ so Permian power burn there needs a separate source.
 
 ## 2. Credentials are hardcoded
 
-`gas-model/ercot_client.py` holds a literal ERCOT username, password and
+`ercot_client.py` holds a literal ERCOT username, password and
 subscription key. Every sibling fetch script reads them from the environment.
 Deferred by decision; rotate at ERCOT and switch to env vars when convenient.
 Deleting the file alone does not help — the values are in git history.
 
 ## 3. EIA source data is no longer committed
 
-The 93 MB `gas-model/downloads/` tree (EIA-860 and EIA-923 zips plus their
-extracted sheets) was removed. `gas-model/fetch_eia_bulk.py` downloads them on
+The 93 MB `downloads/` tree (EIA-860 and EIA-923 zips plus their
+extracted sheets) was removed. `fetch_eia_bulk.py` downloads them on
 demand into the same paths the model already reads.

@@ -8,7 +8,7 @@ from . import config as C, forecast, model
 def run(res=None):
     """res: result dict from forecast.run() (reused to avoid refitting); computed here if None."""
     res = res or forecast.run()
-    hist, idx, F, bt, chosen, meta = res["hist"], res["idx"], res["F"], res["bt"], res["chosen"], res["meta"]
+    hist, F, bt, chosen, meta = res["hist"], res["F"], res["bt"], res["chosen"], res["meta"]
     bt = bt.copy(); bt["scope"] = np.where(bt.holdout, "Holdout (unseen)", "Selection (in-sample)")
     M = lambda x: x * 1000  # Bcf/d -> MMcf/d
 

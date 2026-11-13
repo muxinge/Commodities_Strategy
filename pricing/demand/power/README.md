@@ -3,8 +3,9 @@
 ERCOT gas-fired generation converted to gas demand, for the local-demand term
 of the Waha balance.
 
-**`mike/gas-model/` is the chosen component.** Three other variants were
-removed in the cleanup and remain recoverable from git history at `9745169`:
+**Mike's model is the chosen component, now flattened into this folder.** Three
+other variants were removed in the cleanup and remain recoverable from git
+history at `9745169`:
 
 | Removed | Why |
 |---|---|
@@ -31,7 +32,6 @@ outside the interconnect, so Permian power burn there needs a separate source.
 The EIA-860 and EIA-923 workbooks are no longer committed. Fetch them:
 
 ```bash
-cd mike/gas-model
 python fetch_eia_bulk.py
 ```
 

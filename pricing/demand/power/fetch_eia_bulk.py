@@ -9,8 +9,8 @@ instead, into the exact paths the model already expects:
     downloads/x860/3_1_Generator_Y2025.xlsx
     downloads/x923/EIA923_Schedules_2_3_4_5_M_12_2025_Final.xlsx
 
-Those three are the only files `build_far_west_inputs.py` and `model_mike.py`
-open; the other sixteen that were committed were never read.
+Those three are the only files `build_far_west_inputs.py` opens; the other
+sixteen that were committed were never read.
 
     python fetch_eia_bulk.py            # fetch anything missing
     python fetch_eia_bulk.py --force    # re-download even if present

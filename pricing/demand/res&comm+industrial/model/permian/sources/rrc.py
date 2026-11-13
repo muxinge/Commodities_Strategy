@@ -1,4 +1,4 @@
-"""Permian field-use inputs from processed RRC data (made by tools/rrc_county.py and tools/rrc_lease_scan.py)."""
+"""Permian field-use inputs from processed RRC data (made by scripts/rrc_county.py and scripts/rrc_lease_scan.py)."""
 import pandas as pd
 from .. import config as C
 D = C.RRC_DIR

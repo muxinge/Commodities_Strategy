@@ -5,8 +5,8 @@ Component models feeding the Waha balance `supply = demand + net exports + net s
 | Folder | Contents |
 | --- | --- |
 | `supply/` | Permian supply — EIA STEO ingestion, two alternative snapshots (`mike/`, `rashedul/`) |
-| `demand/permian_demand/` | Residential, Commercial, Industrial and Field Use from one joint model |
-| `demand/power/` | ERCOT power burn — `mike/gas-model/` |
+| `demand/res&comm+industrial/` | Residential, Commercial, Industrial and Field Use from one joint model |
+| `demand/power/` | ERCOT power burn |
 | `net-storage/` | Net storage quantity forecast, AMPL rolling-intrinsic optimizer, 83 tests |
 | `net_exports/` | **Not done** |
 
@@ -16,12 +16,12 @@ Component models feeding the Waha balance `supply = demand + net exports + net s
   the single copy. Its data paths were corrected for the new location.
 - **Demand**: the joint Permian demand model had been duplicated byte-for-byte
   into `industrial/` and `residential_and_commercial/`. Merged into
-  `demand/permian_demand/`, with both sector forecasts preserved.
+  `demand/res&comm+industrial/`, with both sector forecasts preserved.
 - **Power**: four variants reduced to one. `dev_component/` and `raahul/` were
   byte-identical to each other; `rashedul/` predicted load in MW rather than
   gas burn. See `demand/power/README.md`.
 - **Source data**: 93 MB of EIA-860/923 workbooks removed from git and replaced
-  with `demand/power/mike/gas-model/fetch_eia_bulk.py`, which downloads them
+  with `demand/power/fetch_eia_bulk.py`, which downloads them
   on demand.
 - **Source notes**: removed. Four of the five files were empty
   `# Commodities_Strategy` stubs from branches that never had content; the

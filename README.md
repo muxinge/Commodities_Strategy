@@ -14,7 +14,7 @@ supply = demand + net exports + net storage
 | Folder | Status |
 |---|---|
 | [`pricing/supply/`](pricing/supply/README.md) | EIA STEO ingestion, two alternative snapshots |
-| [`pricing/demand/permian_demand/`](pricing/demand/permian_demand/README.md) | Residential, Commercial, Industrial, Field Use |
+| [`pricing/demand/res&comm+industrial/`](pricing/demand/res&comm+industrial/README.md) | Residential, Commercial, Industrial, Field Use |
 | [`pricing/demand/power/`](pricing/demand/power/README.md) | ERCOT power burn |
 | [`pricing/net-storage/`](pricing/net-storage/README.md) | Net storage quantity forecast, 83 tests |
 | [`pricing/net_exports/`](pricing/net_exports/README.md) | **Not done** — the largest term in the balance |
