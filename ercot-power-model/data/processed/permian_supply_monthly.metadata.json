@@ -2,10 +2,15 @@
   "source": "https://api.eia.gov/v2/steo/data/",
   "series_id": "NGMPPM",
   "start": "2024-01",
-  "retrieved_at_utc": "2026-11-11T22:08:42.135611+00:00",
+  "retrieved_at_utc": "2026-11-13T04:47:26.669067+00:00",
   "eia_units": [
     "billion cubic feet per day"
   ],
   "observations": 48,
-  "note": "STEO historical estimates and forecasts; vintage is retrieval time, not release date."
+  "steo_release_date": "2026-11-10",
+  "ngm_reporting_reference_month": "2026-08",
+  "reporting_reference_source": "https://www.eia.gov/naturalgas/monthly/",
+  "forecast_segment_start": "2026-11",
+  "classification": "NGM reporting month is a national reference, not a verified Permian historical cutoff. Forecast segment begins in STEO release month.",
+  "note": "All Permian historical values remain regional estimates, not exact actuals. Retrieval time is not release date."
 }
