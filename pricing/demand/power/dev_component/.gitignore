@@ -1,9 +1,0 @@
-.venv/
-__pycache__/
-*.pyc
-.DS_Store
-.mplconfig/
-data/*
-!data/ercot_gas_stack_2024.csv
-!data/ercot_gas_stack_2024.json
-results*/

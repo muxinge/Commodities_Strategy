@@ -1,11 +1,39 @@
-# Power
+# Power burn
 
-| Folder | Source | Contents |
-| --- | --- | --- |
-| `raahul/power/` | dev | Existing ERCOT and Far West power models, source data, saved outputs, tests, and the previously tracked nested `power/` version |
-| `mike/gas-model/` | Mike | Complete original gas-model package, including California baseline work, Far West inputs, EIA workbooks, supply and takeaway reference scripts |
-| `rashedul/ercot-power-model/` | rashedul | ERCOT power notebook, load workbook, saved forecast, and requirements |
+ERCOT gas-fired generation converted to gas demand, for the local-demand term
+of the Waha balance.
 
-Each contributor's package stays separate to preserve relative paths and different model versions. Run each from its own project directory using its original README. These are alternative/overlapping models, not additive power-demand forecasts. California examples are not Permian observations. The Raahul and Christian named branches contained only their README files; Raahul's existing power work was brought from dev as requested.
+**`mike/gas-model/` is the chosen component.** Three other variants were
+removed in the cleanup and remain recoverable from git history at `9745169`:
 
-The supply notebook and processed supply series from rashedul are in `pricing/supply/rashedul/ercot-power-model/`. Mike's package is preserved intact for reproducibility; selected supply and capacity inputs are also exposed in their respective pricing folders and identified as copies in the source manifest.
+| Removed | Why |
+|---|---|
+| `dev_component/` | byte-identical to `raahul/` |
+| `raahul/` | byte-identical to `dev_component/` |
+| `rashedul/` | predicted ERCOT system load in MW, not gas burn |
+
+## Known gaps — see `mike/TODO.md`
+
+Two things need fixing before these numbers feed the balance:
+
+1. **The footprint excludes the Waha hub.** The gas fleet is restricted to
+   Ector, Ward, Howard and Scurry, which leaves out Pecos and Reeves — the
+   counties Waha hub and Waha Gas Storage sit in. The model also takes
+   zone-wide Far West load and dispatches only that 4-county fleet against it.
+2. **No validation is committed.** `output/` is git-ignored, so there are no
+   backtest numbers in the repo for this component.
+
+New Mexico is out of scope for any ERCOT-based model — Eddy and Lea are
+outside the interconnect, so Permian power burn there needs a separate source.
+
+## Source data
+
+The EIA-860 and EIA-923 workbooks are no longer committed. Fetch them:
+
+```bash
+cd mike/gas-model
+python fetch_eia_bulk.py
+```
+
+That downloads the two archives and extracts only the three sheets the model
+reads, into the paths it already expects. `downloads/` is git-ignored.

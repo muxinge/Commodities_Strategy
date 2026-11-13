@@ -25,7 +25,7 @@ from simulate import fit_factors
 from solve import Asset, solve_schedule
 
 FIXTURES = Path(__file__).parent.parent / "tests" / "fixtures"
-DATA = Path(__file__).parent.parent.parent / "data"
+DATA = Path(__file__).parent.parent / "data"
 PATHS = 300
 SEED = 7
 

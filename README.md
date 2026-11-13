@@ -1,25 +1,37 @@
 # Commodities Strategy
 
-**[Pricing data and models](pricing/README.md)**: consolidated supply, demand by sector, power models, and net exports status with source provenance.
+Waha hub natural gas — fundamental pricing model for a Waha–Henry basis
+calendar spread.
 
-**[Far West weekly power model and results](pricing/demand/power/dev_component/far_west/README.md)** · November 8–14, 2026: **2.177 Bcf** forecast power burn.
+The balance the pricing model solves:
 
-## ERCOT power and gas model
+```
+supply = demand + net exports + net storage
+```
 
-**[View saved results, charts, and downloadable CSVs](pricing/demand/power/dev_component/RESULTS.md)** — available on the `dev` branch.
+## Components
 
-| Saved run | Main result |
+| Folder | Status |
 |---|---|
-| October 28, 2026 next-day forecast | 470,006 MWh gas-fired generation; 3.007 Bcf implied gas burn |
-| 2025 historical constant heat-rate backcast | 4.130 Bcf/day implied gas burn |
-| 2025 historical merit-order dispatch scenario | 3.597 Bcf/day implied gas burn |
+| [`pricing/supply/`](pricing/supply/README.md) | EIA STEO ingestion, two alternative snapshots |
+| [`pricing/demand/permian_demand/`](pricing/demand/permian_demand/README.md) | Residential, Commercial, Industrial, Field Use |
+| [`pricing/demand/power/`](pricing/demand/power/README.md) | ERCOT power burn |
+| [`pricing/net-storage/`](pricing/net-storage/README.md) | Net storage quantity forecast, 83 tests |
+| [`pricing/net_exports/`](pricing/net_exports/README.md) | **Not done** — the largest term in the balance |
 
-The October 28 forecast is an archived snapshot, not a current forecast. Historical runs use actual inputs and do not establish future forecast accuracy. Gas consumption is model-implied, not measured.
+Net exports is roughly 95% of the balance at Waha and has no model yet. The
+plan is not to forecast it directly: in a netback allocation LP, exports are
+the decision variable and the optimizer determines them from takeaway
+capacity and downstream netbacks.
 
-- [Setup and historical model](pricing/demand/power/dev_component/README.md)
-- [Next-day forecast and offline replay](pricing/demand/power/dev_component/FORECAST.md)
-- [Power dispatch methodology](pricing/demand/power/dev_component/POWER_COMPONENT.md)
+## Reading the numbers
 
-## Net storage
+These components were built independently and have not been reconciled into a
+calibrated joint price forecast. Before combining them:
 
-[Net storage model and data](pricing/net-storage/README.md)
+- Supply vintages and the power models overlap — reconcile before summing.
+- Do not add the joint `Total` row from the demand model to its sector rows.
+- Field Use is ~80% of non-power demand and is mechanically a fraction of
+  supply, not an independent demand driver.
+- `pricing/VALIDATION.md` records what was verified during consolidation, and
+  `pricing/SOURCE_MANIFEST.json` records the provenance of every copied file.

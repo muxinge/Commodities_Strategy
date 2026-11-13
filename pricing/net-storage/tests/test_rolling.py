@@ -9,7 +9,7 @@ from rolling import rolling_intrinsic, scenario_table
 from simulate import fit_factors
 from solve import Asset
 
-DATA = Path(__file__).parent.parent.parent / "data"
+DATA = Path(__file__).parent.parent / "data"
 pytestmark = pytest.mark.skipif(not DATA.exists(), reason="Bloomberg exports absent")
 
 

@@ -1,31 +1,53 @@
 # Pricing model
 
-Consolidated model sources and data for the pricing project.
+Component models feeding the Waha balance `supply = demand + net exports + net storage`.
 
 | Folder | Contents |
 | --- | --- |
-| `supply/` | Permian supply data, model code and notebook |
-| `demand/residential_and_commercial/` | Residential and commercial demand data and source model |
-| `demand/industrial/` | Industrial demand data and source model, with Field Use separately identified |
-| `demand/power/` | Power components from dev, Mike and rashedul, including data and saved outputs; the former root power folder is in `dev_component/` |
-| `net-storage/` | Lead net storage optimizer, input data, configuration, source code and tests |
+| `supply/` | Permian supply — EIA STEO ingestion, two alternative snapshots (`mike/`, `rashedul/`) |
+| `demand/permian_demand/` | Residential, Commercial, Industrial and Field Use from one joint model |
+| `demand/power/` | ERCOT power burn — `mike/gas-model/` |
+| `net-storage/` | Net storage quantity forecast, AMPL rolling-intrinsic optimizer, 83 tests |
 | `net_exports/` | **Not done** |
 | `source_notes/` | Contributor branch notes |
 
-## Net storage
+## What changed in the cleanup
 
-Only the lead Net_Storage component is included in `net-storage/`. The older `storage/` component has been removed from the dev branch.
+- **Net storage**: the duplicate top-level `Net_Storage/` was removed; this is
+  the single copy. Its data paths were corrected for the new location.
+- **Demand**: the joint Permian demand model had been duplicated byte-for-byte
+  into `industrial/` and `residential_and_commercial/`. Merged into
+  `demand/permian_demand/`, with both sector forecasts preserved.
+- **Power**: four variants reduced to one. `dev_component/` and `raahul/` were
+  byte-identical to each other; `rashedul/` predicted load in MW rather than
+  gas burn. See `demand/power/README.md`.
+- **Source data**: 93 MB of EIA-860/923 workbooks removed from git and replaced
+  with `demand/power/mike/gas-model/fetch_eia_bulk.py`, which downloads them
+  on demand.
 
-## Power
-
-All collected power model packages are in `demand/power/`, grouped by source to preserve their code, data and outputs. The former root-level `power/` folder was moved to `demand/power/dev_component/`.
+Everything removed is recoverable from git history at `9745169`.
 
 ## Net exports
 
-**Net exports is not done.** Any capacity-balance files retained in `net_exports/reference_capacity_balance/` are source references, not a completed net exports model.
+**Not done**, and it is roughly 95% of the balance. The capacity-balance files
+in `net_exports/reference_capacity_balance/` are source references, not a
+model.
 
-## Source and usage notes
+The intended approach is not to forecast exports directly. In a netback
+allocation LP, exports are the decision variable: gas is allocated across
+takeaway routes ranked by netback `N = downstream price − tariff − fuel`, each
+capped by capacity, with flaring as the backstop that produces negative Waha
+prices. What that needs is per-route capacity and downstream prices, not an
+exports forecast.
 
-`SOURCE_MANIFEST.json` records the earlier supply and demand consolidation, including source commits, paths and file hashes. Net storage and subsequent folder moves are recorded in Git history. Raahul and Christian had only README files at the inspected branch snapshots.
+## Before combining components
 
-The joint non-power demand source is preserved in both sector folders. Use the sector forecast CSVs and do not double-count their joint Total rows. Power models and supply vintages overlap and must be reconciled before combining forecasts. Run each original model from its preserved project directory. This organization does not establish a calibrated integrated price forecast.
+- Supply vintages and power models overlap — reconcile before summing.
+- Do not add the demand model's joint `Total` row to its sector rows.
+- Field Use is ~80% of non-power demand and is mechanically a fraction of
+  supply; treating it as independent demand risks inconsistency with supply.
+- This organization does not establish a calibrated integrated price forecast.
+
+`VALIDATION.md` records what was verified during the original consolidation.
+`SOURCE_MANIFEST.json` records source commits, paths and hashes for every
+copied file.

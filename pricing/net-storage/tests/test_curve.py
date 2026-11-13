@@ -6,7 +6,7 @@ import pytest
 
 from curve import MONTH_CODES, load_curve, waha_curve
 
-DATA = Path(__file__).parent.parent.parent / "data"
+DATA = Path(__file__).parent.parent / "data"
 
 pytestmark = pytest.mark.skipif(not DATA.exists(), reason="Bloomberg exports absent")
 
