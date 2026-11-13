@@ -1,0 +1,158 @@
+"""Shared output contract for the Permian natural-gas pricing components.
+
+Every component (Supply, Demand sub-components, Net Storage, ...) writes its
+forecast as a DataFrame conforming to this contract, so the four components'
+outputs can be summed into one balance. See docs/superpowers/plans/
+2026-11-13-component-modernisation.md for the design this module implements.
+"""
+from __future__ import annotations
+
+from datetime import date, timedelta
+from pathlib import Path
+
+import pandas as pd
+
+
+class ContractError(Exception):
+    """Raised when a forecast DataFrame violates the shared output contract."""
+
+
+class StaleInputError(Exception):
+    """Raised when an input source is older than its allowed freshness window."""
+
+
+# The nine scenarios every component may emit, exactly.
+SCENARIOS: tuple[str, ...] = (
+    "base",
+    "p05",
+    "p25",
+    "p75",
+    "p95",
+    "warm",
+    "cold",
+    "high_production",
+    "low_production",
+)
+
+# Core columns, in this order. Components may append extra columns after these.
+CORE_COLUMNS: tuple[str, ...] = (
+    "component",
+    "period",
+    "period_type",
+    "scenario",
+    "value",
+    "node",
+    "issued_at",
+    "source_vintage",
+    "method",
+)
+
+# Plausible magnitude bands (Bcf/d) per component, applied to "base" rows only
+# so wide scenario bands (p05/p95/warm/cold/...) cannot trip the check. These
+# catch a component that mistakenly emits Bcf/month instead of Bcf/d.
+MAGNITUDE: dict[str, tuple[float, float]] = {
+    "Supply": (10.0, 60.0),
+    "Residential": (0.0, 1.0),
+    "Commercial": (0.0, 1.0),
+    "Industrial": (0.0, 2.0),
+    "FieldUse": (0.0, 5.0),
+    "PowerBurn": (0.0, 3.0),
+    "NetStorage": (-3.0, 3.0),
+}
+
+
+def _add_months(start: date, months: int) -> date:
+    """Return the first of the month `months` after `start`'s month."""
+    month_index = start.month - 1 + months
+    year = start.year + month_index // 12
+    month = month_index % 12 + 1
+    return date(year, month, 1)
+
+
+def periods(today: date) -> pd.DataFrame:
+    """The forecast horizon as of `today`: balance-of-month, 6 forward months,
+    and 14 daily periods starting tomorrow.
+
+    Returns a DataFrame with columns `period` (str) and `period_type` (str,
+    one of "bom", "month", "day"). Months are formatted "YYYY-MM", days are
+    formatted "YYYY-MM-DD".
+    """
+    rows: list[dict[str, str]] = [
+        {"period": f"{today.year:04d}-{today.month:02d}", "period_type": "bom"}
+    ]
+
+    for i in range(1, 7):
+        month_start = _add_months(today, i)
+        rows.append({
+            "period": f"{month_start.year:04d}-{month_start.month:02d}",
+            "period_type": "month",
+        })
+
+    day = today + timedelta(days=1)
+    for _ in range(14):
+        rows.append({"period": day.isoformat(), "period_type": "day"})
+        day += timedelta(days=1)
+
+    return pd.DataFrame(rows, columns=["period", "period_type"])
+
+
+def validate(frame: pd.DataFrame, component: str) -> None:
+    """Validate that `frame` conforms to the shared output contract.
+
+    Raises ContractError when a required column is missing, a scenario is
+    not one of the nine known scenarios, or a "base"-scenario value falls
+    outside the component's plausible magnitude band.
+    """
+    missing = [column for column in CORE_COLUMNS if column not in frame.columns]
+    if missing:
+        raise ContractError(
+            f"{component}: forecast frame is missing required column(s): "
+            f"{', '.join(missing)}"
+        )
+
+    unknown_scenarios = sorted(set(frame["scenario"]) - set(SCENARIOS))
+    if unknown_scenarios:
+        raise ContractError(
+            f"{component}: forecast frame contains unknown scenario(s) "
+            f"{unknown_scenarios}; scenario must be one of {SCENARIOS}"
+        )
+
+    band = MAGNITUDE.get(component)
+    if band is not None:
+        low, high = band
+        base_rows = frame[frame["scenario"] == "base"]
+        out_of_band = base_rows[(base_rows["value"] < low) | (base_rows["value"] > high)]
+        if not out_of_band.empty:
+            raise ContractError(
+                f"{component}: base scenario value(s) {list(out_of_band['value'])} "
+                f"fall outside the plausible magnitude band {band} Bcf/d "
+                f"(are these Bcf/month instead of Bcf/d?)"
+            )
+
+
+def write_forecast(frame: pd.DataFrame, path: Path) -> None:
+    """Validate, then write the forecast frame to `path` as CSV.
+
+    Validation happens here as well as at the call site because writing is the
+    last gate before another component consumes the file; an unvalidated frame
+    must never reach disk.
+    """
+    for component in frame["component"].unique():
+        validate(frame[frame["component"] == component], component)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    frame.to_csv(path, index=False)
+
+
+def require_fresh(name: str, vintage: date, max_age_days: int, today: date) -> None:
+    """Raise StaleInputError if `vintage` is older than `max_age_days` as of `today`.
+
+    The error message names both the source and its age in days.
+    """
+    age_days = (today - vintage).days
+    if age_days > max_age_days:
+        raise StaleInputError(
+            f"{name} is stale: last published {vintage.isoformat()} "
+            f"({age_days} days old) as of {today.isoformat()}, exceeding the "
+            f"{max_age_days}-day freshness window"
+        )
