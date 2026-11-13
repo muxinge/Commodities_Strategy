@@ -2,11 +2,11 @@
 
 **[Pricing data and models](pricing/README.md)**: consolidated supply, demand by sector, power models, and net exports status with source provenance.
 
-**[Far West weekly power model and results](power/far_west/README.md)** · November 8–14, 2026: **2.177 Bcf** forecast power burn.
+**[Far West weekly power model and results](pricing/demand/power/dev_component/far_west/README.md)** · November 8–14, 2026: **2.177 Bcf** forecast power burn.
 
 ## ERCOT power and gas model
 
-**[View saved results, charts, and downloadable CSVs](power/RESULTS.md)** — available on the `dev` branch.
+**[View saved results, charts, and downloadable CSVs](pricing/demand/power/dev_component/RESULTS.md)** — available on the `dev` branch.
 
 | Saved run | Main result |
 |---|---|
@@ -16,10 +16,10 @@
 
 The October 28 forecast is an archived snapshot, not a current forecast. Historical runs use actual inputs and do not establish future forecast accuracy. Gas consumption is model-implied, not measured.
 
-- [Setup and historical model](power/README.md)
-- [Next-day forecast and offline replay](power/FORECAST.md)
-- [Power dispatch methodology](power/POWER_COMPONENT.md)
+- [Setup and historical model](pricing/demand/power/dev_component/README.md)
+- [Next-day forecast and offline replay](pricing/demand/power/dev_component/FORECAST.md)
+- [Power dispatch methodology](pricing/demand/power/dev_component/POWER_COMPONENT.md)
 
-## Far West gas storage
+## Net storage
 
-[Net storage in Bcf, published monthly results and MarketView Excel import](storage/README.md)
+[Net storage model and data](pricing/net-storage/README.md)
