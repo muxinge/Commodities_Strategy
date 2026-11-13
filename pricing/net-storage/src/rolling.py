@@ -10,7 +10,8 @@ import numpy as np
 import pandas as pd
 from dataclasses import replace
 
-from solve import solve_schedule
+from simulate import simulate_paths
+from solve import default_salvage, solve_schedule
 
 
 def rolling_intrinsic(curve, asset, factors, ratchets, paths=200, seed=0,
@@ -20,8 +21,6 @@ def rolling_intrinsic(curve, asset, factors, ratchets, paths=200, seed=0,
     Returns (scenarios, inventories): both DataFrames indexed by path with
     delivery months as columns.
     """
-    from simulate import simulate_paths
-
     simulate = simulate or simulate_paths
     months = list(curve.index)
     drawn = simulate(curve, factors, months=len(months), paths=paths, seed=seed)
@@ -31,9 +30,7 @@ def rolling_intrinsic(curve, asset, factors, ratchets, paths=200, seed=0,
     # shrinking strip makes the final month's salvage equal its own price,
     # which leaves that month's decision economically arbitrary.
     if asset.salvage is None:
-        asset = replace(
-            asset, salvage=float(np.median(curve.to_numpy())) - asset.cost_withdraw
-        )
+        asset = replace(asset, salvage=default_salvage(curve, asset))
 
     s_net = np.zeros((paths, len(months)))
     levels = np.zeros((paths, len(months)))

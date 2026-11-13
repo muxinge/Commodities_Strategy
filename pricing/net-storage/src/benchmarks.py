@@ -34,9 +34,20 @@ HORIZONS = range(1, 7)
 EIA_ASSUMED_LAG_MONTHS = 2
 
 
-def _prepare(history, fields):
+def select_fields(history, fields):
+    """History rows for `fields`, with month cast to a period.
+
+    The common first step for every consumer that filters the raw history
+    down to one facility set; see also facilities.derive_parameters and
+    report.facility_panel.
+    """
     frame = history[history.field.isin(fields)].copy()
     frame["month"] = pd.PeriodIndex(frame.month, freq="M")
+    return frame
+
+
+def _prepare(history, fields):
+    frame = select_fields(history, fields)
     frame["published_at"] = pd.to_datetime(
         frame.published_at, utc=True, format="mixed"
     )
@@ -72,14 +83,21 @@ def _forecast(known, target, model):
     return float(same.median()) if len(same) >= 2 else np.nan
 
 
+def _inventory_change(history, fields, extra=None):
+    """(inventory, published-by, month-on-month change), in Bcf."""
+    inventory = aggregate_inventory(history, fields, extra=extra)
+    published = published_by(history, fields)
+    change = inventory.diff().dropna()
+    return inventory, published, change
+
+
 def score_benchmarks(history, fields=PERMIAN_TX, horizons=HORIZONS, extra=None):
     """Rolling-origin benchmark forecasts of the monthly change, in Bcf.
 
     One row per (origin, horizon): the realized change and what each null
     model would have predicted using only reports published by the origin.
     """
-    inventory = aggregate_inventory(history, fields, extra=extra)
-    published = published_by(history, fields)
+    inventory, published, change = _inventory_change(history, fields, extra=extra)
     if extra is not None:
         # Hold the whole combined series back by whichever source is slower.
         assumed = pd.Series(
@@ -91,7 +109,6 @@ def score_benchmarks(history, fields=PERMIAN_TX, horizons=HORIZONS, extra=None):
             }
         )
         published = pd.concat([published, assumed], axis=1).max(axis=1)
-    change = inventory.diff().dropna()
     rows = []
     for origin in inventory.index:
         as_of = pd.Timestamp(origin.to_timestamp(), tz="UTC")
@@ -151,9 +168,7 @@ def project_inventory(history, fields, origin, model, scored, extra=None,
     last report and the origin. Skipping that gap anchors the path to a stale
     level and biases the whole trajectory.
     """
-    inventory = aggregate_inventory(history, fields, extra=extra)
-    published = published_by(history, fields)
-    change = inventory.diff().dropna()
+    inventory, published, change = _inventory_change(history, fields, extra=extra)
     as_of = pd.Timestamp(origin.to_timestamp(), tz="UTC")
     known = change[[
         month

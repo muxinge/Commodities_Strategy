@@ -11,7 +11,7 @@ import pandas as pd
 import charts
 from benchmarks import (EIA_ASSUMED_LAG_MONTHS, PERMIAN_TX,
                         aggregate_inventory, project_inventory,
-                        score_benchmarks, scorecard)
+                        score_benchmarks, scorecard, select_fields)
 from eia import parse_state_series
 from facilities import derive_parameters
 
@@ -20,8 +20,7 @@ FIXTURE_NM = Path(__file__).parent.parent / "tests" / "fixtures" / "eia-new-mexi
 
 def facility_panel(history, fields):
     """Working gas in Bcf, one column per facility, ordered largest first."""
-    frame = history[history.field.isin(fields)].copy()
-    frame["month"] = pd.PeriodIndex(frame.month, freq="M")
+    frame = select_fields(history, fields)
     panel = (
         frame.pivot_table(index="month", columns="field", values="working_gas_mmcf")
         / 1000

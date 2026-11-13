@@ -28,7 +28,7 @@ so a dropped or doubled row is a loud failure rather than a quiet wrong number.
 """
 import re
 import statistics
-from itertools import permutations, product
+from itertools import combinations, permutations, product
 
 import pandas as pd
 from pypdf import PdfReader
@@ -87,14 +87,6 @@ def _figure(token):
     if not re.fullmatch(r"\d+", digits):
         raise ValueError(f"not a reported figure: {token!r}")
     return (-int(digits) if negative else int(digits)), footnoted
-
-
-def _is_figure(token):
-    try:
-        _figure(token)
-    except ValueError:
-        return False
-    return True
 
 
 def _figure_group(text, end):
@@ -183,8 +175,6 @@ def _picks(count):
     """Order-preserving ways to place `count` figures into the columns."""
     if count == len(COLUMNS):
         return [tuple(range(len(COLUMNS)))]
-    from itertools import combinations
-
     return list(combinations(range(len(COLUMNS)), count))
 
 

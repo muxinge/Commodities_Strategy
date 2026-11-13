@@ -15,13 +15,13 @@ from pathlib import Path
 import pandas as pd
 
 import charts
-from benchmarks import PERMIAN_TX, aggregate_inventory, latest_observation
+from benchmarks import PERMIAN_TX, aggregate_inventory
 from curve import load_curve, waha_curve
 from eia import parse_state_series
 from nowcast import fit_nowcast, parse_weekly_regional, regional_monthly_change
 from ratchets import estimate_ratchets, observed_rate_caps
 from rolling import rolling_intrinsic, scenario_table
-from simulate import fit_factors
+from simulate import fit_factors, simulate_paths
 from solve import Asset, solve_schedule
 
 FIXTURES = Path(__file__).parent.parent / "tests" / "fixtures"
@@ -145,8 +145,6 @@ def main():
     charts.scenario_fan(
         built["scenarios"], built["curve"], args.output / "s_net_scenarios.png"
     )
-    from simulate import simulate_paths
-
     simulated = simulate_paths(
         built["curve"], built["factors"], months=len(built["curve"]),
         paths=args.paths, seed=SEED,

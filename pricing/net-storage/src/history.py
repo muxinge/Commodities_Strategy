@@ -30,7 +30,7 @@ def report_published_at(path):
 
 
 def _sha256(path):
-    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def build_history(reports):

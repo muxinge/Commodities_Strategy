@@ -15,6 +15,9 @@ import pandas as pd
 from amplpy import AMPL, OutputHandler
 
 MODEL = Path(__file__).parent.parent / "model" / "storage.mod"
+# Read once: the rolling loop calls solve_schedule hundreds of times per run,
+# and the model text never changes between calls.
+MODEL_TEXT = MODEL.read_text()
 
 
 class _Quiet(OutputHandler):
@@ -113,6 +116,15 @@ def default_ratchets(asset):
     )
 
 
+def default_salvage(curve, asset):
+    """Median strip price minus withdrawal cost, used when no salvage is set.
+
+    Stands for the value of gas carried past the horizon. See `Asset.salvage`
+    for why this has to be fixed from a curve that does not shrink.
+    """
+    return float(np.median(np.asarray(curve, dtype=float))) - asset.cost_withdraw
+
+
 def solve_schedule(waha_curve, asset, ratchets=None, relax=False):
     """Optimal monthly schedule against one Waha outright strip.
 
@@ -125,7 +137,7 @@ def solve_schedule(waha_curve, asset, ratchets=None, relax=False):
 
     ampl = AMPL()
     ampl.set_output_handler(_Quiet())
-    ampl.read(str(MODEL))
+    ampl.eval(MODEL_TEXT)
     ampl.set["MONTHS"] = [str(m) for m in months]
     ampl.set["LINES"] = list(range(len(inject_lines)))
     labels = [str(m) for m in months]
@@ -145,11 +157,7 @@ def solve_schedule(waha_curve, asset, ratchets=None, relax=False):
     ampl.param["inv_max"] = asset.inv_max
     ampl.param["inv_start"] = asset.inv_start
     ampl.param["inv_target"] = asset.inv_target
-    salvage = (
-        float(np.median(waha_curve.to_numpy())) - asset.cost_withdraw
-        if asset.salvage is None
-        else asset.salvage
-    )
+    salvage = default_salvage(waha_curve, asset) if asset.salvage is None else asset.salvage
     ampl.param["salvage"] = max(salvage, 0.0)
     ampl.param["inject_intercept"] = {i: a for i, (a, _) in enumerate(inject_lines)}
     ampl.param["inject_slope"] = {i: b for i, (_, b) in enumerate(inject_lines)}

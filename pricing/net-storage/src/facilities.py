@@ -7,6 +7,8 @@ value, so nothing downstream can mistake a guess for a measurement.
 """
 import pandas as pd
 
+from benchmarks import select_fields
+
 # Injection capacity is not published. The observed maximum monthly injection
 # and withdrawal rates come out symmetric within about 10% at every facility,
 # so injection capacity is taken as equal to the reported withdrawal rate
@@ -16,8 +18,7 @@ INJECTION_EQUALS_WITHDRAWAL = 1.0
 
 def derive_parameters(history, fields):
     """{facility: {parameter: value, ..., 'provenance': {...}}}"""
-    frame = history[history.field.isin(fields)].copy()
-    frame["month"] = pd.PeriodIndex(frame.month, freq="M")
+    frame = select_fields(history, fields)
     out = {}
     for field, group in frame.groupby("field"):
         inventory = group.set_index("month").working_gas_mmcf.dropna().sort_index()
