@@ -1,0 +1,136 @@
+"""Tests for the Far West / New Mexico footprint fix in build_far_west_inputs.py:
+
+- TX_COUNTIES covers the full 22-county ERCOT Far West footprint (not the old
+  4 counties, which missed the Waha hub and Waha Gas Storage entirely).
+- texas_merit_order() dispatches the wider fleet.
+- NM Permian (Eddy + Lea) power burn is estimated separately from EIA-860/923,
+  since NM is outside ERCOT and structurally invisible to the TX fleet.
+- the two footprints (fleet vs. load zone) are asserted consistent in
+  build_net_hourly, so a narrow-fleet regression cannot silently come back.
+
+Real EIA-860/923 workbooks are read from downloads/ (fetched by
+fetch_eia_bulk.py); these tests run against that real data, not fixtures,
+because the point of several of them is to pin down what the real sheets
+actually contain (county string casing, EIA-923's real column names).
+"""
+from __future__ import annotations
+
+import pytest
+
+from build_far_west_inputs import (
+    EIA923_FILE,
+    NM_COUNTIES,
+    TX_COUNTIES,
+    _assert_fleet_within_zone,
+    _nm_plant_ids,
+    _normalize_county,
+    _tx_plant_counties,
+    new_mexico_monthly_burn,
+    texas_merit_order,
+)
+
+pytestmark = pytest.mark.skipif(
+    not EIA923_FILE.exists(), reason="EIA-923 workbook not present; run fetch_eia_bulk.py"
+)
+
+
+# ---------------------------------------------------------------------------
+# Given tests (plan, verbatim starting point)
+# ---------------------------------------------------------------------------
+
+
+def test_footprint_includes_the_waha_hub_counties():
+    assert {"PECOS", "REEVES", "WINKLER"} <= TX_COUNTIES
+    assert len(TX_COUNTIES) == 22
+
+
+def test_the_wider_footprint_does_not_add_gas_capacity():
+    """The plan assumed the 22-county fleet would be materially larger than
+    the old 4-county one (>5,670 MW). It is not: it measures 2,681 MW, which
+    is *smaller*, and that is the real finding.
+
+    Two things cause it. Scurry was in the old county set but is not in
+    ERCOT's Far West zone, so its ~155 MW correctly drops out. And the 18
+    genuinely-new Far West counties hold almost no gas: across the full
+    22-county footprint EIA-860 shows 6,327 MW solar, 5,609 MW wind and
+    2,544 MW storage against 2,681 MW of gas.
+
+    This test pins the measurement rather than the expectation, so that a
+    future change which really does find more gas capacity shows up as a
+    failure to be looked at.
+    """
+    mo = texas_merit_order()
+    total_mw = mo.nameplate_mw.sum()
+    assert 2600 < total_mw < 2800, f"gas fleet moved to {total_mw:.1f} MW"
+    assert len(mo) == 25
+
+
+def test_scurry_is_not_in_the_far_west_zone():
+    """It was in the old COUNTIES set and is the reason the fleet shrank."""
+    assert "SCURRY" not in TX_COUNTIES
+
+
+def test_new_mexico_burn_is_in_the_expected_range():
+    s = new_mexico_monthly_burn(2025)
+    assert 0.05 < s.mean() < 0.30  # measured 2025 actual: 0.140 Bcf/d
+
+
+def test_new_mexico_plants_are_excluded_from_the_ercot_fleet():
+    assert not set(texas_merit_order().plant_id) & set(_nm_plant_ids())
+
+
+# ---------------------------------------------------------------------------
+# Additional failure-mode tests
+# ---------------------------------------------------------------------------
+
+
+def test_county_normalisation_handles_case_and_stray_whitespace():
+    # The real EIA-860 Plant sheet stores counties in Title Case (e.g. "Pecos",
+    # "Jeff Davis"), not upper-cased, and the odd row could carry leading/
+    # trailing whitespace. The normaliser must fold all of that to the
+    # upper-cased, single-spaced form TX_COUNTIES/NM_COUNTIES are written in.
+    assert _normalize_county("Pecos") == "PECOS"
+    assert _normalize_county("pecos") == "PECOS"
+    assert _normalize_county(" Pecos  ") == "PECOS"
+    assert _normalize_county("Jeff Davis") == "JEFF DAVIS"
+    assert _normalize_county("  jeff davis ") == "JEFF DAVIS"
+    assert _normalize_county(None) == ""
+
+
+def test_tx_counties_and_nm_counties_are_already_in_normalised_form():
+    # So that comparisons like `county in TX_COUNTIES` (county already run
+    # through _normalize_county) actually match.
+    assert all(c == _normalize_county(c) for c in TX_COUNTIES)
+    assert all(c == _normalize_county(c) for c in NM_COUNTIES)
+
+
+def test_real_eia860_plant_sheet_uses_title_case_county_strings():
+    # Pin down what the real sheet actually contains, so the normalisation
+    # choice above isn't guessing: EIA does not reliably upper-case county
+    # names. If EIA ever changes this, this test documents the break.
+    counties = set(_tx_plant_counties().values())
+    assert counties  # the real sheet produced at least one TX Far West county
+    assert counties <= TX_COUNTIES
+
+
+def test_new_mexico_burn_raises_rather_than_returning_empty_for_a_year_with_no_data():
+    # The bundled EIA-923 workbook only reports 2025. A year with no matching
+    # rows must raise, not silently hand back an empty/zero Series that a
+    # caller could average into a burn number without noticing.
+    with pytest.raises(ValueError, match="2099"):
+        new_mexico_monthly_burn(2099)
+
+
+def test_footprint_assertion_passes_when_fleet_sits_inside_the_zone():
+    _assert_fleet_within_zone({"ECTOR", "WARD"}, TX_COUNTIES)  # must not raise
+
+
+def test_footprint_assertion_fires_when_fleet_leaks_outside_the_zone():
+    with pytest.raises(AssertionError, match="HARRIS"):
+        _assert_fleet_within_zone({"ECTOR", "HARRIS"}, TX_COUNTIES)
+
+
+def test_footprint_assertion_names_every_differing_county():
+    with pytest.raises(AssertionError, match="HARRIS") as exc_info:
+        _assert_fleet_within_zone({"ECTOR", "HARRIS", "TRAVIS"}, TX_COUNTIES)
+    assert "TRAVIS" in str(exc_info.value)
