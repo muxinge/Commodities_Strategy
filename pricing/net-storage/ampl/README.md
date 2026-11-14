@@ -19,3 +19,7 @@ First run `python3 pricing/optimization/prepare.py` from the repository root to 
 From the repository root, run `python3 pricing/optimization/run.py --component net_storage --dataset demo`. For verified business inputs, use `--dataset production`. The runner rejects missing inputs instead of silently substituting demo numbers.
 
 See [the optimization guide](../../optimization/README.md) for units, prerequisites, limitations and validation. These component objectives must not be added together as an integrated pricing model.
+
+## Joint allocation upgrade
+
+[Use the joint gas/power/storage optimizer](../../optimization/integrated/README.md) when these components share physical gas. It includes shared gas allocation, production-linked field use, operating limits and a scenario-risk objective. This folder's original standalone exercise remains available. The joint model requires verified data for production use.

@@ -50,6 +50,7 @@ class Model:
         signatures = {
             'Highs_create': (P, []), 'Highs_destroy': (None, [P]),
             'Highs_setBoolOptionValue': (I, [P, C.c_char_p, I]),
+            'Highs_setDoubleOptionValue': (I, [P, C.c_char_p, D]),
             'Highs_addCol': (I, [P, D, D, D, I, IP, DP]),
             'Highs_addRow': (I, [P, D, D, I, IP, DP]),
             'Highs_changeColIntegrality': (I, [P, I, I]),
@@ -68,6 +69,8 @@ class Model:
                 raise RuntimeError('HiGHS rejected a model operation')
         try:
             check(lib.Highs_setBoolOptionValue(h, b'output_flag', 0))
+            check(lib.Highs_setDoubleOptionValue(h, b'time_limit', 30.0))
+            check(lib.Highs_setDoubleOptionValue(h, b'mip_rel_gap', 1e-9))
             for i in range(len(self.names)):
                 check(lib.Highs_addCol(h, self.cost[i], self.lb[i], self.ub[i], 0, None, None))
                 if self.integer[i]:

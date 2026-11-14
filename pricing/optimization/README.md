@@ -1,5 +1,16 @@
 # AMPL component optimization
 
+## Joint-model upgrade
+
+[The joint gas/power/storage model](integrated/README.md) now connects all six component roles through one gas balance. It adds production-linked field use, firm procurement under uncertainty, scenario recourse, cost CVaR, generator starts/ramps/reserves, and multi-asset storage with losses and inventory-dependent rate limits. It can import the non-overlapping daily slice of the existing demand forecast contract. Existing forecast models and the lead's standalone storage optimizer are preserved.
+
+```bash
+python3 pricing/optimization/joint.py --demo --engine reference --benchmark
+python3 pricing/optimization/joint.py --demo --benchmark  # AMPL; requires a renewable license
+```
+
+This is a reduced single-node allocation model, with explicit operating/economic data requirements and no net exports. The demo is synthetic. The current upgrade passes 28 independent behavior/input tests; its AMPL parity test is skipped when the installed license lease cannot renew. [UPGRADE_VALIDATION.json](UPGRADE_VALIDATION.json) records the upgrade checks. The original component exercises remain below for compatibility.
+
 Six component models, three separate demonstration cases per component, and one archived power replay have been solved with AMPL and HiGHS. The saved decisions were checked against all variable bounds, constraints, binary restrictions and reconstructed objective values. An independent HiGHS C API formulation produces the same 19 objective values. Nine additional economic and failure tests pass. See [VALIDATION.json](VALIDATION.json).
 
 These are working component formulations. They are not a calibrated integrated pricing model or live trading results. There are no completed production-data runs. Net exports is excluded.
@@ -13,7 +24,7 @@ These are working component formulations. They are not a calibrated integrated p
 | Field use | `pricing/demand/field_use/ampl` | Minimum-cost procurement for Field Use only | Extracted from the original industrial source file; not added to Industrial twice |
 | Power | `pricing/demand/power/ampl` | Minimize heat input while meeting residual gas-generation load | Three synthetic dispatch cases plus a replay of the archived October 28, 2026 ERCOT snapshot |
 | Supply | `pricing/supply/ampl` | Maximize contribution margin within production, ramp and takeaway limits | Synthetic examples; forecasts are not treated as operating capacities |
-| Net storage | `pricing/net-storage/ampl` | Maximize operating margin subject to inventory, flow, loss and terminal-stock limits | Synthetic examples; the lead's existing storage model/data were unavailable in the local checkout |
+| Net storage | `pricing/net-storage/ampl` | Maximize operating margin subject to inventory, flow, loss and terminal-stock limits | Synthetic examples; the lead's standalone `model/storage.mod` remains preserved |
 
 The new `ampl` subfolders preserve the original source models. In particular, the new simple storage formulation does not replace or claim to reproduce the lead's `model/storage.mod`. The changes are based on locally cached dev revision `8045abc`. No original files or source models are overwritten by this addition. This demonstration layer is separate from the current nine-scenario forecasting contract; it does not change or emit the production balance contract.
 
