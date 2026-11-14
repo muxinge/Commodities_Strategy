@@ -1,0 +1,21 @@
+{
+  "engine": "AMPL + HiGHS",
+  "status": "solved",
+  "objective_min": 700.0,
+  "max_violation": 0.0,
+  "variables": {
+    "Generation[hour_1,efficient]": 50.0,
+    "Generation[hour_1,peaker]": 0.0,
+    "Generation[hour_2,efficient]": 50.0,
+    "Generation[hour_2,peaker]": 0.0
+  },
+  "component": "power",
+  "case": "low",
+  "dataset": "demo",
+  "objective_unit": "MMBtu",
+  "objective_meaning": "fuel input",
+  "assumptions": [
+    "Fully synthetic dispatch cases, not forecast uncertainty bounds."
+  ],
+  "provenance": []
+}

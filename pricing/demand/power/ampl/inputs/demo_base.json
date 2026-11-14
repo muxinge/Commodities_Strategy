@@ -1,0 +1,38 @@
+{
+  "periods": [
+    "hour_1",
+    "hour_2"
+  ],
+  "generators": [
+    "efficient",
+    "peaker"
+  ],
+  "hours": {
+    "hour_1": 1,
+    "hour_2": 1
+  },
+  "load": {
+    "hour_1": 80,
+    "hour_2": 80
+  },
+  "capacity": {
+    "efficient": 60,
+    "peaker": 60
+  },
+  "availability": {
+    "efficient": 1,
+    "peaker": 1
+  },
+  "heat_rate": {
+    "efficient": 7,
+    "peaker": 11
+  },
+  "provenance": [],
+  "assumptions": [
+    "Fully synthetic dispatch cases, not forecast uncertainty bounds."
+  ],
+  "component": "power",
+  "kind": "power",
+  "case": "base",
+  "dataset": "demo"
+}

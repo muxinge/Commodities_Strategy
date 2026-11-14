@@ -1,0 +1,72 @@
+{
+  "periods": [
+    "2026-11-01",
+    "2026-12-01",
+    "2027-01-01",
+    "2027-02-01",
+    "2027-03-01",
+    "2027-04-01"
+  ],
+  "sources": [
+    "primary",
+    "alternative"
+  ],
+  "days": {
+    "2026-11-01": 30,
+    "2026-12-01": 31,
+    "2027-01-01": 31,
+    "2027-02-01": 28,
+    "2027-03-01": 31,
+    "2027-04-01": 30
+  },
+  "demand": {
+    "2026-11-01": 0.0414,
+    "2026-12-01": 0.0639,
+    "2027-01-01": 0.083,
+    "2027-02-01": 0.0732,
+    "2027-03-01": 0.0465,
+    "2027-04-01": 0.0303
+  },
+  "cost": {
+    "2026-11-01|primary": 3000000,
+    "2026-11-01|alternative": 4000000,
+    "2026-12-01|primary": 3000000,
+    "2026-12-01|alternative": 4000000,
+    "2027-01-01|primary": 3000000,
+    "2027-01-01|alternative": 4000000,
+    "2027-02-01|primary": 3000000,
+    "2027-02-01|alternative": 4000000,
+    "2027-03-01|primary": 3000000,
+    "2027-03-01|alternative": 4000000,
+    "2027-04-01|primary": 3000000,
+    "2027-04-01|alternative": 4000000
+  },
+  "capacity": {
+    "2026-11-01|primary": 0.0238,
+    "2026-11-01|alternative": 0.068,
+    "2026-12-01|primary": 0.03661,
+    "2026-12-01|alternative": 0.1046,
+    "2027-01-01|primary": 0.047529999999999996,
+    "2027-01-01|alternative": 0.1358,
+    "2027-02-01|primary": 0.041859999999999994,
+    "2027-02-01|alternative": 0.1196,
+    "2027-03-01|primary": 0.026739999999999996,
+    "2027-03-01|alternative": 0.0764,
+    "2027-04-01|primary": 0.017429999999999998,
+    "2027-04-01|alternative": 0.0498
+  },
+  "provenance": [
+    {
+      "path": "pricing/demand/residential_and_commercial/output/sector_forecast.csv",
+      "sha256": "30d022e5b1019c0baa168b8eeb908f3f0cf445ad09761950c5aec2ddb5205f6c"
+    }
+  ],
+  "assumptions": [
+    "Historical saved demand scenarios; not refreshed.",
+    "Procurement sources, costs and capacities are hypothetical demo values."
+  ],
+  "component": "residential_and_commercial",
+  "kind": "demand",
+  "case": "high",
+  "dataset": "demo"
+}

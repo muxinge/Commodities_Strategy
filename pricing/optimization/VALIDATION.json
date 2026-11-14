@@ -1,0 +1,164 @@
+{
+  "checked_at_utc": "2026-11-14T02:58:42.194445+00:00",
+  "ampl_solves": 19,
+  "reference_solves": 19,
+  "economic_and_failure_tests_passed": 9,
+  "production_runs": 0,
+  "github_pushed": false,
+  "comparisons": [
+    {
+      "component": "residential_and_commercial",
+      "dataset": "demo",
+      "case": "base",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 6.938893903907228e-18
+    },
+    {
+      "component": "residential_and_commercial",
+      "dataset": "demo",
+      "case": "low",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 6.938893903907228e-18
+    },
+    {
+      "component": "residential_and_commercial",
+      "dataset": "demo",
+      "case": "high",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 6.938893903907228e-18
+    },
+    {
+      "component": "industrial",
+      "dataset": "demo",
+      "case": "base",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 5.551115123125783e-17
+    },
+    {
+      "component": "industrial",
+      "dataset": "demo",
+      "case": "low",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 2.7755575615628914e-17
+    },
+    {
+      "component": "industrial",
+      "dataset": "demo",
+      "case": "high",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 5.551115123125783e-17
+    },
+    {
+      "component": "field_use",
+      "dataset": "demo",
+      "case": "base",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 2.220446049250313e-16
+    },
+    {
+      "component": "field_use",
+      "dataset": "demo",
+      "case": "low",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 1.1102230246251565e-16
+    },
+    {
+      "component": "field_use",
+      "dataset": "demo",
+      "case": "high",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 1.1102230246251565e-16
+    },
+    {
+      "component": "power",
+      "dataset": "demo",
+      "case": "base",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 0.0
+    },
+    {
+      "component": "power",
+      "dataset": "demo",
+      "case": "low",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 0.0
+    },
+    {
+      "component": "power",
+      "dataset": "demo",
+      "case": "high",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 0.0
+    },
+    {
+      "component": "supply",
+      "dataset": "demo",
+      "case": "base",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 0.0
+    },
+    {
+      "component": "supply",
+      "dataset": "demo",
+      "case": "low",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 0.0
+    },
+    {
+      "component": "supply",
+      "dataset": "demo",
+      "case": "high",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 0.0
+    },
+    {
+      "component": "net_storage",
+      "dataset": "demo",
+      "case": "base",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 0.0
+    },
+    {
+      "component": "net_storage",
+      "dataset": "demo",
+      "case": "low",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 0.0
+    },
+    {
+      "component": "net_storage",
+      "dataset": "demo",
+      "case": "high",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "max_constraint_violation": 0.0
+    },
+    {
+      "component": "power",
+      "dataset": "archived",
+      "case": "base",
+      "ampl_status": "solved",
+      "objective_agrees": true,
+      "saved_fuel_mmbtu": 3115486.403470034,
+      "optimized_fuel_mmbtu": 3115486.403470033,
+      "max_constraint_violation": 5.093170329928398e-11
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+# DEMO INPUT. Read README before interpreting results.
+set PERIODS := "day_1" "day_2" "day_3";
+param days :=
+  "day_1" 1
+  "day_2" 1
+  "day_3" 1
+;
+set PRODUCERS := "producer_1" "producer_2";
+param price :=
+  "day_1" 1500000
+  "day_2" 1500000
+  "day_3" 1500000
+;
+param cost :=
+  ["day_1","producer_1"] 2000000
+  ["day_1","producer_2"] 4000000
+  ["day_2","producer_1"] 2000000
+  ["day_2","producer_2"] 4000000
+  ["day_3","producer_1"] 2000000
+  ["day_3","producer_2"] 4000000
+;
+param minimum :=
+  ["day_1","producer_1"] 0
+  ["day_1","producer_2"] 0
+  ["day_2","producer_1"] 0
+  ["day_2","producer_2"] 0
+  ["day_3","producer_1"] 0
+  ["day_3","producer_2"] 0
+;
+param capacity :=
+  ["day_1","producer_1"] 1
+  ["day_1","producer_2"] 1
+  ["day_2","producer_1"] 1
+  ["day_2","producer_2"] 1
+  ["day_3","producer_1"] 1
+  ["day_3","producer_2"] 1
+;
+param ramp :=
+  "producer_1" 0.5
+  "producer_2" 0.5
+;
+param takeaway :=
+  "day_1" 1.5
+  "day_2" 1.5
+  "day_3" 1.5
+;

@@ -1,0 +1,35 @@
+{
+  "engine": "AMPL + HiGHS",
+  "status": "solved",
+  "objective_min": 149141490.0,
+  "max_violation": 2.7755575615628914e-17,
+  "variables": {
+    "Buy[2026-11-01,primary]": 0.18676,
+    "Buy[2026-11-01,alternative]": 0.07024,
+    "Buy[2026-12-01,primary]": 0.18837,
+    "Buy[2026-12-01,alternative]": 0.07083,
+    "Buy[2027-01-01,primary]": 0.18494,
+    "Buy[2027-01-01,alternative]": 0.06956,
+    "Buy[2027-02-01,primary]": 0.17857,
+    "Buy[2027-02-01,alternative]": 0.06713,
+    "Buy[2027-03-01,primary]": 0.17934,
+    "Buy[2027-03-01,alternative]": 0.06746,
+    "Buy[2027-04-01,primary]": 0.1792,
+    "Buy[2027-04-01,alternative]": 0.0674
+  },
+  "component": "industrial",
+  "case": "low",
+  "dataset": "demo",
+  "objective_unit": "USD",
+  "objective_meaning": "procurement cost",
+  "assumptions": [
+    "Historical saved demand scenarios; not refreshed.",
+    "Procurement sources, costs and capacities are hypothetical demo values."
+  ],
+  "provenance": [
+    {
+      "path": "pricing/demand/industrial/output/sector_forecast.csv",
+      "sha256": "8b400f7ed74d7455f58f4be446e426020a66a6a71574f43541453e1677c4f66f"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "periods": [
+    "2026-11-01",
+    "2026-12-01",
+    "2027-01-01",
+    "2027-02-01",
+    "2027-03-01",
+    "2027-04-01"
+  ],
+  "sources": [
+    "primary",
+    "alternative"
+  ],
+  "days": {
+    "2026-11-01": 30,
+    "2026-12-01": 31,
+    "2027-01-01": 31,
+    "2027-02-01": 28,
+    "2027-03-01": 31,
+    "2027-04-01": 30
+  },
+  "demand": {
+    "2026-11-01": 0.257,
+    "2026-12-01": 0.2592,
+    "2027-01-01": 0.2545,
+    "2027-02-01": 0.2457,
+    "2027-03-01": 0.2468,
+    "2027-04-01": 0.2466
+  },
+  "cost": {
+    "2026-11-01|primary": 3000000,
+    "2026-11-01|alternative": 4000000,
+    "2026-12-01|primary": 3000000,
+    "2026-12-01|alternative": 4000000,
+    "2027-01-01|primary": 3000000,
+    "2027-01-01|alternative": 4000000,
+    "2027-02-01|primary": 3000000,
+    "2027-02-01|alternative": 4000000,
+    "2027-03-01|primary": 3000000,
+    "2027-03-01|alternative": 4000000,
+    "2027-04-01|primary": 3000000,
+    "2027-04-01|alternative": 4000000
+  },
+  "capacity": {
+    "2026-11-01|primary": 0.18675999999999998,
+    "2026-11-01|alternative": 0.5336,
+    "2026-12-01|primary": 0.18836999999999998,
+    "2026-12-01|alternative": 0.5382,
+    "2027-01-01|primary": 0.18494,
+    "2027-01-01|alternative": 0.5284,
+    "2027-02-01|primary": 0.17856999999999998,
+    "2027-02-01|alternative": 0.5102,
+    "2027-03-01|primary": 0.17933999999999997,
+    "2027-03-01|alternative": 0.5124,
+    "2027-04-01|primary": 0.1792,
+    "2027-04-01|alternative": 0.512
+  },
+  "provenance": [
+    {
+      "path": "pricing/demand/industrial/output/sector_forecast.csv",
+      "sha256": "8b400f7ed74d7455f58f4be446e426020a66a6a71574f43541453e1677c4f66f"
+    }
+  ],
+  "assumptions": [
+    "Historical saved demand scenarios; not refreshed.",
+    "Procurement sources, costs and capacities are hypothetical demo values."
+  ],
+  "component": "industrial",
+  "kind": "demand",
+  "case": "low",
+  "dataset": "demo"
+}

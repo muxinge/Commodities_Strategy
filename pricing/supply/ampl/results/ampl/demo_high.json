@@ -1,0 +1,23 @@
+{
+  "engine": "AMPL + HiGHS",
+  "status": "solved",
+  "objective_min": -10500000.0,
+  "max_violation": 0.0,
+  "variables": {
+    "Production[day_1,producer_1]": 1.0,
+    "Production[day_1,producer_2]": 0.5,
+    "Production[day_2,producer_1]": 1.0,
+    "Production[day_2,producer_2]": 0.5,
+    "Production[day_3,producer_1]": 1.0,
+    "Production[day_3,producer_2]": 0.5
+  },
+  "component": "supply",
+  "case": "high",
+  "dataset": "demo",
+  "objective_unit": "USD",
+  "objective_meaning": "negative operating contribution margin",
+  "assumptions": [
+    "Fully synthetic economic and operating data; not a trading recommendation."
+  ],
+  "provenance": []
+}

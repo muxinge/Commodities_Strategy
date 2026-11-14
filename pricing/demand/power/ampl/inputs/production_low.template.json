@@ -1,0 +1,39 @@
+{
+  "periods": [
+    "hour_1",
+    "hour_2"
+  ],
+  "generators": [
+    "efficient",
+    "peaker"
+  ],
+  "hours": {
+    "hour_1": 1,
+    "hour_2": 1
+  },
+  "load": {
+    "hour_1": null,
+    "hour_2": null
+  },
+  "capacity": {
+    "efficient": null,
+    "peaker": null
+  },
+  "availability": {
+    "efficient": null,
+    "peaker": null
+  },
+  "heat_rate": {
+    "efficient": null,
+    "peaker": null
+  },
+  "provenance": [],
+  "assumptions": [
+    "REQUIRES verified scope, units, input sources, costs and operating limits.",
+    "Period and entity identifiers are placeholders; replace with verified assets and delivery periods."
+  ],
+  "component": "power",
+  "kind": "power",
+  "case": "low",
+  "dataset": "production"
+}

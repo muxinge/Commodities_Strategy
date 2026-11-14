@@ -1,0 +1,62 @@
+{
+  "periods": [
+    "day_1",
+    "day_2",
+    "day_3"
+  ],
+  "days": {
+    "day_1": 1,
+    "day_2": 1,
+    "day_3": 1
+  },
+  "provenance": [],
+  "assumptions": [
+    "Fully synthetic economic and operating data; not a trading recommendation."
+  ],
+  "producers": [
+    "producer_1",
+    "producer_2"
+  ],
+  "price": {
+    "day_1": 5000000,
+    "day_2": 5000000,
+    "day_3": 5000000
+  },
+  "cost": {
+    "day_1|producer_1": 2000000,
+    "day_1|producer_2": 4000000,
+    "day_2|producer_1": 2000000,
+    "day_2|producer_2": 4000000,
+    "day_3|producer_1": 2000000,
+    "day_3|producer_2": 4000000
+  },
+  "minimum": {
+    "day_1|producer_1": 0,
+    "day_1|producer_2": 0,
+    "day_2|producer_1": 0,
+    "day_2|producer_2": 0,
+    "day_3|producer_1": 0,
+    "day_3|producer_2": 0
+  },
+  "capacity": {
+    "day_1|producer_1": 1,
+    "day_1|producer_2": 1,
+    "day_2|producer_1": 1,
+    "day_2|producer_2": 1,
+    "day_3|producer_1": 1,
+    "day_3|producer_2": 1
+  },
+  "ramp": {
+    "producer_1": 0.5,
+    "producer_2": 0.5
+  },
+  "takeaway": {
+    "day_1": 1.5,
+    "day_2": 1.5,
+    "day_3": 1.5
+  },
+  "component": "supply",
+  "kind": "supply",
+  "case": "high",
+  "dataset": "demo"
+}

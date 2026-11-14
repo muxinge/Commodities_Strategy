@@ -1,0 +1,35 @@
+{
+  "engine": "AMPL + HiGHS",
+  "status": "solved",
+  "objective_min": 18687740.0,
+  "max_violation": 6.938893903907228e-18,
+  "variables": {
+    "Buy[2026-11-01,primary]": 0.0238,
+    "Buy[2026-11-01,alternative]": 0.0013,
+    "Buy[2026-12-01,primary]": 0.03661,
+    "Buy[2026-12-01,alternative]": 0.00169,
+    "Buy[2027-01-01,primary]": 0.04753,
+    "Buy[2027-01-01,alternative]": 0.00207,
+    "Buy[2027-02-01,primary]": 0.04186,
+    "Buy[2027-02-01,alternative]": 0.00194,
+    "Buy[2027-03-01,primary]": 0.02674,
+    "Buy[2027-03-01,alternative]": 0.00146,
+    "Buy[2027-04-01,primary]": 0.01743,
+    "Buy[2027-04-01,alternative]": 0.00107
+  },
+  "component": "residential_and_commercial",
+  "case": "low",
+  "dataset": "demo",
+  "objective_unit": "USD",
+  "objective_meaning": "procurement cost",
+  "assumptions": [
+    "Historical saved demand scenarios; not refreshed.",
+    "Procurement sources, costs and capacities are hypothetical demo values."
+  ],
+  "provenance": [
+    {
+      "path": "pricing/demand/residential_and_commercial/output/sector_forecast.csv",
+      "sha256": "30d022e5b1019c0baa168b8eeb908f3f0cf445ad09761950c5aec2ddb5205f6c"
+    }
+  ]
+}

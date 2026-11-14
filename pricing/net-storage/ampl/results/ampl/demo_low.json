@@ -1,0 +1,29 @@
+{
+  "engine": "AMPL + HiGHS",
+  "status": "solved",
+  "objective_min": -2150000.0,
+  "max_violation": 0.0,
+  "variables": {
+    "Inject[day_1]": 1.0,
+    "Withdraw[day_1]": 0.0,
+    "Inventory[day_1]": 2.0,
+    "InjectMode[day_1]": 1.0,
+    "Inject[day_2]": 0.0,
+    "Withdraw[day_2]": 1.0,
+    "Inventory[day_2]": 1.0,
+    "InjectMode[day_2]": 0.0,
+    "Inject[day_3]": 0.0,
+    "Withdraw[day_3]": 0.0,
+    "Inventory[day_3]": 1.0,
+    "InjectMode[day_3]": 0.0
+  },
+  "component": "net_storage",
+  "case": "low",
+  "dataset": "demo",
+  "objective_unit": "USD",
+  "objective_meaning": "negative operating contribution margin",
+  "assumptions": [
+    "Fully synthetic economic and operating data; not a trading recommendation."
+  ],
+  "provenance": []
+}

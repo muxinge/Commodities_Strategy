@@ -1,0 +1,35 @@
+{
+  "engine": "HiGHS C API reference (not AMPL)",
+  "status": "optimal",
+  "objective_min": 18687740.0,
+  "max_violation": 0.0,
+  "variables": {
+    "Buy[2026-11-01,primary]": 0.0238,
+    "Buy[2026-11-01,alternative]": 0.001299999999999999,
+    "Buy[2026-12-01,primary]": 0.03661,
+    "Buy[2026-12-01,alternative]": 0.001690000000000004,
+    "Buy[2027-01-01,primary]": 0.047529999999999996,
+    "Buy[2027-01-01,alternative]": 0.0020700000000000024,
+    "Buy[2027-02-01,primary]": 0.041859999999999994,
+    "Buy[2027-02-01,alternative]": 0.0019400000000000042,
+    "Buy[2027-03-01,primary]": 0.026739999999999996,
+    "Buy[2027-03-01,alternative]": 0.001460000000000003,
+    "Buy[2027-04-01,primary]": 0.017429999999999998,
+    "Buy[2027-04-01,alternative]": 0.0010700000000000015
+  },
+  "component": "residential_and_commercial",
+  "case": "low",
+  "dataset": "demo",
+  "objective_unit": "USD",
+  "objective_meaning": "procurement cost",
+  "assumptions": [
+    "Historical saved demand scenarios; not refreshed.",
+    "Procurement sources, costs and capacities are hypothetical demo values."
+  ],
+  "provenance": [
+    {
+      "path": "pricing/demand/residential_and_commercial/output/sector_forecast.csv",
+      "sha256": "30d022e5b1019c0baa168b8eeb908f3f0cf445ad09761950c5aec2ddb5205f6c"
+    }
+  ]
+}

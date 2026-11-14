@@ -1,0 +1,66 @@
+{
+  "periods": [
+    "2026-11-01",
+    "2026-12-01",
+    "2027-01-01",
+    "2027-02-01",
+    "2027-03-01",
+    "2027-04-01"
+  ],
+  "sources": [
+    "primary",
+    "alternative"
+  ],
+  "days": {
+    "2026-11-01": 30,
+    "2026-12-01": 31,
+    "2027-01-01": 31,
+    "2027-02-01": 28,
+    "2027-03-01": 31,
+    "2027-04-01": 30
+  },
+  "demand": {
+    "2026-11-01": 0.2892,
+    "2026-12-01": 0.2917,
+    "2027-01-01": 0.2864,
+    "2027-02-01": 0.2765,
+    "2027-03-01": 0.2777,
+    "2027-04-01": 0.2775
+  },
+  "cost": {
+    "2026-11-01|primary": null,
+    "2026-11-01|alternative": null,
+    "2026-12-01|primary": null,
+    "2026-12-01|alternative": null,
+    "2027-01-01|primary": null,
+    "2027-01-01|alternative": null,
+    "2027-02-01|primary": null,
+    "2027-02-01|alternative": null,
+    "2027-03-01|primary": null,
+    "2027-03-01|alternative": null,
+    "2027-04-01|primary": null,
+    "2027-04-01|alternative": null
+  },
+  "capacity": {
+    "2026-11-01|primary": null,
+    "2026-11-01|alternative": null,
+    "2026-12-01|primary": null,
+    "2026-12-01|alternative": null,
+    "2027-01-01|primary": null,
+    "2027-01-01|alternative": null,
+    "2027-02-01|primary": null,
+    "2027-02-01|alternative": null,
+    "2027-03-01|primary": null,
+    "2027-03-01|alternative": null,
+    "2027-04-01|primary": null,
+    "2027-04-01|alternative": null
+  },
+  "provenance": [],
+  "assumptions": [
+    "REQUIRES verified scope, units, input sources, costs and operating limits."
+  ],
+  "component": "industrial",
+  "kind": "demand",
+  "case": "high",
+  "dataset": "production"
+}

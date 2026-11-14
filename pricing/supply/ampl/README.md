@@ -1,0 +1,21 @@
+# Supply AMPL optimization
+
+Maximize production contribution margin subject to producer capacity, minimum production, ramp and takeaway limits.
+
+All demo economic/operating inputs are synthetic. Base/low/high are illustrative cases, not estimated confidence bounds.
+
+## Files
+
+- `model.mod`: mathematical model.
+- `inputs/demo_{base,low,high}.dat` and `.json`: explicitly labeled demonstrations.
+- `run_demo_{base,low,high}.run`: solve one case with AMPL/HiGHS and print decisions.
+- `run_all_demo.run`: run the three demonstrations independently.
+- `inputs/production_*.template.json`: required-input templates. Nulls must be replaced with verified inputs, identifiers and source provenance. Save the completed file without `.template` in its name.
+- `results/ampl/`: actual AMPL optimal decisions, objectives and independently checked feasibility.
+- `results/reference/`: separate HiGHS C API checks of the mathematical formulation.
+
+From this folder, use `ampl run_all_demo.run`, or `include run_all_demo.run;` at the AMPL prompt with this folder as the working directory.
+
+From the repository root, run `python3 pricing/optimization/run.py --component supply --dataset demo`. For verified business inputs, use `--dataset production`. The runner rejects missing inputs instead of silently substituting demo numbers.
+
+See [the optimization guide](../../optimization/README.md) for units, prerequisites, limitations and validation. These component objectives must not be added together as an integrated pricing model.
