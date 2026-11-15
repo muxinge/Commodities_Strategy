@@ -5,7 +5,15 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from curve import BLOOMBERG_DROP, MONTH_CODES, _parse_as_of, _read, load_curve, waha_curve
+from curve import (
+    BLOOMBERG_DROP,
+    MONTH_CODES,
+    _parse_as_of,
+    _read,
+    load_curve,
+    strip_as_of,
+    waha_curve,
+)
 
 DATA = Path(__file__).parent.parent / "data"
 
@@ -222,3 +230,238 @@ def test_bloomberg_drop_points_at_the_repo_root_data_directory():
     repo_root = BLOOMBERG_DROP.parent
     assert (repo_root / "pricing").is_dir()
     assert (repo_root / "pricing" / "net-storage").is_dir()
+
+
+# --- Fixtures for strip_as_of ----------------------------------------------
+#
+# Synthetic and hermetic (no dependency on the Bloomberg drop), built
+# directly rather than via load_curve/_read: load_curve raises on the real
+# drop's BWAHM J26 defect, and a synthetic frame is faster and lets each
+# test control exactly which (leg, delivery_month, as_of) combinations
+# exist. The shape mirrors the two real facts that matter for this
+# function: Henry Hub's history runs from a fixed early anchor (here
+# 2021-01-01, the real drop's HH start), while each month's Waha basis
+# only starts trading roughly a year before its own delivery -- the real
+# drop's binding constraint. So an origin near the HH anchor has HH data
+# but essentially no basis, which is exactly the thin-strip case below.
+
+_HH_START = pd.Timestamp("2021-01-01")
+
+
+def _synthetic_tidy(delivery_months=("2025-01", "2025-12")):
+    """One row per (leg, delivery_month, as_of), monthly cadence (freq is
+    irrelevant to correctness here, only coverage -- `strip_as_of` filters
+    on `as_of <= origin`, which works identically at any resolution)."""
+    rows = []
+    for month in pd.period_range(delivery_months[0], delivery_months[1], freq="M"):
+        delivery_start = month.start_time
+        hh_dates = pd.date_range(_HH_START, delivery_start - pd.Timedelta(days=1), freq="MS")
+        basis_start = (month - 12).start_time
+        basis_dates = pd.date_range(basis_start, delivery_start - pd.Timedelta(days=1), freq="MS")
+        for i, d in enumerate(hh_dates):
+            rows.append(dict(
+                as_of=d, delivery_month=month, leg="hh",
+                security=f"NG {month} COMB Comdty", last=3.000 + 0.001 * i,
+                bid=pd.NA, stale=False,
+            ))
+        for i, d in enumerate(basis_dates):
+            rows.append(dict(
+                as_of=d, delivery_month=month, leg="waha_basis",
+                security=f"BWAHM {month} AMRX Index", last=-0.500 - 0.001 * i,
+                bid=pd.NA, stale=False,
+            ))
+    return pd.DataFrame(rows)
+
+
+TIDY = _synthetic_tidy()
+ORIGIN = pd.Timestamp("2025-06-02")  # origin_month 2025-06; Jul..Dec 2025 qualify (6 months)
+
+
+def _rows(as_of, delivery_month, leg, last, security=None):
+    return dict(
+        as_of=pd.Timestamp(as_of),
+        delivery_month=pd.Period(delivery_month, freq="M"),
+        leg=leg,
+        security=security or leg,
+        last=last,
+        bid=pd.NA,
+        stale=False,
+    )
+
+
+def test_strip_uses_no_quote_dated_after_the_origin():
+    strip = strip_as_of(TIDY, pd.Timestamp("2025-03-14"))
+    assert strip.quote_date.max() <= pd.Timestamp("2025-03-14")
+
+
+def test_strip_excludes_delivery_months_already_past():
+    strip = strip_as_of(TIDY, pd.Timestamp("2025-03-14"))
+    assert strip.delivery_month.min() > pd.Period("2025-03", freq="M")
+
+
+def test_a_thin_strip_raises_rather_than_returning_one_month():
+    with pytest.raises(ValueError, match="delivery month"):
+        strip_as_of(TIDY, pd.Timestamp("2021-01-05"))
+
+
+def test_truncating_later_quotes_does_not_change_an_earlier_strip():
+    full = strip_as_of(TIDY, ORIGIN)
+    part = strip_as_of(TIDY[TIDY.as_of <= ORIGIN], ORIGIN)
+    pd.testing.assert_frame_equal(full, part)
+
+
+def test_strip_raises_when_origin_predates_all_data():
+    """No quote at all exists on or before this origin -- a different
+    code path from the thin-strip case (which has data, just not enough
+    delivery months with both legs)."""
+    with pytest.raises(ValueError, match="delivery month"):
+        strip_as_of(TIDY, pd.Timestamp("2019-01-01"))
+
+
+def test_strip_caps_at_the_requested_number_of_months():
+    strip = strip_as_of(TIDY, pd.Timestamp("2025-03-14"), months=3)
+    assert len(strip) == 3
+    assert list(strip.delivery_month.astype(str)) == ["2025-04", "2025-05", "2025-06"]
+
+
+def test_strip_returns_the_full_default_strip_in_order():
+    strip = strip_as_of(TIDY, ORIGIN)
+    assert list(strip.delivery_month.astype(str)) == [
+        "2025-07", "2025-08", "2025-09", "2025-10", "2025-11", "2025-12",
+    ]
+
+
+def test_strip_has_the_minimum_required_columns_and_waha_equals_hh_plus_basis():
+    strip = strip_as_of(TIDY, ORIGIN)
+    assert {"delivery_month", "hh", "basis", "waha", "quote_date"} <= set(strip.columns)
+    assert (strip.waha == strip.hh + strip.basis).all()
+
+
+def test_strip_keeps_a_month_whose_two_legs_last_quoted_on_different_dates():
+    """Legs go stale on different days (resolution #1): a month must not
+    be dropped just because its basis quote is a week older than its
+    Henry Hub quote on the same origin. `quote_date` carries the later of
+    the two, so it still reflects real information lag."""
+    origin = pd.Timestamp("2025-05-20")
+    frame = pd.DataFrame([
+        _rows("2025-05-19", "2025-07", "hh", 3.10),
+        _rows("2025-05-12", "2025-07", "waha_basis", -0.40),  # stale vs. hh
+        _rows("2025-05-18", "2025-08", "hh", 3.20),
+        _rows("2025-05-18", "2025-08", "waha_basis", -0.45),
+    ])
+    strip = strip_as_of(frame, origin)
+    assert set(strip.delivery_month.astype(str)) == {"2025-07", "2025-08"}
+    july = strip[strip.delivery_month.astype(str) == "2025-07"].iloc[0]
+    assert july.quote_date == pd.Timestamp("2025-05-19")  # max(hh, basis) for that month
+    assert july.hh == pytest.approx(3.10)
+    assert july.basis == pytest.approx(-0.40)
+    assert july.waha == pytest.approx(3.10 - 0.40)
+
+
+def test_strip_excludes_a_month_missing_one_leg_even_if_the_other_quoted():
+    """A month with only Henry Hub (no basis yet) is not a Waha strip
+    entry -- waha_curve's missing-leg semantics, preserved here."""
+    origin = pd.Timestamp("2025-05-20")
+    frame = pd.DataFrame([
+        _rows("2025-05-19", "2025-07", "hh", 3.10),
+        _rows("2025-05-19", "2025-07", "waha_basis", -0.40),
+        _rows("2025-05-19", "2025-08", "hh", 3.20),  # no basis leg at all for 2025-08
+        _rows("2025-05-19", "2025-09", "hh", 3.30),
+        _rows("2025-05-19", "2025-09", "waha_basis", -0.42),
+    ])
+    strip = strip_as_of(frame, origin)
+    assert set(strip.delivery_month.astype(str)) == {"2025-07", "2025-09"}
+
+
+def test_strip_ignores_the_spot_leg():
+    """waha_spot has no delivery_month and must never leak into the
+    forward strip or crash the delivery-month filter."""
+    origin = pd.Timestamp("2025-05-20")
+    frame = pd.DataFrame([
+        _rows("2025-05-19", "2025-07", "hh", 3.10),
+        _rows("2025-05-19", "2025-07", "waha_basis", -0.40),
+        _rows("2025-05-19", "2025-08", "hh", 3.20),
+        _rows("2025-05-19", "2025-08", "waha_basis", -0.45),
+        dict(as_of=pd.Timestamp("2025-05-19"), delivery_month=None, leg="waha_spot",
+             security="NGTXOASI GNXF Index", last=2.70, bid=pd.NA, stale=False),
+    ])
+    strip = strip_as_of(frame, origin)
+    assert set(strip.delivery_month.astype(str)) == {"2025-07", "2025-08"}
+
+
+def test_exactly_two_qualifying_months_does_not_raise():
+    origin = pd.Timestamp("2025-05-20")
+    frame = pd.DataFrame([
+        _rows("2025-05-19", "2025-07", "hh", 3.10),
+        _rows("2025-05-19", "2025-07", "waha_basis", -0.40),
+        _rows("2025-05-19", "2025-08", "hh", 3.20),
+        _rows("2025-05-19", "2025-08", "waha_basis", -0.45),
+    ])
+    strip = strip_as_of(frame, origin)
+    assert len(strip) == 2
+
+
+def test_exactly_one_qualifying_month_raises():
+    origin = pd.Timestamp("2025-05-20")
+    frame = pd.DataFrame([
+        _rows("2025-05-19", "2025-07", "hh", 3.10),
+        _rows("2025-05-19", "2025-07", "waha_basis", -0.40),
+        _rows("2025-05-19", "2025-08", "hh", 3.20),  # 2025-08 missing its basis leg
+    ])
+    with pytest.raises(ValueError, match="delivery month"):
+        strip_as_of(frame, origin)
+
+
+def test_a_quote_with_no_last_price_is_not_treated_as_a_quote():
+    """Real Bloomberg prints occasionally carry no PX_LAST (e.g. a
+    bid-only day), landing as a NaN `last`. That is not a quote -- the
+    most recent *real* print before it must be used instead, not NaN
+    (which would otherwise make pivot_table silently drop the whole leg
+    column and crash the Henry-Hub-plus-basis sum)."""
+    origin = pd.Timestamp("2025-05-20")
+    frame = pd.DataFrame([
+        _rows("2025-05-10", "2025-07", "hh", 3.05),   # last real HH print
+        _rows("2025-05-19", "2025-07", "hh", float("nan")),  # no print that day
+        _rows("2025-05-19", "2025-07", "waha_basis", -0.40),
+        _rows("2025-05-19", "2025-08", "hh", 3.20),
+        _rows("2025-05-19", "2025-08", "waha_basis", -0.45),
+    ])
+    strip = strip_as_of(frame, origin)
+    july = strip[strip.delivery_month.astype(str) == "2025-07"].iloc[0]
+    assert july.hh == pytest.approx(3.05)
+    # quote_date is the later of the two legs' real quote dates: the
+    # basis's 2025-05-19 (hh's real print was on 2025-05-10, since its
+    # 2025-05-19 print was the NaN non-quote skipped above).
+    assert july.quote_date == pd.Timestamp("2025-05-19")
+
+
+def test_a_month_with_only_nan_quotes_for_one_leg_is_excluded():
+    """If every print for a leg is NaN (no real quote exists at all), the
+    month must be dropped like any other missing-leg month, not raise an
+    unrelated crash."""
+    origin = pd.Timestamp("2025-05-20")
+    frame = pd.DataFrame([
+        _rows("2025-05-19", "2025-07", "hh", float("nan")),
+        _rows("2025-05-19", "2025-07", "waha_basis", -0.40),
+        _rows("2025-05-19", "2025-08", "hh", 3.20),
+        _rows("2025-05-19", "2025-08", "waha_basis", -0.45),
+        _rows("2025-05-19", "2025-09", "hh", 3.30),
+        _rows("2025-05-19", "2025-09", "waha_basis", -0.42),
+    ])
+    strip = strip_as_of(frame, origin)
+    assert set(strip.delivery_month.astype(str)) == {"2025-08", "2025-09"}
+
+
+def test_a_delivery_month_equal_to_the_origin_month_is_excluded():
+    """Mid-delivery, not a forecast -- resolution #2."""
+    origin = pd.Timestamp("2025-07-15")
+    frame = pd.DataFrame([
+        _rows("2025-07-14", "2025-07", "hh", 3.10),  # origin's own month
+        _rows("2025-07-14", "2025-07", "waha_basis", -0.40),
+        _rows("2025-07-14", "2025-08", "hh", 3.20),
+        _rows("2025-07-14", "2025-08", "waha_basis", -0.45),
+        _rows("2025-07-14", "2025-09", "hh", 3.30),
+        _rows("2025-07-14", "2025-09", "waha_basis", -0.42),
+    ])
+    strip = strip_as_of(frame, origin)
+    assert "2025-07" not in set(strip.delivery_month.astype(str))

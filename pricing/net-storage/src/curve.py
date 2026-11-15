@@ -146,3 +146,59 @@ def waha_curve(tidy, as_of):
     curve = wide.rename(columns={"waha_basis": "basis"})
     curve["waha"] = curve.hh + curve.basis
     return curve.sort_index()
+
+
+def strip_as_of(tidy, origin, months=6):
+    """The Waha outright strip knowable at `origin`: for each delivery
+    month strictly after `origin`'s month, the most recent Henry Hub and
+    Waha basis quotes dated on or before `origin`, reconstructed per the
+    same Henry-Hub-plus-basis logic as `waha_curve` (reused, not
+    duplicated here).
+
+    The "most recent quote `<= origin`" is resolved independently per
+    (leg, delivery month), not as one shared date across the whole strip:
+    legs go stale on different days (the basis reprints far more often
+    than Henry Hub), so insisting on a single date where every leg quoted
+    would throw away most origins. A delivery month is only included once
+    *both* legs have a quote dated `<= origin`; the per-month `quote_date`
+    column carries the later of the two legs' quote dates, so a caller can
+    assert `quote_date <= origin` row by row.
+
+    At most `months` of the nearest qualifying delivery months are
+    returned. Raises `ValueError` if fewer than two are available -- a
+    one-month "strip" is not a forecast input.
+
+    A row with no `last` price (a real defect in the drop -- some prints
+    carry a bid with no trade) is not a quote and is skipped in favour of
+    the most recent real print; a month left with no real print for a leg
+    is excluded exactly like a month missing that leg entirely.
+    """
+    origin = pd.Timestamp(origin)
+    origin_month = origin.to_period("M")
+    forwards = tidy[
+        (tidy.leg != "waha_spot")
+        & tidy.last.notna()
+        & (tidy.as_of <= origin)
+        & (tidy.delivery_month > origin_month)
+    ]
+    if forwards.empty:
+        raise ValueError(
+            f"{origin:%Y-%m-%d}: no delivery month has a quote on or before this origin"
+        )
+    latest = forwards.loc[forwards.groupby(["leg", "delivery_month"])["as_of"].idxmax()]
+    by_leg = latest.groupby("leg")["delivery_month"].apply(set)
+    complete = sorted(by_leg.get("hh", set()) & by_leg.get("waha_basis", set()))
+    nearest = complete[:months]
+    if len(nearest) < 2:
+        raise ValueError(
+            f"{origin:%Y-%m-%d}: fewer than two delivery months have both legs "
+            f"quoted on or before this origin (got {len(nearest)})"
+        )
+    selected = latest[latest.delivery_month.isin(nearest)].copy()
+    quote_date = selected.groupby("delivery_month")["as_of"].max()
+    synthetic = selected.copy()
+    synthetic["as_of"] = origin  # reuse waha_curve's exact-date pivot/sum/raise
+    curve = waha_curve(synthetic, origin).loc[nearest]
+    strip = curve.reset_index()
+    strip["quote_date"] = strip.delivery_month.map(quote_date)
+    return strip[["delivery_month", "hh", "basis", "waha", "quote_date"]]
