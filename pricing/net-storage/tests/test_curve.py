@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from curve import MONTH_CODES, load_curve, waha_curve
+from curve import BLOOMBERG_DROP, MONTH_CODES, _read, load_curve, waha_curve
 
 DATA = Path(__file__).parent.parent / "data"
 
@@ -58,3 +58,117 @@ def test_waha_curve_reconstructs_outright_from_the_two_legs(tidy):
     assert (curve.waha == curve.hh + curve.basis).all()
     assert curve.loc["2027-01", "waha"] == pytest.approx(2.612, abs=1e-3)
     assert curve.loc["2027-04", "waha"] == pytest.approx(0.856, abs=1e-3)
+
+
+# --- Fixtures for the two Bloomberg drop defects --------------------------
+#
+# The real exports arrive in one of two Date shapes, both read back by
+# pandas as dtype "object" (the metadata rows above force that): either
+# Excel serial-day integers (e.g. 45687 == 2025-01-30) or real datetimes.
+# These helpers build minimal workbooks in each shape, matching the six
+# metadata rows + "Date | PX_ASK | PX_BID | PX_LAST" header the real files
+# use, so _read's dynamic header lookup is exercised the same way.
+
+
+def _excel_serial(date):
+    """Bloomberg's day-count serial for a date (Excel's 1900 date system,
+    with the epoch at 1899-12-30 to reproduce Excel's leap-year-1900 bug)."""
+    return (pd.Timestamp(date) - pd.Timestamp("1899-12-30")).days
+
+
+def _write_workbook(path, security, rows):
+    """A minimal Bloomberg-shaped export. `rows` is a list of
+    (date_value, last) pairs, newest first, mirroring the real exports'
+    descending order."""
+    block = [
+        ["", security, "", ""],
+        ["", "Start Date", "", ""],
+        ["", "End Date", "", ""],
+        ["", "Period", "", ""],
+        ["", "Currency", "", ""],
+        ["", "", "", ""],
+        ["Date", "PX_ASK", "PX_BID", "PX_LAST"],
+    ]
+    block.extend([date_value, last, last, last] for date_value, last in rows)
+    pd.DataFrame(block).to_excel(path, header=False, index=False)
+    return path
+
+
+def _workbook_with_serial_dates(tmp_path, security="NGF25 COMB Comdty"):
+    dates = pd.date_range("2025-01-28", periods=5, freq="D")[::-1]
+    rows = [(_excel_serial(d), 3.50 + i * 0.01) for i, d in enumerate(dates)]
+    return _write_workbook(tmp_path / "serial.xlsx", security, rows)
+
+
+def _workbook_with_datetime_dates(tmp_path, security="NGF25 COMB Comdty"):
+    dates = pd.date_range("2025-01-28", periods=5, freq="D")[::-1]
+    rows = [(d.to_pydatetime(), 3.50 + i * 0.01) for i, d in enumerate(dates)]
+    return _write_workbook(tmp_path / "datetime.xlsx", security, rows)
+
+
+def _directory_with_a_positive_basis_print(tmp_path, security="BWAHM J26 AMRX Index"):
+    """BWAHM J26's real defect: the two most recent prints flip sign with
+    the magnitude preserved, after a run of correctly-signed negative
+    basis. Dates are serial, matching the real file."""
+    dates = pd.date_range("2026-03-01", periods=4, freq="D")[::-1]
+    values = [6.3200, 6.3200, -6.3214, -6.1646]  # newest first
+    rows = list(zip((_excel_serial(d) for d in dates), values))
+    _write_workbook(tmp_path / "BWAHM_J26.xlsx", security, rows)
+    return tmp_path
+
+
+def test_an_excel_serial_date_is_not_parsed_as_1970(tmp_path):
+    # 45687 is 2025-01-30, not the Unix epoch
+    series = _read(_workbook_with_serial_dates(tmp_path))
+    assert series.as_of.min().year > 2000
+
+
+def test_both_date_formats_give_the_same_dates(tmp_path):
+    serial = _read(_workbook_with_serial_dates(tmp_path))
+    timestamped = _read(_workbook_with_datetime_dates(tmp_path))
+    assert list(serial.as_of) == list(timestamped.as_of)
+
+
+def test_a_positive_waha_basis_is_rejected(tmp_path):
+    # BWAHM J26's last two prints flip sign with the magnitude preserved
+    with pytest.raises(ValueError, match="positive|basis"):
+        load_curve(_directory_with_a_positive_basis_print(tmp_path))
+
+
+def test_positive_basis_rejection_names_security_and_dates(tmp_path):
+    security = "BWAHM J26 AMRX Index"
+    directory = _directory_with_a_positive_basis_print(tmp_path, security=security)
+    with pytest.raises(ValueError) as excinfo:
+        load_curve(directory)
+    message = str(excinfo.value)
+    assert security in message
+    # the two offending (newest) dates, not just the security name
+    assert "2026-03-04" in message
+    assert "2026-03-03" in message
+
+
+def test_a_negative_waha_basis_is_not_rejected(tmp_path):
+    """Regression guard: the sign check must not reject legitimate
+    (negative) basis prints."""
+    dates = pd.date_range("2026-01-01", periods=3, freq="D")[::-1]
+    rows = list(zip((_excel_serial(d) for d in dates), [-6.1, -6.2, -6.3]))
+    _write_workbook(tmp_path / "BWAHM_F26.xlsx", "BWAHM F26 AMRX Index", rows)
+    tidy = load_curve(tmp_path)
+    assert (tidy.last <= 0).all()
+
+
+def test_a_string_date_column_still_parses(tmp_path):
+    """Belt-and-braces: anything that is neither a real datetime nor
+    numeric still falls through to a plain pd.to_datetime parse."""
+    dates = pd.date_range("2025-01-28", periods=5, freq="D")[::-1]
+    rows = [(d.strftime("%Y-%m-%d"), 3.5) for d in dates]
+    path = _write_workbook(tmp_path / "string_dates.xlsx", "NGF25 COMB Comdty", rows)
+    series = _read(path)
+    # _read sorts ascending; `dates` was built newest-first like the real files
+    assert list(series.as_of) == sorted(dates)
+
+
+def test_bloomberg_drop_points_at_the_repo_root_data_directory():
+    """The drop lives at repo-root data/, not the component's own
+    pricing/net-storage/data/ (which holds the 13 older exports)."""
+    assert BLOOMBERG_DROP == Path(__file__).resolve().parents[3] / "data"

@@ -19,6 +19,12 @@ from pathlib import Path
 
 import pandas as pd
 
+#: Where the manually-dropped Bloomberg terminal exports land: repo-root
+#: `data/`, not this component's own `data/` (which holds the 13 older
+#: exports that the live forecast path reads via `load_curve`'s default
+#: `directory` argument). Resolved from this file so it survives moves.
+BLOOMBERG_DROP = Path(__file__).resolve().parents[3] / "data"
+
 MONTH_CODES = {
     "F": 1, "G": 2, "H": 3, "J": 4, "K": 5, "M": 6,
     "N": 7, "Q": 8, "U": 9, "V": 10, "X": 11, "Z": 12,
@@ -41,6 +47,28 @@ def _classify(security):
     raise ValueError(f"unrecognised security: {security!r}")
 
 
+def _parse_as_of(column):
+    """Dates arrive in either shape, and both read back from Excel as
+    dtype "object" (the metadata rows above force that, so `column.dtype`
+    alone cannot tell them apart):
+
+    - a real datetime (most exports), which passes straight through;
+    - an Excel serial day-count (e.g. 45687 == 2025-01-30) -- bare
+      `pd.to_datetime` reads that integer as nanoseconds since the Unix
+      epoch and lands in 1970, so numeric columns are converted
+      explicitly from Excel's epoch instead.
+
+    Anything else (e.g. date strings) falls through to a plain
+    `pd.to_datetime` parse.
+    """
+    if pd.api.types.is_datetime64_any_dtype(column):
+        return pd.to_datetime(column)
+    numeric = pd.to_numeric(column, errors="coerce")
+    if numeric.notna().all():
+        return pd.to_datetime(numeric, unit="D", origin="1899-12-30")
+    return pd.to_datetime(column)
+
+
 def _read(path):
     frame = pd.read_excel(path, header=None)
     security = frame.iloc[0, 1]
@@ -52,7 +80,7 @@ def _read(path):
     body = frame.iloc[start + 1:, : len(columns)].copy()
     body.columns = columns
     body = body.dropna(subset=["Date"])
-    body["as_of"] = pd.to_datetime(body["Date"])
+    body["as_of"] = _parse_as_of(body["Date"])
     for column in ("PX_LAST", "PX_BID"):
         body[column] = (
             pd.to_numeric(body.get(column), errors="coerce")
@@ -83,6 +111,15 @@ def load_curve(directory):
         series["stale"] = series.last.diff().fillna(1) == 0
         frames.append(series)
     tidy = pd.concat(frames, ignore_index=True)
+    positive_basis = tidy[(tidy.leg == "waha_basis") & (tidy.last > 0)]
+    if not positive_basis.empty:
+        by_security = positive_basis.groupby("security").as_of.apply(
+            lambda dates: ", ".join(d.strftime("%Y-%m-%d") for d in sorted(dates))
+        )
+        detail = "; ".join(
+            f"{security} on {dates}" for security, dates in by_security.items()
+        )
+        raise ValueError(f"positive Waha basis print(s) -- {detail}")
     return tidy.sort_values(["leg", "delivery_month", "as_of"]).reset_index(drop=True)
 
 
