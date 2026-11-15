@@ -1,10 +1,11 @@
 """Tests for the Bloomberg forward-curve panel loader."""
+import datetime
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
-from curve import BLOOMBERG_DROP, MONTH_CODES, _read, load_curve, waha_curve
+from curve import BLOOMBERG_DROP, MONTH_CODES, _parse_as_of, _read, load_curve, waha_curve
 
 DATA = Path(__file__).parent.parent / "data"
 
@@ -129,6 +130,48 @@ def test_both_date_formats_give_the_same_dates(tmp_path):
     assert list(serial.as_of) == list(timestamped.as_of)
 
 
+def test_parse_as_of_handles_a_column_mixing_serial_and_datetime_values():
+    """A column is not guaranteed to be internally homogeneous. Deciding
+    the whole column's parsing strategy from one notna().all() check is
+    all-or-nothing: a single non-numeric value used to flip the *entire*
+    column onto the bare pd.to_datetime path, silently misreading every
+    serial entry in it as a 1970 nanosecond offset. Each value must be
+    parsed on its own."""
+    mixed = pd.Series(
+        [45687, datetime.datetime(2025, 1, 30), 45688, datetime.datetime(2025, 1, 31)],
+        dtype=object,
+    )
+    parsed = _parse_as_of(mixed)
+    assert list(parsed) == [
+        pd.Timestamp("2025-01-30"),
+        pd.Timestamp("2025-01-30"),
+        pd.Timestamp("2025-01-31"),
+        pd.Timestamp("2025-01-31"),
+    ]
+
+
+def _workbook_with_mixed_date_shapes(tmp_path, security="NGF25 COMB Comdty"):
+    """A column mixing real datetimes and Excel-serial ints row by row,
+    within the same file -- not seen in today's drop, but not ruled out by
+    the format either, and the defect this guards would misparse it
+    silently."""
+    dates = pd.date_range("2025-01-28", periods=4, freq="D")[::-1]
+    date_values = [
+        dates[0].to_pydatetime(),
+        _excel_serial(dates[1]),
+        dates[2].to_pydatetime(),
+        _excel_serial(dates[3]),
+    ]
+    rows = list(zip(date_values, [3.50, 3.51, 3.52, 3.53]))
+    return _write_workbook(tmp_path / "mixed.xlsx", security, rows)
+
+
+def test_a_workbook_mixing_serial_and_datetime_dates_in_one_file_still_parses(tmp_path):
+    series = _read(_workbook_with_mixed_date_shapes(tmp_path))
+    assert series.as_of.min().year > 2000
+    assert list(series.as_of) == sorted(pd.date_range("2025-01-28", periods=4, freq="D"))
+
+
 def test_a_positive_waha_basis_is_rejected(tmp_path):
     # BWAHM J26's last two prints flip sign with the magnitude preserved
     with pytest.raises(ValueError, match="positive|basis"):
@@ -170,5 +213,12 @@ def test_a_string_date_column_still_parses(tmp_path):
 
 def test_bloomberg_drop_points_at_the_repo_root_data_directory():
     """The drop lives at repo-root data/, not the component's own
-    pricing/net-storage/data/ (which holds the 13 older exports)."""
-    assert BLOOMBERG_DROP == Path(__file__).resolve().parents[3] / "data"
+    pricing/net-storage/data/ (which holds the 13 older exports). Checked
+    structurally -- NOT by recomputing the same parents[3] formula curve.py
+    uses, which would let a shared off-by-one in both places pass
+    silently."""
+    assert BLOOMBERG_DROP.name == "data"
+    assert BLOOMBERG_DROP != DATA  # not the component's own pricing/net-storage/data
+    repo_root = BLOOMBERG_DROP.parent
+    assert (repo_root / "pricing").is_dir()
+    assert (repo_root / "pricing" / "net-storage").is_dir()

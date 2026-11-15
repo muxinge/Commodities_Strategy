@@ -47,6 +47,9 @@ def _classify(security):
     raise ValueError(f"unrecognised security: {security!r}")
 
 
+_EXCEL_EPOCH = pd.Timestamp("1899-12-30")
+
+
 def _parse_as_of(column):
     """Dates arrive in either shape, and both read back from Excel as
     dtype "object" (the metadata rows above force that, so `column.dtype`
@@ -55,18 +58,28 @@ def _parse_as_of(column):
     - a real datetime (most exports), which passes straight through;
     - an Excel serial day-count (e.g. 45687 == 2025-01-30) -- bare
       `pd.to_datetime` reads that integer as nanoseconds since the Unix
-      epoch and lands in 1970, so numeric columns are converted
-      explicitly from Excel's epoch instead.
+      epoch and lands in 1970, so numeric values are converted explicitly
+      from Excel's epoch instead.
 
     Anything else (e.g. date strings) falls through to a plain
     `pd.to_datetime` parse.
+
+    Each value is classified and converted on its own, not the column as a
+    whole: nothing guarantees a column is internally homogeneous, and a
+    whole-column decision (e.g. "are all values numeric?") is all-or-
+    nothing -- a single non-numeric value would otherwise flip every
+    serial-date value in the same column onto the bare `pd.to_datetime`
+    path too, silently misreading them as 1970.
     """
     if pd.api.types.is_datetime64_any_dtype(column):
         return pd.to_datetime(column)
-    numeric = pd.to_numeric(column, errors="coerce")
-    if numeric.notna().all():
-        return pd.to_datetime(numeric, unit="D", origin="1899-12-30")
-    return pd.to_datetime(column)
+
+    def parse_one(value):
+        if pd.api.types.is_number(value):
+            return _EXCEL_EPOCH + pd.Timedelta(days=value)
+        return pd.Timestamp(value)
+
+    return pd.to_datetime(column.map(parse_one))
 
 
 def _read(path):
