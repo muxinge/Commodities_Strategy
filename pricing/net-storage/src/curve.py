@@ -140,9 +140,19 @@ def waha_curve(tidy, as_of):
     """The Waha outright strip on one date: Henry Hub + basis, by month."""
     day = tidy[(tidy.as_of == as_of) & (tidy.leg != "waha_spot")]
     wide = day.pivot_table(index="delivery_month", columns="leg", values="last")
+    # pivot_table drops a column outright when every value in it is NaN
+    # (e.g. every print on this date for a leg is bid-only, no trade) --
+    # reinsert it as all-NaN so the completeness check below still catches
+    # it by name, instead of a caller two lines down hitting an opaque
+    # AttributeError on a missing "hh"/"waha_basis" column.
+    wide = wide.reindex(columns=["hh", "waha_basis"])
     missing = wide[wide.isna().any(axis=1)]
     if not missing.empty:
-        raise ValueError(f"{as_of:%Y-%m-%d}: incomplete legs for {list(missing.index)}")
+        detail = "; ".join(
+            f"{month} missing {[leg for leg in ('hh', 'waha_basis') if pd.isna(row[leg])]}"
+            for month, row in missing.iterrows()
+        )
+        raise ValueError(f"{as_of:%Y-%m-%d}: incomplete legs -- {detail}")
     curve = wide.rename(columns={"waha_basis": "basis"})
     curve["waha"] = curve.hh + curve.basis
     return curve.sort_index()
@@ -151,9 +161,14 @@ def waha_curve(tidy, as_of):
 def strip_as_of(tidy, origin, months=6):
     """The Waha outright strip knowable at `origin`: for each delivery
     month strictly after `origin`'s month, the most recent Henry Hub and
-    Waha basis quotes dated on or before `origin`, reconstructed per the
-    same Henry-Hub-plus-basis logic as `waha_curve` (reused, not
-    duplicated here).
+    Waha basis quotes dated on or before `origin`. `waha_curve` is reused
+    only for its pivot-and-sum arithmetic (Henry Hub + basis), not for its
+    guards: by the time it is called below, `nearest`/`complete` has
+    already verified every included month has exactly one hh row and one
+    waha_basis row, so `waha_curve`'s own missing-leg check and its
+    `as_of == as_of` filter cannot fire on this call path. The actual
+    completeness safety net for this function is the `nearest`/`complete`
+    computation here, not anything inside `waha_curve`.
 
     The "most recent quote `<= origin`" is resolved independently per
     (leg, delivery month), not as one shared date across the whole strip:
@@ -197,7 +212,7 @@ def strip_as_of(tidy, origin, months=6):
     selected = latest[latest.delivery_month.isin(nearest)].copy()
     quote_date = selected.groupby("delivery_month")["as_of"].max()
     synthetic = selected.copy()
-    synthetic["as_of"] = origin  # reuse waha_curve's exact-date pivot/sum/raise
+    synthetic["as_of"] = origin  # reuse waha_curve's hh + basis pivot/sum arithmetic only
     curve = waha_curve(synthetic, origin).loc[nearest]
     strip = curve.reset_index()
     strip["quote_date"] = strip.delivery_month.map(quote_date)

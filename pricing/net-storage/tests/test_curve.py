@@ -59,6 +59,22 @@ def test_stale_quotes_are_flagged_not_silently_kept(tidy):
     assert 0.02 < basis.stale.mean() < 0.30
 
 
+def test_waha_curve_raises_clearly_when_a_leg_is_all_nan_on_the_requested_date():
+    """forecast.py calls waha_curve directly on the live path. A leg whose
+    *only* print on this date is a NaN `last` (bid-only, no trade) makes
+    pivot_table drop that column outright -- without a guard, the next
+    line (`curve.hh + curve.basis`) hits a leg that doesn't exist at all
+    and raises an opaque AttributeError instead of a clear, named error."""
+    as_of = pd.Timestamp("2025-05-19")
+    frame = pd.DataFrame([
+        _rows(as_of, "2025-07", "hh", float("nan")),
+        _rows(as_of, "2025-07", "waha_basis", -0.40),
+    ])
+    with pytest.raises(ValueError, match="2025-05-19") as excinfo:
+        waha_curve(frame, as_of)
+    assert "hh" in str(excinfo.value)
+
+
 def test_waha_curve_reconstructs_outright_from_the_two_legs(tidy):
     curve = waha_curve(tidy, as_of=tidy.as_of.max())
     assert list(curve.index.astype(str)) == [
