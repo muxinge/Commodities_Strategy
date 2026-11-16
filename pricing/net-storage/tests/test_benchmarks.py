@@ -59,6 +59,77 @@ def test_seasonal_median_beats_forecasting_zero(history):
     assert error("seasonal") < error("zero") < error("persistence")
 
 
+# --- The seasonal median as a *forward* forecast ---------------------------
+#
+# `score_benchmarks` evaluates the seasonal median at past origins. The live
+# forecast ships it as the contract's `base`, which needs the same rule
+# pointed at delivery months that have not happened yet -- same point-in-time
+# filter, same >= 2 same-calendar-month observations, same `extra` lag.
+
+
+def test_seasonal_forecast_follows_the_same_rule_the_backtest_scores(history):
+    """The live base must BE the benchmark, not a second implementation of
+    it. At a past origin, `seasonal_forecast` has to return exactly what
+    `score_benchmarks` recorded for that origin's horizons."""
+    from benchmarks import seasonal_forecast
+
+    scored = score_benchmarks(history, PERMIAN_TX)
+    origin = scored.origin.iloc[40]
+    rows = scored[scored.origin == origin].set_index("target").seasonal
+    forward = seasonal_forecast(
+        history, rows.index, pd.Timestamp(origin.to_timestamp(), tz="UTC")
+    )
+    assert len(rows) >= 5
+    pd.testing.assert_series_equal(
+        forward.astype(float), rows.astype(float), check_names=False
+    )
+
+
+def test_seasonal_forecast_reproduces_the_live_horizon(history, new_mexico):
+    """The six delivery months the component actually ships, at the curve's
+    own as-of, on the full Texas + New Mexico footprint. These are the
+    numbers that reach `base`."""
+    from benchmarks import seasonal_forecast
+
+    months = pd.period_range("2026-12", "2027-05", freq="M")
+    forecast = seasonal_forecast(
+        history, months, pd.Timestamp("2026-11-11", tz="UTC"), extra=new_mexico
+    )
+    expected = dict(zip(
+        [str(m) for m in months], [-0.76, -4.86, -4.05, 1.71, 2.67, 3.70]
+    ))
+    assert {str(m) for m in forecast.index} == set(expected)
+    for month, value in forecast.items():
+        assert value == pytest.approx(expected[str(month)], abs=0.005)
+
+
+def test_seasonal_forecast_sees_only_what_was_published_by_the_as_of(history):
+    """Point-in-time or it is not a forecast. Hiding every report published
+    after an earlier as-of must leave that as-of's answer untouched."""
+    from benchmarks import seasonal_forecast
+
+    as_of = pd.Timestamp("2025-01-01", tz="UTC")
+    months = pd.period_range("2025-02", "2025-07", freq="M")
+    published_at = pd.to_datetime(history.published_at, utc=True, format="mixed")
+    full = seasonal_forecast(history, months, as_of)
+    truncated = seasonal_forecast(history[published_at < as_of], months, as_of)
+    assert full.notna().all()
+    pd.testing.assert_series_equal(full, truncated)
+    # and a later as-of, which has seen more Februaries, says something else
+    later = seasonal_forecast(history, months, pd.Timestamp("2026-11-11", tz="UTC"))
+    assert not later.equals(full)
+
+
+def test_seasonal_forecast_refuses_a_month_with_one_observation(history):
+    """The benchmark's own rule: fewer than two same-calendar-month changes
+    is not a median, so it is NaN rather than a single stale number."""
+    from benchmarks import seasonal_forecast
+
+    early = pd.Timestamp("2020-03-01", tz="UTC")
+    forecast = seasonal_forecast(history, pd.period_range("2020-04", "2020-09", freq="M"), early)
+    assert forecast.isna().any()
+
+
 def test_including_new_mexico_raises_the_inventory_level(history):
     """New Mexico adds ~39 Bcf to a ~12 Bcf Texas Permian footprint."""
     from eia import parse_state_series

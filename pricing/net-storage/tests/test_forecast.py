@@ -90,6 +90,51 @@ def test_a_gap_in_the_strip_is_refused_rather_than_mispriced():
         live_strip(gapped)
 
 
+# --- what `summary.json` has to say about the two models -----------------
+#
+# The component now publishes two different estimators in one file: the
+# seasonal median as `base` and the rolling-intrinsic distribution as
+# everything else. A reader of `summary.json` must not have to guess which
+# series is which, or which MAE belongs to which.
+
+
+def test_the_summary_publishes_both_series_each_with_its_own_mae():
+    from forecast import ROLLING_P50_MAE_BCF, SEASONAL_MAE_BCF, published_series
+
+    months = pd.period_range("2026-12", "2027-05", freq="M")
+    seasonal = pd.Series([-0.758, -4.855, -4.053, 1.713, 2.675, 3.701], index=months)
+    table = pd.DataFrame({"p50": [-10.49, -7.94, -5.43, 7.07, 6.80, 6.92]}, index=months)
+
+    block = published_series(seasonal, table)
+
+    assert block["base"]["change_mae_bcf"] == SEASONAL_MAE_BCF == 2.90
+    assert block["rolling_intrinsic_p50"]["change_mae_bcf"] == ROLLING_P50_MAE_BCF == 4.87
+    assert block["base"]["bcf_per_month"]["2026-12"] == pytest.approx(-0.758)
+    assert block["rolling_intrinsic_p50"]["bcf_per_month"]["2026-12"] == pytest.approx(-10.49)
+    # each series says in words what it ships as, so neither can be mistaken
+    assert "`base`" in block["base"]["ships_as"]
+    assert block["rolling_intrinsic_p50"]["ships_as"].startswith("nothing on the")
+    assert "seasonal median" in block["base"]["label"]
+    assert "seasonal" not in block["rolling_intrinsic_p50"]["label"]
+
+
+def test_the_two_summary_series_cover_the_same_delivery_months():
+    """Two series published side by side on different month sets would be
+    read as a disagreement that is really a misalignment."""
+    from forecast import published_series
+
+    months = pd.period_range("2026-12", "2027-05", freq="M")
+    seasonal = pd.Series(range(6), index=months, dtype=float)
+    table = pd.DataFrame({"p50": range(6)}, index=months, dtype=float)
+
+    block = published_series(seasonal, table)
+    assert set(block["base"]["bcf_per_month"]) == set(
+        block["rolling_intrinsic_p50"]["bcf_per_month"]
+    )
+    with pytest.raises(ValueError, match="2027-05"):
+        published_series(seasonal.drop(months[-1]), table)
+
+
 def test_a_strip_that_does_not_start_at_the_prompt_month_is_refused():
     """Promptness level 1 is the nearest forward month *quoted*, which is
     one month to delivery only when the strip is anchored there. A drop

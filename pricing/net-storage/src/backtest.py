@@ -439,8 +439,10 @@ def _rolling(tidy, cutoff, prices, asset, ratchets, paths, seed):
             scenarios=scenarios,
             levels=levels,
             # `scenario_table` itself, not a second quantile call of our
-            # own, so the scored median cannot drift from the one
-            # `forecast.to_contract` ships as `base`.
+            # own, so the scored median cannot drift from the one the live
+            # path computes. That median no longer ships as `base` -- the
+            # seasonal benchmark scored beside it does -- but it is still
+            # the centre of the band `forecast.to_contract` publishes.
             band=scenario_table(scenarios),
         ),
         None,
@@ -484,11 +486,14 @@ def score(history, tidy, fields=PERMIAN_TX, horizons=HORIZONS, extra=DEFAULT_EXT
       calibrated on the panel visible at the origin, `paths` curves are
       simulated from them, `rolling.rolling_intrinsic` re-solves at every
       monthly rebalance and commits the front month, and `model_bcf` is the
-      **p50 across paths** for the target month -- the same statistic
-      `scenario_table` hands `forecast.to_contract` as `base`. It is read
+      **p50 across paths** for the target month -- the centre of the band
+      `forecast.to_contract` publishes. It is read
       off `scenario_table` itself rather than from a second quantile call,
       so the backtest cannot drift from the live path's own definition of
       the median. `model_p05_bcf` and `model_p95_bcf` carry the band.
+      It is no longer the contract's `base`: this comparison is why. The
+      `seasonal_bcf` column scored alongside it -- 2.90 Bcf MAE against
+      this model's 4.87 -- is what `base` now carries.
 
     `paths` and `seed` default to `rolling.PATHS` and `rolling.SEED`, the
     constants `forecast.py` ships, so the scored configuration is the

@@ -34,12 +34,12 @@ Change MAE in Bcf on the shipped Texas + New Mexico footprint, over **18
 origins / 102 origin-horizon pairs (2024-12 – 2026-05, one and a half
 storage cycles, one seed)**:
 
-| | **rolling p50 (ships)** | deterministic LP | zero | persistence | seasonal |
+| | **rolling p50 (band centre)** | deterministic LP | zero | persistence | seasonal |
 |---|---:|---:|---:|---:|---:|
 | overall | **4.87** | 5.45 | 3.14 | 4.99 | **2.90** |
 | excluding horizon 1 | **4.78** | 5.48 | 3.04 | 4.83 | **2.87** |
 
-The rolling median — the statistic this component actually publishes, which
+The rolling median — the statistic this component published as `base`, which
 until now had never been scored — **beats the deterministic LP that was being
 scored in its place**, and still **loses to forecasting zero change and to
 the seasonal median at every horizon, on both footprints** (one 0.07 Bcf
@@ -115,6 +115,7 @@ read from the file as the RRC's is.
 | **Forward S_net forecast** | done, `runs/forecast/s_net.csv` |
 | Backtest of the deterministic LP | done — **it loses.** See *Measurement*. |
 | Backtest of the rolling median that actually ships | done — **it beats the LP and still loses.** See *Measurement*. |
+| Acting on it: `base` is the seasonal median | done — the band, the Monte Carlo and every other scenario stay rolling intrinsic. See *`base` is the seasonal median now*. |
 
 ### The Bloomberg pull that unblocked this (done)
 
@@ -190,11 +191,14 @@ at every horizon but one (Texas-only horizon 3, by 0.07 Bcf; see below).
 Two different models are scored below, and the distinction is the whole
 reason this section was rewritten:
 
-- **rolling p50** — what `forecast.py` publishes as `base`: the median across
+- **rolling p50** — the median across
   300 simulated curve paths of `rolling.rolling_intrinsic`, which re-solves
   at every monthly rebalance and commits the front month. `backtest.score`
   reads it off `rolling.scenario_table` itself, so the scored statistic
-  cannot drift from the shipped one.
+  cannot drift from the shipped one. It published as `base` until this
+  measurement was acted on; it now ships as the centre of the band and of
+  the Monte Carlo, and **`base` is the seasonal median** — see *`base` is
+  the seasonal median now* below.
 - **deterministic** — `solve.solve_schedule`, one solve on the point curve.
   This is what the backtest used to score while the forecast shipped the
   rolling median, so **the published verdict was about a cousin of the
@@ -254,7 +258,7 @@ deterministic one.
 
 **Texas + New Mexico (the shipped footprint, 73.4 Bcf), 18 origins:**
 
-| horizon | pairs | **rolling p50 (ships)** | deterministic | zero | persistence | seasonal |
+| horizon | pairs | **rolling p50 (band centre)** | deterministic | zero | persistence | seasonal |
 |---:|---:|---:|---:|---:|---:|---:|
 | 1 | 18 | 5.28 | 5.28 | 3.61 | 5.73 | **3.01** |
 | 2 | 18 | 4.52 | 4.79 | 3.09 | 5.39 | **2.80** |
@@ -267,7 +271,7 @@ deterministic one.
 
 **Texas only (19% of the asset; the explicit opt-out), 18 origins:**
 
-| horizon | pairs | **rolling p50 (ships)** | deterministic | zero | persistence | seasonal |
+| horizon | pairs | **rolling p50 (band centre)** | deterministic | zero | persistence | seasonal |
 |---:|---:|---:|---:|---:|---:|---:|
 | 1 | 18 | 2.53 | 2.53 | 2.16 | 2.74 | **1.85** |
 | 2 | 18 | 2.08 | 2.19 | 1.90 | 2.91 | **1.73** |
@@ -477,6 +481,12 @@ this section is for is to make the decision possible in full knowledge:
 > this fix wave — the `method` column of `net_storage_contract.csv` itself,
 > on the p05/p25/p75/p95 rows, which is the only file the pricing model
 > actually opens.
+>
+> All three are prose, and a consumer that checks `method` is non-empty and
+> then discards it reads none of them. The `band_status` column on the same
+> file is the machine-readable part: `degenerate`, `clamped_to_base` or
+> `rolling_intrinsic`, one value per period. It says whether there is a band
+> at all; it does not say the band is a 90% interval, because it is not.
 
 ### Level RMSE over the six-month path, in Bcf — compounding tells a gentler but still losing story
 
@@ -744,6 +754,95 @@ a shrunk schedule converges on zero, and zero is already 1.7 Bcf better.
 **This is a V2 decision, recorded here and not implemented, prototyped, or
 scheduled by this task.**
 
+## `base` is the seasonal median now
+
+The measurement above was acted on. **The contract's `base` is the seasonal
+median; every other scenario is still rolling intrinsic.**
+
+The reason is only that it is the better estimate: over the same 18
+point-in-time origins, the rolling p50 scores **4.87 Bcf change MAE** and the
+seasonal median **2.90**, and the seasonal median wins at every horizon on
+both footprints. A component whose headline number is the worse of two
+estimators it has already measured is publishing a preference, not a
+forecast.
+
+- **What the seasonal median is.** The median of the *published*
+  same-calendar-month changes, requiring at least two of them —
+  `benchmarks._forecast`'s own rule, now also reachable forward through
+  `benchmarks.seasonal_forecast`, so the number that ships and the number
+  the backtest scores come from one function. Strictly point-in-time: a
+  month enters only once the RRC had published it, and New Mexico only once
+  `assumed_publication` says the EIA had. At the 2026-11-11 as-of that is 91
+  known monthly changes, the last of them 2026-08, and 7–8 observations per
+  calendar month.
+- **Everything else is unchanged.** p05/p25/p75/p95, warm/cold/
+  high_production/low_production, the Monte Carlo and `s_net_paths.csv` are
+  all still rolling intrinsic. The LP is not deleted or down-weighted; it is
+  no longer the thing in the middle.
+- **`validated` stays `false`.** That flag tracks this component's
+  hypothesis — that a forward-curve-implied schedule predicts realized flows
+  better than a seasonal average — and the hypothesis lost. Publishing the
+  benchmark as `base` is a retreat to the better measured estimator, not a
+  model that beat its nulls; there is now no model in `base` at all. The
+  seasonal median's own margin is thin and in-sample besides: 2.90 Bcf
+  against forecasting zero change's 3.14 on these 18 origins (2.467 against
+  2.836 on the 64-origin bar above), measured on months that have already
+  happened and never on the six it is now being used to forecast.
+
+### The band had to be clamped to contain it
+
+Base and band now come from two different models, and nothing made the
+rolling band contain the seasonal base. On the live forecast it did not:
+
+```
+2026-12  base -0.76  rolling band [-10.49, -10.49]   base OUTSIDE
+2027-01  base -4.86  rolling band [ -7.94,  -7.94]   base OUTSIDE
+```
+
+Shipping that puts **`p05` above `base`**, which inverts what the scenario
+means for anything that reads the lower tail as a downside. So the outer
+band is clamped to contain the base — `p05 = min(rolling_p05, base)`,
+`p95 = max(rolling_p95, base)`, and the same for `p25`/`p75` — the clamp is
+recorded in that row's `method`, and `p05 <= p25 <= base <= p75 <= p95` is
+asserted on every emitted row.
+
+The clamp only ever *widens*. The extra width is not new information about
+the future: it is the distance between two models' point estimates, so the
+0.702 measured coverage — which was measured on the unclamped band, on a
+different curve panel — describes the shipped band even less well than it
+did before. `summary.json` now carries both widths, labelled.
+
+### `band_status`, because a warning in prose is not readable by a consumer
+
+An integration review found that **17 of the 21 contract periods carried a
+completely degenerate band** (`p05 == p25 == base == p75 == p95`): all 14
+`day` rows, the `bom` row, and 2026-12 and 2027-01. A consumer that reads
+only `period_type == 'day'` rows therefore got a band with no spread at all,
+and a CVaR term over it collapses to the expectation. The same review found
+that the caveats this component writes into `method` are invisible to that
+consumer: it checks the column is non-empty and discards the content.
+
+`contract.py` allows extra columns after the core ones, so the file now
+carries a **`band_status`** column that can be branched on without parsing
+English:
+
+| value | meaning |
+|---|---|
+| `degenerate` | `p05 == p95` after clamping — no spread at all |
+| `clamped_to_base` | the clamp widened this period's band |
+| `rolling_intrinsic` | an unmodified rolling band |
+
+On the current run that is **19 `clamped_to_base`, 2 `rolling_intrinsic`,
+0 `degenerate`** out of 21 periods — the 17 degenerate periods are gone,
+because seasonal and rolling disagree on every month. Read that as the
+ordering being repaired, not as risk being discovered: on **17 of the 21
+periods** — the `bom` row, all 14 `day` rows, 2026-12 and 2027-01 — the whole
+rolling band sat *below* the seasonal base, so the clamped band is
+**one-sided**: a downside spread, and `p75 == p95 == base` with no upside at
+all. `band_status` says `clamped_to_base`; it does not say the band is
+two-sided, and nothing here has made the front of the curve less degenerate
+than it really is.
+
 ## The forecast, and seven things the build turned up
 
 `python src/forecast.py runs/history/facility_history.csv runs/forecast` runs
@@ -754,20 +853,34 @@ Current output (curve of 2026-11-11, 300 paths), `S_net` in Bcf:
 
 | | Dec 26 | Jan 27 | Feb 27 | Mar 27 | Apr 27 | May 27 | total |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **median — ships as `base`** | −10.5 | −7.9 | −5.4 | +7.1 | +6.8 | +6.9 | † |
+| **seasonal median — ships as `base`** | **−0.8** | **−4.9** | **−4.1** | **+1.7** | **+2.7** | **+3.7** | −1.6 |
+| rolling intrinsic median (band centre, *not* `base`) | −10.5 | −7.9 | −5.4 | +7.1 | +6.8 | +6.9 | † |
 | mean | −10.5 | −7.9 | −3.5 | +3.8 | +4.5 | +3.5 | **−10.0** |
-| p05 … p95 | — | — | −5.4…+6.4 | −4.6…+7.1 | −6.2…+6.9 | −8.1…+7.1 | −27.9 … +8.1 |
-| *seasonal benchmark* | *−0.8* | *−4.9* | *−4.1* | *+1.7* | *+2.7* | *+3.7* | *−1.6* |
+| rolling p05 … p95, as simulated | — | — | −5.4…+6.4 | −4.6…+7.1 | −6.2…+6.9 | −8.1…+7.1 | −27.9 … +8.1 |
+| **shipped p05 … p95, after the clamp** | −10.5…−0.8 | −7.9…−4.9 | −5.4…+6.4 | −4.6…+7.1 | −6.2…+6.9 | −8.1…+7.1 | |
+| `band_status` | clamped | clamped | clamped | rolling | clamped | rolling | |
 
-† deliberately blank: the six monthly medians sum to −3.1 Bcf while the
-median of the summed paths is **−8.3 Bcf**. A median does not add up, which
-is the same caveat the level-RMSE metric carries above, and the reason the
-total is reported as a quantile of the path sums rather than a row sum.
+† deliberately blank: the six monthly rolling medians sum to −3.1 Bcf while
+the median of the summed paths is **−8.3 Bcf**. A median does not add up,
+which is the same caveat the level-RMSE metric carries above, and the reason
+the total is reported as a quantile of the path sums rather than a row sum.
+The seasonal row's −1.6 Bcf *is* a plain sum of six per-month medians and
+carries the same warning: it is not the median of any distribution of totals.
+
+The two medians are the same picture `monte_carlo.png` and
+`s_net_scenarios.png` now carry: the seasonal median is drawn on both, as a
+dashed series across the simulated decisions, so the distance between what a
+price-responsive optimiser would do and what operators have historically done
+is visible without opening a second file.
+
+The December and January bands above are the clamp doing its job and nothing
+more: their rolling bands are single points, so the shipped band runs from
+that point to the seasonal base and has no upside at all.
 
 The optimizer is far more aggressive than seasonality: sell into the winter
 strength and refill into the spring collapse. **This has now been measured —
-as the median published above, not as a deterministic cousin of it — and it
-loses.** See *Measurement*: the rolling p50's change forecasts are worse than
+as the rolling median in the table above, not as a deterministic cousin of
+it — and it loses, which is why that row is no longer `base`.** See *Measurement*: the rolling p50's change forecasts are worse than
 the seasonal median at every horizon on both footprints, and worse than
 forecasting zero change at every horizon but one — Texas-only horizon 3, by
 0.07 Bcf, which is smaller than the seed's own effect on the headline

@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from contract import CORE_COLUMNS, periods as contract_periods, write_forecast  # noqa: E402
 
 import charts
-from benchmarks import PERMIAN_TX, aggregate_inventory
+from benchmarks import PERMIAN_TX, aggregate_inventory, seasonal_forecast
 from curve import load_curve, strip_as_of
 from eia import parse_state_series
 from nowcast import fit_nowcast, parse_weekly_regional, regional_monthly_change
@@ -51,6 +51,62 @@ OUTER_BAND_NOTE = (
 INNER_BAND_NOTE = (
     "; the nominal 50% p25-p75 interval has NEVER been scored -- the "
     "backtest measures only p05/p95, so this pair has no measured coverage"
+)
+
+#: `base` is the seasonal median, not the rolling-intrinsic p50. Over 18
+#: point-in-time origins the rolling p50 scores 4.87 Bcf change MAE against
+#: the seasonal median's 2.90, so the seasonal median is simply the better
+#: estimate of what the basin will do. The band, the Monte Carlo and every
+#: other scenario remain rolling intrinsic, and this note is on the base row
+#: because the contract file is the only thing a consumer actually reads.
+BASE_METHOD = (
+    "seasonal median of the same-calendar-month changes published by the "
+    "as-of (>= 2 observations), Bcf/month / days-in-month -- NOT the "
+    "rolling-intrinsic p50, which scores 4.87 Bcf change MAE over 18 "
+    "point-in-time origins against this estimator's 2.90. Every other "
+    "scenario on this period is rolling intrinsic, so the band around this "
+    "base comes from a different model than the base does"
+)
+
+#: Base and band come from two different models, so nothing makes the rolling
+#: band contain the seasonal base -- and on the live forecast it does not:
+#: December's and January's rolling bands are single points well below their
+#: seasonal bases, which would put `p05` *above* `base` and invert what the
+#: scenario means for anything weighting that tail. The band is widened to
+#: contain the base, and the widening is recorded on the row it moved.
+CLAMP_NOTE = (
+    "; CLAMPED to contain base: the rolling {quantile} was {rolling:+.6f} "
+    "Bcf/d, on the far side of the seasonal base {base:+.6f}, which would "
+    "have put the band on the wrong side of the value it brackets"
+)
+
+#: Values of the `band_status` column, which exists because the warnings
+#: above are free text: an integration review found the consumer checks
+#: `method` is non-empty and discards the content. `contract.py` permits
+#: extra columns after the core ones, and this is one that can be branched
+#: on without parsing English.
+DEGENERATE = "degenerate"            # p05 == p95 after the clamp: no spread
+CLAMPED_TO_BASE = "clamped_to_base"  # the clamp widened this period's band
+ROLLING_BAND = "rolling_intrinsic"   # an unmodified rolling band
+
+#: Change MAE in Bcf, `backtest.score` over 18 point-in-time origins /
+#: 102 origin-horizon pairs (2024-12..2026-05, one seed), on the full Texas
+#: + New Mexico footprint. These two numbers are the entire reason `base` is
+#: the seasonal median and the band is not.
+SEASONAL_MAE_BCF = 2.90
+ROLLING_P50_MAE_BCF = 4.87
+MAE_PROVENANCE = (
+    "Change MAE in Bcf over the same 18 point-in-time origins / 102 "
+    "origin-horizon pairs (2024-12..2026-05, one seed), full Texas + New "
+    "Mexico footprint, from backtest.score(method='rolling') and the "
+    "benchmarks scored beside it. Neither series below has been scored on "
+    "its own delivery months, which have not happened. For reference on the "
+    "same sample, forecasting zero change scores 3.14 Bcf: the seasonal "
+    "median beats that and the rolling p50 does not. `validated` stays "
+    "false regardless -- it tracks whether this component's optimizer beat "
+    "a seasonal average, and it did not. Publishing the seasonal median as "
+    "`base` is a retreat to the better measured estimator, not a validation "
+    "of anything, and there is now no model in `base` at all."
 )
 
 
@@ -126,11 +182,16 @@ def build(history, as_of, paths=PATHS, seed=SEED, data_dir=DATA):
     scenarios, levels = rolling_intrinsic(
         curve, asset, factors, ratchets, paths=paths, seed=seed
     )
+    # The contract's `base`, and the only thing on it that is not rolling
+    # intrinsic: the seasonal median over the same delivery months, strictly
+    # point-in-time at this as-of and on the same Texas + New Mexico
+    # footprint as the inventory above.
+    seasonal = seasonal_forecast(history, curve.index, as_of, extra=new_mexico)
     return dict(
         inventory=inventory, nowcast=nowcast, gap=gap, curve=curve, asset=asset,
         factors=factors, ratchets=ratchets, caps=caps,
         deterministic=deterministic, scenarios=scenarios, levels=levels,
-        as_of=as_of, tidy=tidy, paths=paths, seed=seed,
+        seasonal=seasonal, as_of=as_of, tidy=tidy, paths=paths, seed=seed,
     )
 
 
@@ -161,16 +222,99 @@ def _month_key(period: str) -> int:
     return year * 12 + month
 
 
-def to_contract(native: pd.DataFrame, today) -> pd.DataFrame:
+def _seasonal_bcf(seasonal) -> dict:
+    """The seasonal median keyed by "YYYY-MM", in Bcf/month.
+
+    Accepts whatever `benchmarks.seasonal_forecast` returns (a Series on a
+    `PeriodIndex`) or a plain mapping, so a caller never has to match an
+    index type to publish a base.
+    """
+    return {
+        pd.Period(month, freq="M").strftime("%Y-%m"): float(value)
+        for month, value in dict(seasonal).items()
+    }
+
+
+def _band(src: dict, base: float):
+    """One period's rolling band, and the same band widened to contain `base`.
+
+    The rolling quantiles are preferred, with `worst`/`best` as a fallback
+    when a quantile is absent and `base` itself as the last resort. The
+    clamp is `p05 = min(rolling_p05, base)` and `p95 = max(rolling_p95,
+    base)`, and likewise for the inner pair: the band may only ever get
+    wider, never narrower, so a clamped band still contains everything the
+    rolling simulation put in it.
+    """
+    rolling = {}
+    for quantile, fallback in (("p05", "worst"), ("p25", None), ("p75", None), ("p95", "best")):
+        if quantile in src:
+            rolling[quantile] = src[quantile]
+        elif fallback is not None and fallback in src:
+            rolling[quantile] = src[fallback]
+        else:
+            rolling[quantile] = base
+    clamped = {
+        "p05": min(rolling["p05"], base),
+        "p25": min(rolling["p25"], base),
+        "p75": max(rolling["p75"], base),
+        "p95": max(rolling["p95"], base),
+    }
+    return rolling, clamped
+
+
+def _band_status(clamped: dict, widened: set) -> str:
+    """What a consumer needs to know about this period's band, in one word."""
+    if round(clamped["p05"], 6) == round(clamped["p95"], 6):
+        return DEGENERATE
+    return CLAMPED_TO_BASE if widened else ROLLING_BAND
+
+
+def _check_band_ordering(rows: list) -> None:
+    """Enforce `p05 <= p25 <= base <= p75 <= p95` on every emitted row.
+
+    The invariant holds by construction once the band is clamped around a
+    well-ordered rolling band, so a violation here means the native
+    quantiles themselves are out of order -- which must stop the run rather
+    than ship a `p05` that is not a downside.
+    """
+    order = ("p05", "p25", "base", "p75", "p95")
+    by_period = {}
+    for row in rows:
+        by_period.setdefault(row["period"], {})[row["scenario"]] = row["value"]
+    for period, values in by_period.items():
+        emitted = [values[scenario] for scenario in order]
+        if any(low > high for low, high in zip(emitted, emitted[1:])):
+            raise ValueError(
+                f"to_contract: {period} violates p05 <= p25 <= base <= p75 <= "
+                f"p95 -- got {dict(zip(order, emitted))} Bcf/d. A p05 above "
+                "base is not a downside scenario, and anything weighting that "
+                "tail would read it as one."
+            )
+
+
+def to_contract(native: pd.DataFrame, today, seasonal) -> pd.DataFrame:
     """Reshape the native long-format forecast (one row per month per
     mean/worst/best/p05/p25/p50/p75/p95 scenario, value in Bcf/month) onto
     the shared nine-scenario contract, for the balance-of-month + 6-month +
     14-day horizon as of `today`.
 
     Bcf/month is converted to Bcf/d by dividing by the days in that delivery
-    month. p50 maps onto `base`; the real p05/p25/p75/p95 quantiles are
-    preferred, with `worst`/`best` used only as a fallback when a quantile
-    is absent. Net storage has no weather or production scenario, so
+    month. `base` is the **seasonal median** `seasonal` carries, in
+    Bcf/month per delivery month -- measured at 2.90 Bcf change MAE against
+    the rolling-intrinsic p50's 4.87 over 18 point-in-time origins, which is
+    the whole reason it is here. Every other scenario stays rolling
+    intrinsic: the real p05/p25/p75/p95 quantiles are preferred, with
+    `worst`/`best` used only as a fallback when a quantile is absent.
+
+    Because base and band come from two different models, the band is
+    widened where it would not otherwise contain the base (see `_band`), the
+    widening is recorded in `method`, and the resulting
+    `p05 <= p25 <= base <= p75 <= p95` ordering is asserted on every row.
+    Each row also carries a `band_status` column -- `degenerate`,
+    `clamped_to_base` or `rolling_intrinsic` -- after the core contract
+    columns, for consumers that cannot parse a free-text caveat.
+
+    Net storage has no weather or production scenario, so
     warm/cold/high_production/low_production repeat `base` and say so in
     `method`. Where the native forecast has no row for a required period,
     the nearest available native month is used instead and that fill is
@@ -178,6 +322,7 @@ def to_contract(native: pd.DataFrame, today) -> pd.DataFrame:
     """
     native = native.copy()
     native["period"] = native["month"].apply(lambda m: pd.Period(m, freq="M").strftime("%Y-%m"))
+    seasonal_bcf = _seasonal_bcf(seasonal)
 
     issued_at = str(native["issued"].iloc[0]) if "issued" in native.columns and len(native) else today.isoformat()
     source_vintage = (
@@ -188,15 +333,20 @@ def to_contract(native: pd.DataFrame, today) -> pd.DataFrame:
     for period in sorted(native["period"].unique(), key=_month_key):
         by_scenario = native[native.period == period].set_index("scenario")["value"]
         days = pd.Period(period, freq="M").days_in_month
-        values = {}
-        if "p50" not in by_scenario.index:
-            raise ValueError(f"to_contract: native forecast for {period!r} has no p50 scenario")
-        values["base"] = float(by_scenario["p50"]) / days
-        for quantile, fallback in (("p05", "worst"), ("p25", None), ("p75", None), ("p95", "best")):
+        median = seasonal_bcf.get(period, float("nan"))
+        if not pd.notna(median):
+            raise ValueError(
+                f"to_contract: no seasonal median for {period!r} (fewer than "
+                "two same-calendar-month observations published, or the month "
+                "was not asked for). `base` is the seasonal median; falling "
+                "back to the rolling p50 would publish the estimator that "
+                "lost -- 4.87 Bcf change MAE against 2.90 -- under the "
+                "winner's label."
+            )
+        values = {"base": median / days}
+        for quantile in ("p05", "p25", "p75", "p95", "worst", "best"):
             if quantile in by_scenario.index:
                 values[quantile] = float(by_scenario[quantile]) / days
-            elif fallback is not None and fallback in by_scenario.index:
-                values[quantile] = float(by_scenario[fallback]) / days
         per_period[period] = values
 
     available = sorted(per_period, key=_month_key)
@@ -209,6 +359,7 @@ def to_contract(native: pd.DataFrame, today) -> pd.DataFrame:
 
     rows = []
     monthly_scenarios = {}
+    monthly_status = {}
     for _, hrow in month_rows.iterrows():
         period = hrow.period
         if period in per_period:
@@ -223,23 +374,36 @@ def to_contract(native: pd.DataFrame, today) -> pd.DataFrame:
             )
 
         base = src["base"]
+        rolling, band = _band(src, base)
+        widened = {
+            quantile for quantile, value in band.items()
+            if round(value, 6) != round(rolling[quantile], 6)
+        }
+        clamp_note = {
+            quantile: CLAMP_NOTE.format(
+                quantile=quantile, rolling=rolling[quantile], base=base
+            ) if quantile in widened else ""
+            for quantile in band
+        }
         scenarios = {
-            "base": (base, "p50 quantile, Bcf/month / days-in-month" + fill_note),
-            "p05": (src.get("p05", base), "p05 quantile (or worst-case fallback)" + OUTER_BAND_NOTE + fill_note),
-            "p25": (src.get("p25", base), "p25 quantile" + INNER_BAND_NOTE + fill_note),
-            "p75": (src.get("p75", base), "p75 quantile" + INNER_BAND_NOTE + fill_note),
-            "p95": (src.get("p95", base), "p95 quantile (or best-case fallback)" + OUTER_BAND_NOTE + fill_note),
+            "base": (base, BASE_METHOD + fill_note),
+            "p05": (band["p05"], "p05 quantile (or worst-case fallback)" + OUTER_BAND_NOTE + clamp_note["p05"] + fill_note),
+            "p25": (band["p25"], "p25 quantile" + INNER_BAND_NOTE + clamp_note["p25"] + fill_note),
+            "p75": (band["p75"], "p75 quantile" + INNER_BAND_NOTE + clamp_note["p75"] + fill_note),
+            "p95": (band["p95"], "p95 quantile (or best-case fallback)" + OUTER_BAND_NOTE + clamp_note["p95"] + fill_note),
             "warm": (base, "net storage has no weather scenario; repeats base" + fill_note),
             "cold": (base, "net storage has no weather scenario; repeats base" + fill_note),
             "high_production": (base, "net storage has no production scenario; repeats base" + fill_note),
             "low_production": (base, "net storage has no production scenario; repeats base" + fill_note),
         }
         monthly_scenarios[period] = scenarios
+        monthly_status[period] = _band_status(band, widened)
         for scenario, (value, method) in scenarios.items():
             rows.append(dict(
                 component="NetStorage", period=period, period_type=hrow.period_type,
                 scenario=scenario, value=round(float(value), 6), node="permian",
                 issued_at=issued_at, source_vintage=source_vintage, method=method,
+                band_status=monthly_status[period],
             ))
 
     for _, hrow in day_rows.iterrows():
@@ -250,9 +414,81 @@ def to_contract(native: pd.DataFrame, today) -> pd.DataFrame:
                 scenario=scenario, value=round(float(value), 6), node="permian",
                 issued_at=issued_at, source_vintage=source_vintage,
                 method=method + f"; repeats owning month {owning_month} (no daily resolution)",
+                band_status=monthly_status[owning_month],
             ))
 
-    return pd.DataFrame(rows, columns=list(CORE_COLUMNS))
+    _check_band_ordering(rows)
+    return pd.DataFrame(rows, columns=list(CORE_COLUMNS) + ["band_status"])
+
+
+def band_shape(frame: pd.DataFrame) -> dict:
+    """How much band each contract period actually has, counted per period.
+
+    `band_status` says whether the clamp fired; it does not say the result
+    is two-sided. Where the whole rolling band sat on one side of the
+    seasonal base, the clamped band has a spread on that side and sits
+    exactly on the base on the other, and a summary reporting only
+    "degenerate: 0" would read as though every period now carried risk in
+    both directions.
+    """
+    per_period = frame.pivot_table(index="period", columns="scenario", values="value")
+    return dict(
+        periods=len(per_period),
+        counts={
+            str(status): int(count)
+            for status, count in frame.drop_duplicates("period")
+            .band_status.value_counts().items()
+        },
+        no_upside_periods=int(
+            ((per_period.p75 == per_period.base) & (per_period.p95 == per_period.base)).sum()
+        ),
+        no_downside_periods=int(
+            ((per_period.p25 == per_period.base) & (per_period.p05 == per_period.base)).sum()
+        ),
+    )
+
+
+def published_series(seasonal, table) -> dict:
+    """The two series this component publishes, labelled, with their MAEs.
+
+    `summary.json` used to carry one series and one verdict. It now has to
+    carry two estimators from two different models -- the seasonal median
+    that ships as `base` and the rolling-intrinsic p50 that ships as none of
+    the contract's scenarios -- and a reader who has to guess which MAE
+    belongs to which has been told nothing.
+    """
+    months = list(table.index)
+    missing = [str(month) for month in months if month not in seasonal.index]
+    if missing:
+        raise ValueError(
+            f"published_series: no seasonal median for {missing}, which the "
+            "rolling table does cover. Two series published side by side on "
+            "different months read as a disagreement that is really a "
+            "misalignment."
+        )
+    return dict(
+        mae_note=MAE_PROVENANCE,
+        base=dict(
+            label="seasonal median of the same-calendar-month changes "
+                  "published by the as-of (>= 2 observations)",
+            ships_as="the contract's `base` scenario, and the warm/cold/"
+                     "high_production/low_production rows that repeat it",
+            change_mae_bcf=SEASONAL_MAE_BCF,
+            bcf_per_month={
+                str(month): round(float(seasonal[month]), 3) for month in months
+            },
+        ),
+        rolling_intrinsic_p50=dict(
+            label="median across the rolling-intrinsic simulated schedules",
+            ships_as="nothing on the contract -- it was `base` until this "
+                     "change; the p05/p25/p75/p95 band, the Monte Carlo and "
+                     "every non-base scenario remain rolling intrinsic",
+            change_mae_bcf=ROLLING_P50_MAE_BCF,
+            bcf_per_month={
+                str(month): round(float(table["p50"][month]), 3) for month in months
+            },
+        ),
+    )
 
 
 def _parser():
@@ -281,8 +517,17 @@ def main():
     native = _long_format(table, as_of, built["tidy"].as_of.max())
     native.to_csv(args.output / "s_net.csv", index=False)
 
-    # The shared contract file the balance consumes, in Bcf/d.
-    contract_frame = to_contract(native, as_of.date())
+    # The shared contract file the balance consumes, in Bcf/d. `base` is the
+    # seasonal median; the band around it is rolling intrinsic.
+    contract_frame = to_contract(native, as_of.date(), built["seasonal"])
+    shape = band_shape(contract_frame)
+    # The band as shipped, in Bcf/month: the simulated band widened to
+    # contain the seasonal base, which is what `to_contract` writes out.
+    base_bcf = built["seasonal"].reindex(table.index)
+    shipped_width = (
+        pd.concat([table["p95"], base_bcf], axis=1).max(axis=1)
+        - pd.concat([table["p05"], base_bcf], axis=1).min(axis=1)
+    )
     write_forecast(contract_frame, args.output / "net_storage_contract.csv")
     table.to_csv(args.output / "s_net_wide.csv")
     built["scenarios"].to_csv(args.output / "s_net_paths.csv", index=False)
@@ -328,12 +573,37 @@ def main():
             p95=round(float(built["scenarios"].sum(axis=1).quantile(0.95)), 2),
         ),
         contract_rows=len(contract_frame),
+        published_series=published_series(built["seasonal"], table),
+        band_status_periods=dict(
+            **shape,
+            note=(
+                "One entry per contract period (balance-of-month + 6 months + "
+                "14 days = 21), counted on the shipped file's own "
+                "`band_status` column. `clamped_to_base` means the rolling "
+                "band did not contain the seasonal base and was widened to "
+                "it; `degenerate` means p05 == p95 even after that, so the "
+                "period carries no storage risk at all. Before this change "
+                "17 of the 21 periods were fully degenerate -- all 14 day "
+                "rows, the bom row and 2026-12/2027-01 -- which matters "
+                "because a consumer reading only `period_type == 'day'` got "
+                "a band with no spread in it. "
+                "`no_upside_periods` / `no_downside_periods` are the ones "
+                "the clamp leaves ONE-SIDED: the whole rolling band sat on "
+                "one side of the seasonal base, so the clamped band has a "
+                "spread on that side and p75 == p95 == base (or p05 == p25 "
+                "== base) on the other. Those periods are not `degenerate` "
+                "and they are not two-sided either."
+            ),
+        ),
         validated=False,
         note="Measured -- as the model that actually ships, at this exact "
-             "configuration -- and it lost. backtest.score(method='rolling') "
+             "configuration -- and it lost, which is why `base` is no longer "
+             "its median. backtest.score(method='rolling') "
              "over 18 origins / 102 origin-horizon pairs (2024-12..2026-05, "
-             "one and a half storage cycles, one seed) scores the p50 "
-             "published below at 4.87 Bcf change MAE on the full Texas + New "
+             "one and a half storage cycles, one seed) scores the "
+             "rolling-intrinsic p50 -- published under `published_series` "
+             "above, and no longer the contract's `base` -- at 4.87 Bcf "
+             "change MAE on the full Texas + New "
              "Mexico footprint (4.78 excluding horizon 1, which cannot differ "
              "between the two methods by construction). That beats the "
              "deterministic LP this component used to score, 5.45 / 5.48 -- "
@@ -381,11 +651,28 @@ def main():
                 float((table["p95"] - table["p05"]).mean()), 3
             ),
             live_mean_p95_minus_p05_bcf_note=(
-                "A LIVE statistic -- the band published in this very run, "
-                "over its six delivery months -- not a backtest one. Every "
+                "A LIVE statistic -- the band this run's simulation produced, "
+                "over its six delivery months -- not a backtest one, and "
+                "BEFORE the clamp, so it is not the width of the band that "
+                "ships (see live_mean_shipped_p95_minus_p05_bcf). Every "
                 "other number in this block is measured on the backtest "
                 "panel, and the backtest's own overall mean width (8.924 "
                 "Bcf) is close enough to this to be mistaken for it."
+            ),
+            live_mean_shipped_p95_minus_p05_bcf=round(
+                float(shipped_width.mean()), 3
+            ),
+            live_mean_shipped_p95_minus_p05_bcf_note=(
+                "The width of the band actually written to "
+                "net_storage_contract.csv, after it is widened to contain the "
+                "seasonal base. It is wider than the simulated band above, "
+                "and that extra width is NOT new information about the "
+                "future: it is the distance between two models' point "
+                "estimates, which the clamp folds into the band so that p05 "
+                "stays below base and p95 above it. Read it as a repair of "
+                "the ordering, not as a measured interval -- and note that "
+                "the 0.702 coverage above was measured on the unclamped "
+                "band, so it does not describe this one either."
             ),
             backtest_mean_p95_minus_p05_bcf=dict(
                 overall=8.924, excluding_horizon_1=10.84,
@@ -395,7 +682,8 @@ def main():
     (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 
     charts.scenario_fan(
-        built["scenarios"], built["curve"], args.output / "s_net_scenarios.png"
+        built["scenarios"], built["curve"], args.output / "s_net_scenarios.png",
+        built["seasonal"],
     )
     # The seed `build` actually drew with, not the module default: a
     # non-default `--seed` would otherwise desync the chart from the
@@ -406,7 +694,7 @@ def main():
     )
     charts.monte_carlo(
         simulated, built["curve"], built["levels"], built["scenarios"],
-        args.output / "monte_carlo.png",
+        args.output / "monte_carlo.png", built["seasonal"],
     )
     print(json.dumps(summary, indent=2))
 

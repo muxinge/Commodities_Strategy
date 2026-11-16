@@ -110,6 +110,51 @@ def _inventory_change(history, fields, extra=None):
     return inventory, published, change
 
 
+def _published_through(inventory, published, extra):
+    """Publication dates for the combined series, held back by the slower
+    of the two sources when `extra` is present."""
+    if extra is None:
+        return published
+    return pd.concat(
+        [published, assumed_publication(inventory.index)], axis=1
+    ).max(axis=1)
+
+
+def _known_changes(change, published, as_of):
+    """The monthly changes an observer at `as_of` had actually been shown."""
+    return change[[
+        month
+        for month in change.index
+        if month in published.index and published[month] <= as_of
+    ]]
+
+
+def seasonal_forecast(history, months, as_of, fields=PERMIAN_TX, extra=None):
+    """The seasonal benchmark pointed forward, in Bcf per delivery month.
+
+    `score_benchmarks` evaluates this same rule -- the median of the changes
+    already *published* for the same calendar month, and only where at least
+    two of them exist -- at past origins. This is the identical rule applied
+    to delivery months that have not happened yet, which is what the live
+    forecast ships as the contract's `base`. Both read `_forecast`, so the
+    scored benchmark and the published base cannot drift apart.
+
+    Strictly point-in-time: a month enters only once `published` (or, for
+    `extra`, `assumed_publication`) says it was knowable by `as_of`. Months
+    with fewer than two same-calendar-month observations come back NaN
+    rather than as a single stale reading.
+    """
+    inventory, published, change = _inventory_change(history, fields, extra=extra)
+    known = _known_changes(
+        change, _published_through(inventory, published, extra), as_of
+    )
+    months = pd.PeriodIndex(months, freq="M")
+    return pd.Series(
+        [_forecast(known, month, "seasonal") for month in months],
+        index=months, dtype=float, name="seasonal_bcf",
+    )
+
+
 def score_benchmarks(history, fields=PERMIAN_TX, horizons=HORIZONS, extra=None):
     """Rolling-origin benchmark forecasts of the monthly change, in Bcf.
 
@@ -117,20 +162,11 @@ def score_benchmarks(history, fields=PERMIAN_TX, horizons=HORIZONS, extra=None):
     model would have predicted using only reports published by the origin.
     """
     inventory, published, change = _inventory_change(history, fields, extra=extra)
-    if extra is not None:
-        # Hold the whole combined series back by whichever source is slower.
-        published = pd.concat(
-            [published, assumed_publication(inventory.index)], axis=1
-        ).max(axis=1)
+    published = _published_through(inventory, published, extra)
     rows = []
     for origin in inventory.index:
         as_of = pd.Timestamp(origin.to_timestamp(), tz="UTC")
-        knowable = [
-            month
-            for month in change.index
-            if month in published.index and published[month] <= as_of
-        ]
-        known = change[knowable]
+        known = _known_changes(change, published, as_of)
         if len(known) < MIN_HISTORY:
             continue
         for horizon in horizons:

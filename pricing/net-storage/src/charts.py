@@ -9,6 +9,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 
 SURFACE = "#fcfcfb"
 INK = "#0b0b0b"
@@ -182,11 +183,37 @@ def trajectory(inventory, projections, path):
     plt.close(figure)
 
 
-def scenario_fan(scenarios, curve, path):
-    """S_net distribution per delivery month, with the Waha curve beneath."""
+def _aligned(series, months):
+    """`series` on the chart's own delivery months, in their order.
+
+    Reindexed rather than taken positionally: the seasonal median and the
+    simulated scenarios are built by different code paths, and a chart whose
+    whole point is to compare them must not line December up against May
+    because one of them arrived sorted differently.
+    """
+    values = pd.Series(series).reindex(months)
+    if values.isna().any():
+        missing = [str(m) for m in months[values.isna()]]
+        raise ValueError(
+            f"seasonal median has no value for {missing}; it cannot be drawn "
+            "against the scenarios on those months"
+        )
+    return values.to_numpy(dtype=float)
+
+
+def scenario_fan(scenarios, curve, path, seasonal):
+    """S_net distribution per delivery month, with the Waha curve beneath.
+
+    `seasonal` is the seasonal median in Bcf per delivery month -- what the
+    contract ships as `base`. It is drawn against the rolling-intrinsic
+    distribution, which is everything else on the chart, because the two
+    come from different models and the distance between them is the single
+    most important thing to see here.
+    """
     figure, (top, bottom) = _figure(rows=2, height=3.2)
     months = [str(m) for m in scenarios.columns]
     x = np.arange(len(months))
+    seasonal_values = _aligned(seasonal, scenarios.columns)
     bands = [(0.05, 0.95, 0.18), (0.25, 0.75, 0.34)]
     for low, high, alpha in bands:
         top.fill_between(
@@ -196,14 +223,18 @@ def scenario_fan(scenarios, curve, path):
         )
     top.plot(x, scenarios.median().to_numpy(), color=SERIES[0], linewidth=2.0,
              marker="o", markersize=5, markeredgecolor=SURFACE, markeredgewidth=1.0,
-             label="median", zorder=3)
+             label="rolling intrinsic median", zorder=3)
+    top.plot(x, seasonal_values, color=SERIES[1], linewidth=2.4, linestyle="--",
+             marker="s", markersize=5, markeredgecolor=SURFACE, markeredgewidth=1.0,
+             label="seasonal median — ships as base", zorder=4)
     top.axhline(0, color=MUTED, linewidth=1)
     top.set_xticks(x)
     top.set_xticklabels(months)
-    _style(top, "Net storage scenarios from rolling intrinsic",
+    _style(top, "Net storage scenarios from rolling intrinsic, against the "
+                "seasonal median that ships as `base`",
            "Bcf  (+ injection / − withdrawal)")
     top.legend(frameon=False, fontsize=8.5, labelcolor=MUTED, loc="lower right",
-               handlelength=1.4, ncol=3)
+               handlelength=1.4, ncol=2)
 
     bottom.plot(x, np.asarray(curve, dtype=float), color=SERIES[1], linewidth=2.0,
                 marker="o", markersize=5, markeredgecolor=SURFACE, markeredgewidth=1.0)
@@ -217,19 +248,27 @@ def scenario_fan(scenarios, curve, path):
     figure.tight_layout()
     figure.savefig(path, dpi=150, facecolor=SURFACE)
     plt.close(figure)
+    return figure
 
 
-def monte_carlo(simulated, curve, levels, scenarios, path, show=160):
+def monte_carlo(simulated, curve, levels, scenarios, path, seasonal, show=160):
     """The simulation itself: curves drawn, inventory paths, decisions taken.
 
     Individual paths rather than a fan, because the interesting feature is
     that the price paths spread widely while the schedules cluster on a
     handful of constraint boundaries.
+
+    The decisions panel carries the seasonal median -- the contract's `base`
+    -- across the simulated decisions, which are the band and every other
+    scenario. That is the price-responsive optimiser against what operators
+    have historically done, in one picture, and the gap is the reason `base`
+    is not the simulation's own median.
     """
     figure, (top, middle, bottom) = _figure(rows=3, height=3.0)
     months = [str(m) for m in scenarios.columns]
     x = np.arange(len(months))
     drawn = min(show, simulated.shape[0])
+    seasonal_values = _aligned(seasonal, scenarios.columns)
 
     # `-2`, not `-1`: `rolling_intrinsic` reads `drawn[path, step, step:]`
     # for `step` in `0 .. months - 1`, so the last rebalance row on the
@@ -268,12 +307,28 @@ def monte_carlo(simulated, curve, levels, scenarios, path, show=160):
         values = scenarios[month].to_numpy()
         jitter = position + rng.uniform(-0.22, 0.22, len(values))
         bottom.scatter(jitter, values, s=9, color=SERIES[0], alpha=0.25,
-                       edgecolors="none", zorder=2)
+                       edgecolors="none", zorder=2,
+                       label="simulated decision" if position == 0 else None)
+    bottom.plot(x, scenarios.median().to_numpy(), color=INK, linewidth=2.0,
+                marker="o", markersize=5, markeredgecolor=SURFACE,
+                markeredgewidth=1.0, label="rolling intrinsic median", zorder=3)
+    bottom.plot(x, seasonal_values, color=SERIES[1], linewidth=2.4,
+                linestyle="--", marker="s", markersize=5,
+                markeredgecolor=SURFACE, markeredgewidth=1.0,
+                label="seasonal median — ships as base", zorder=4)
     bottom.axhline(0, color=MUTED, linewidth=1)
     bottom.set_xticks(x)
     bottom.set_xticklabels(months)
     _style(bottom, "Decisions taken — clustered on rate limits, not spread "
-                   "smoothly", "S_net, Bcf")
+                   "smoothly — against the seasonal median that ships as "
+                   "`base`", "S_net, Bcf")
+    # Headroom first, so the legend sits above the decisions rather than on
+    # top of the cluster the panel exists to show.
+    low, high = bottom.get_ylim()
+    bottom.set_ylim(low, high + 0.28 * (high - low))
+    bottom.legend(frameon=False, fontsize=8.5, labelcolor=MUTED,
+                  loc="upper left", handlelength=1.4, ncol=2)
     figure.tight_layout()
     figure.savefig(path, dpi=150, facecolor=SURFACE)
     plt.close(figure)
+    return figure
