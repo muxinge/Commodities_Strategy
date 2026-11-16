@@ -610,8 +610,8 @@ this paragraph.
 
 **The two panels share zero delivery months.** Not a subset, not an overlap
 — disjoint. The live drop is the six *newest* contracts, the backtest drop
-is the 23 that have already delivered or are delivering now, and the live
-one did not exist when any scored origin was taken. So the scored figures
+is the 23 that have already delivered or are delivering now, and does not
+contain the live six at all. So the scored figures
 are a statement about the *method*, measured on a curve panel roughly 2.3×
 more volatile than the one the published forecast was actually simulated
 on, with a term structure of a different shape. (Volatilities are daily
@@ -756,7 +756,7 @@ Current output (curve of 2026-11-11, 300 paths), `S_net` in Bcf:
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **median — ships as `base`** | −10.5 | −7.9 | −5.4 | +7.1 | +6.8 | +6.9 | † |
 | mean | −10.5 | −7.9 | −3.5 | +3.8 | +4.5 | +3.5 | **−10.0** |
-| p05 … p95 | — | — | −5.4…+6.4 | −4.7…+7.1 | −6.2…+6.9 | −8.1…+7.1 | −27.9 … +8.1 |
+| p05 … p95 | — | — | −5.4…+6.4 | −4.6…+7.1 | −6.2…+6.9 | −8.1…+7.1 | −27.9 … +8.1 |
 | *seasonal benchmark* | *−0.8* | *−4.9* | *−4.1* | *+1.7* | *+2.7* | *+3.7* | *−1.6* |
 
 † deliberately blank: the six monthly medians sum to −3.1 Bcf while the
@@ -820,7 +820,7 @@ Seven things worth knowing, each of which changed the model:
    curve, before any shock is drawn. December is identical on all 300 paths
    by construction, exactly as horizon 1 is in the backtest. January is the
    genuine bang-bang case: its column *is* shocked at the rebalance that
-   commits it (cross-path sd 0.46 $/MMBtu) and the committed decision comes
+   commits it (cross-path sd 0.47 $/MMBtu) and the committed decision comes
    out the same anyway.
 6. **The zero floor broke the martingale property.** Flooring simulated
    prices at zero is one-sided, so it lifted the mean most on the cheap
