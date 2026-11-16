@@ -96,7 +96,7 @@ from benchmarks import (
 from curve import BLOOMBERG_DROP, strip_as_of
 from eia import parse_state_series
 from ratchets import estimate_ratchets, observed_rate_caps
-from rolling import rolling_intrinsic, scenario_table
+from rolling import PATHS, SEED, rolling_intrinsic, scenario_table
 from simulate import Factors, fit_factors
 from solve import Asset, solve_schedule
 
@@ -115,37 +115,15 @@ METHODS = ("deterministic", "rolling")
 #: to score the calibration that ships, not a tuning of it.
 N_FACTORS = 3
 
-#: `score(method="rolling", paths=...)`'s default, chosen by measurement
-#: rather than inherited from `forecast.PATHS` (300).
-#:
-#: `rolling_intrinsic` performs `paths x months` MILP solves *per origin*, so
-#: the whole 18-origin run is `paths x 108` solves -- at 300 paths that is
-#: 32,400 of them, and `solve.py` is pinned to a zero branch-and-bound gap,
-#: which it needs to be. What the run buys for that is a quantile, and a
-#: quantile of a bang-bang schedule settles early. Measured on the full
-#: Texas + New Mexico footprint, 18 origins, seed 0:
-#:
-#:     paths   change MAE   mean |p50|   wall clock
-#:        50       4.6123        4.996         156s
-#:       100       4.9189        5.073         276s
-#:       200       4.9005        5.148         539s
-#:       300       4.9926        5.149         589s
-#:
-#: 50 paths is visibly too few -- 0.3 Bcf off the cluster the other three
-#: form. From 100 on the scored MAE moves by at most 0.09 Bcf, against a
-#: 2.0 Bcf gap between this model and the best baseline, so the verdict does
-#: not turn on the path count. The magnitude statistic is what picks 200
-#: over 100: mean |p50| still moves 0.075 Bcf from 100 to 200 and then
-#: agrees with 300 to a thousandth. 200 is therefore the smallest count at
-#: which both statistics have settled, and a nine-minute run is one someone
-#: can afford to repeat -- a scored run nobody can re-run is its own
-#: failure.
-PATHS = 200
-
-#: Common random numbers across origins: every origin draws its shocks from
-#: this seed, so two origins' paths differ because their curves and
-#: calibrations differ, not because their draws did.
-SEED = 0
+#: `score(method="rolling", paths=..., seed=...)` defaults to `rolling.PATHS`
+#: and `rolling.SEED` -- the configuration `forecast.py` ships -- imported
+#: above rather than restated here. This module previously carried its own
+#: `PATHS = 200, SEED = 0` against the live path's 300/7, so the scored
+#: configuration was not the shipped one even once the scored *model* was.
+#: The two constants now have one home, in the module that runs the loop, and
+#: the ladder that sized them is recorded beside them there. A backtest is
+#: the one place where "close enough to what ships" is not a defensible
+#: default, so do not give this module a local copy again.
 
 #: The EIA New Mexico export `forecast.build` reads on the live path.
 NEW_MEXICO_HTML = Path(__file__).parent.parent / "tests" / "fixtures" / "eia-new-mexico.html"
@@ -509,6 +487,12 @@ def score(history, tidy, fields=PERMIAN_TX, horizons=HORIZONS, extra=DEFAULT_EXT
       so the backtest cannot drift from the live path's own definition of
       the median. `model_p05_bcf` and `model_p95_bcf` carry the band.
 
+    `paths` and `seed` default to `rolling.PATHS` and `rolling.SEED`, the
+    constants `forecast.py` ships, so the scored configuration is the
+    shipped configuration without the caller having to know either number.
+    A `paths` that cannot be simulated is refused rather than returning a
+    frame of NaNs.
+
     `extra` defaults to the New Mexico series the live path reads, so the
     scored footprint is the whole 73.4 Bcf asset; pass `extra=None` to
     score Texas alone, which is 19% of it.
@@ -528,6 +512,14 @@ def score(history, tidy, fields=PERMIAN_TX, horizons=HORIZONS, extra=DEFAULT_EXT
     """
     if method not in METHODS:
         raise ValueError(f"unknown method {method!r}: expected one of {list(METHODS)}")
+    # A zero, negative or fractional path count is not a smaller
+    # measurement, it is no measurement: `rolling_intrinsic` hands back a
+    # frame with no rows, every quantile of it is NaN, and `scorecard`
+    # reports `model = nan` behind a NumPy RuntimeWarning that a scripted
+    # run never sees. Checked for either method, so the argument means the
+    # same thing whichever one is asked for.
+    if paths != int(paths) or int(paths) < 1:
+        raise ValueError(f"paths must be a positive integer, got {paths!r}")
     horizons = sorted(int(h) for h in horizons)
     if horizons != list(range(1, len(horizons) + 1)):
         raise ValueError(f"horizons must be 1..n, got {horizons}")
@@ -717,7 +709,7 @@ def score(history, tidy, fields=PERMIAN_TX, horizons=HORIZONS, extra=DEFAULT_EXT
     frame.attrs["footprint"] = "texas" if extra is None else "texas+extra"
     frame.attrs["method"] = method
     # None rather than the arguments' values when they were not used, so a
-    # deterministic scorecard cannot be read as a 200-path one.
+    # deterministic scorecard cannot be read as a 300-path one.
     frame.attrs["paths"] = paths if method == "rolling" else None
     frame.attrs["seed"] = seed if method == "rolling" else None
     frame.attrs["inputs"] = inputs

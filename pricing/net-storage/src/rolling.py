@@ -31,6 +31,39 @@ from typing import NamedTuple
 from simulate import simulate_paths
 from solve import MMBTU_PER_BCF, Asset, default_salvage, solve_schedule
 
+#: **The shipped Monte Carlo configuration, and the single home for it.**
+#:
+#: `forecast.py` publishes the p50 across these paths and `backtest.py`
+#: scores it. Those two constants used to live separately -- 300/7 in
+#: `forecast`, 200/0 in `backtest` -- so the measured model was not the
+#: shipped one. They are defined here, where the loop that consumes them
+#: lives, and both import them; neither keeps its own copy, so they cannot
+#: drift apart again.
+#:
+#: `rolling_intrinsic` performs `paths x months` MILP solves per curve, at a
+#: zero branch-and-bound gap, so the count is a real cost: an 18-origin
+#: backtest is `paths x 108` solves. Measured on the full Texas + New Mexico
+#: footprint, 18 origins, seed 0:
+#:
+#:     paths   change MAE   mean |p50|   wall clock
+#:        50       4.6123        4.996         156s
+#:       100       4.9189        5.073         276s
+#:       200       4.9005        5.148         539s
+#:       300       4.9926        5.149         589s
+#:
+#: 50 paths is visibly too few -- 0.3 Bcf off the cluster the other three
+#: form. From 100 on the scored MAE moves by at most 0.09 Bcf, against a
+#: 2.0 Bcf gap between this model and the best baseline, so the verdict does
+#: not turn on the count. Note the ladder's direction: scoring at the
+#: shipped 300 is the *less* flattering end of it.
+PATHS = 300
+
+#: In the backtest this is common random numbers across origins: every
+#: origin draws its shocks from this seed, so two origins' paths differ
+#: because their curves and calibrations differ, not because their draws
+#: did. Only one seed has ever been run.
+SEED = 7
+
 
 def fixed_salvage(curve, asset):
     """`asset` with its salvage credit pinned from the full strip.
@@ -169,15 +202,15 @@ class Rebalance(NamedTuple):
     asset: Asset
 
 
-def rebalances(curve, asset, factors, ratchets=None, paths=200, seed=0,
+def rebalances(curve, asset, factors, ratchets=None, paths=PATHS, seed=SEED,
                simulate=None):
     """Yield every re-optimisation the rolling loop performs, in order.
 
     The loop itself, exposed so that something other than the committed
     decision can be read off it: `rolling_intrinsic` keeps the front row,
     `rebalance_increments` compares each plan with the one it replaced. A
-    generator rather than a list because a 200-path run over a six-month
-    strip is 1,200 solved schedules and no consumer needs them all at once.
+    generator rather than a list because a 300-path run over a six-month
+    strip is 1,800 solved schedules and no consumer needs them all at once.
     """
     simulate = simulate or simulate_paths
     months = list(curve.index)
@@ -202,7 +235,7 @@ def rebalances(curve, asset, factors, ratchets=None, paths=200, seed=0,
             inventory = float(schedule.inventory.iloc[0])
 
 
-def rolling_intrinsic(curve, asset, factors, ratchets, paths=200, seed=0,
+def rolling_intrinsic(curve, asset, factors, ratchets, paths=PATHS, seed=SEED,
                       simulate=None):
     """S_net per delivery month per path, in Bcf.
 
@@ -224,7 +257,7 @@ def rolling_intrinsic(curve, asset, factors, ratchets, paths=200, seed=0,
     )
 
 
-def rebalance_increments(curve, asset, factors, ratchets=None, paths=200, seed=0,
+def rebalance_increments(curve, asset, factors, ratchets=None, paths=PATHS, seed=SEED,
                          simulate=None):
     """Dollar value each rebalance adds by re-optimising the remaining plan.
 

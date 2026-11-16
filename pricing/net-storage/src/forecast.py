@@ -26,14 +26,12 @@ from curve import load_curve, waha_curve
 from eia import parse_state_series
 from nowcast import fit_nowcast, parse_weekly_regional, regional_monthly_change
 from ratchets import estimate_ratchets, observed_rate_caps
-from rolling import rolling_intrinsic, scenario_table
+from rolling import PATHS, SEED, rolling_intrinsic, scenario_table
 from simulate import fit_factors, simulate_paths
 from solve import Asset, solve_schedule
 
 FIXTURES = Path(__file__).parent.parent / "tests" / "fixtures"
 DATA = Path(__file__).parent.parent / "data"
-PATHS = 300
-SEED = 7
 
 
 def build(history, as_of, paths=PATHS, seed=SEED, data_dir=DATA):
@@ -247,15 +245,40 @@ def main():
         ),
         contract_rows=len(contract_frame),
         validated=False,
-        note="Measured and it lost: backtest.score over 18 origins / 102 "
-             "origin-horizon pairs (2024-12..2026-05) shows the LP schedule "
-             "losing to the seasonal median and to forecasting zero change "
-             "at every horizon, on both the Texas-only and the full Texas + "
-             "New Mexico footprint (zero/persistence/seasonal recomputed on "
-             "these same 18 origins -- not the previously published "
-             "2.836/4.113/2.467 Bcf figures, which are 64 origins / 369 "
-             "pairs, 2021-04..2026-07, a different sample). See README.md, "
-             "'Measurement: the LP against its own bar'.",
+        note="Measured -- as the model that actually ships, at this exact "
+             "configuration -- and it lost. backtest.score(method='rolling') "
+             "over 18 origins / 102 origin-horizon pairs (2024-12..2026-05, "
+             "one and a half storage cycles, one seed) scores the p50 "
+             "published below at 4.87 Bcf change MAE on the full Texas + New "
+             "Mexico footprint (4.78 excluding horizon 1, which cannot differ "
+             "between the two methods by construction). That beats the "
+             "deterministic LP this component used to score, 5.45 / 5.48 -- "
+             "the magnitude mechanism is real -- and still loses to "
+             "forecasting zero change (3.14) and to the seasonal median "
+             "(2.90) at every horizon, on both footprints. Baselines are "
+             "recomputed on these same 18 origins, not the previously "
+             "published 2.836/4.113/2.467 Bcf figures, which are 64 origins "
+             "/ 369 pairs, 2021-04..2026-07, a different sample. "
+             "`validated` flips on winning, not on having been measured. "
+             "See README.md, 'Measurement'.",
+        scenario_band=dict(
+            nominal_coverage=0.90,
+            measured_coverage=0.702,
+            measured_coverage_note=(
+                "Share of backtested target months with p05 <= actual <= p95, "
+                "excluding horizon 1 (where the band is a single point by "
+                "construction and coverage is therefore 0 by definition; "
+                "blended in, the figure is 0.578). 18 origins / 84 pairs, one "
+                "seed. p05/p95 are quantiles across simulated paths and must "
+                "NOT be described as a 90% interval: measured coverage is "
+                "70% against a nominal 90%, and the mean p95-p05 width widens "
+                "to 14.7 Bcf/month by horizon 6 against a mean realized "
+                "absolute monthly change of 3.14 Bcf."
+            ),
+            mean_p95_minus_p05_bcf=round(
+                float((table["p95"] - table["p05"]).mean()), 3
+            ),
+        ),
     )
     (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 

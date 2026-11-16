@@ -684,13 +684,54 @@ def test_an_unknown_method_is_refused():
                         method="handwave")
 
 
+@pytest.mark.parametrize("paths", [0, -1, 2.5])
+def test_a_path_count_that_cannot_be_simulated_is_refused(paths):
+    """`paths=0` used to return a full set of rows whose every `model_bcf`
+    was NaN, and a scorecard whose `model` was NaN, announced by nothing
+    but a NumPy RuntimeWarning: `rolling_intrinsic` hands back a frame with
+    no rows, and every quantile of no rows is NaN. A scripted caller sees a
+    scorecard, not a warning, so it reads as a measurement.
+
+    Refused for either method, so the argument means one thing however the
+    call is spelled -- a fractional count silently floors otherwise, and
+    `paths=2.5` is a request nobody can reproduce.
+    """
+    history = _synthetic_history(_seasonal_inventory())
+    with pytest.raises(ValueError, match="paths must be a positive integer"):
+        score_synthetic(history, DAILY_TIDY, method="rolling", paths=paths)
+    with pytest.raises(ValueError, match="paths must be a positive integer"):
+        score_synthetic(history, DAILY_TIDY, paths=paths)
+
+
+def test_the_scored_configuration_is_the_shipped_one():
+    """`backtest` scored 200 paths at seed 0 while `forecast` shipped 300 at
+    seed 7, so the measured configuration was not the shipped one even once
+    the measured *model* was. Both now read `rolling`'s constants, and this
+    fails if either module grows its own copy again.
+    """
+    import inspect
+
+    import backtest
+    import forecast
+    import rolling
+
+    assert (backtest.PATHS, backtest.SEED) == (rolling.PATHS, rolling.SEED)
+    assert (forecast.PATHS, forecast.SEED) == (rolling.PATHS, rolling.SEED)
+    defaults = inspect.signature(score).parameters
+    assert defaults["paths"].default == rolling.PATHS
+    assert defaults["seed"].default == rolling.SEED
+
+
 @real_data
 def test_the_deterministic_method_reproduces_the_published_figures(scored):
-    """The regression oracle. These are the figures the README publishes --
-    18 origins, 102 origin-horizon pairs, change MAE 5.448 Bcf against
-    zero 3.140, persistence 4.989 and seasonal 2.896 -- and they were
-    verified stable to twelve decimals under the solver's pinned
-    branch-and-bound gaps. If the rolling refactor moves them, it changed
+    """The regression oracle. These are the figures the README publishes in
+    its *deterministic* column -- 18 origins, 102 origin-horizon pairs,
+    change MAE 5.448 Bcf against zero 3.140, persistence 4.989 and seasonal
+    2.896 -- and they were verified stable to twelve decimals under the
+    solver's pinned branch-and-bound gaps. The headline is now the rolling
+    median, 4.87 Bcf at `rolling.PATHS`/`rolling.SEED`, which is a Monte
+    Carlo statistic and so is pinned by reproducibility from its seed rather
+    than by a literal here. If anything moves the numbers below, it changed
     the deterministic path, and that is a defect rather than a result.
     """
     assert len(scored) == 102
@@ -997,6 +1038,40 @@ def test_the_real_calibration_is_point_in_time_at_every_origin(rolling_sample, t
     # not merely a larger sample of the same one
     first = inputs.factors[min(inputs.factors)]
     assert full.volatility.mean() > 1.5 * first.volatility.mean()
+
+
+@real_data
+def test_the_real_rolling_calibration_is_the_one_fitted_on_the_visible_panel(
+    rolling_sample, tidy
+):
+    """Teeth on the test above, on the panel that matters.
+
+    The aggregates asserted there -- a monotone window, a first origin
+    under 200 observations, a full-panel volatility half again as large --
+    are all *survived* by a calibration fitted on a one-month-wider slice
+    while `factor_fit_through` goes on reporting the honest cutoff. That
+    mutation was run: 147 observations at the first origin become 168, the
+    window is still monotone, 168 is still under 200, and this file's real
+    look-ahead test still passed. Only the synthetic version of this test
+    caught it -- and the real panel is where both previous incarnations of
+    this defect class shipped in this project, so the sharp form belongs
+    here too and not only on a fixture.
+
+    So each origin's recorded `Factors` is compared against a fit
+    recomputed on exactly `tidy[tidy.as_of <= cutoff]`, which is a
+    statement about the sample the fit read rather than about the date a
+    column says it read to. `months=6` because every scored origin's strip
+    is six delivery months wide, which is the width `_rolling` calibrates.
+    """
+    inputs = rolling_sample.attrs["inputs"]
+    assert len(inputs.factors) == 18
+    for origin_month in sorted(inputs.factors):
+        cutoff = origin_month.to_timestamp(how="end")
+        expected = fit_factors(tidy[tidy.as_of <= cutoff], n_factors=3, months=6)
+        fitted = inputs.factors[origin_month]
+        assert fitted.observations == expected.observations, origin_month
+        assert np.array_equal(fitted.volatility, expected.volatility), origin_month
+        assert np.array_equal(fitted.components, expected.components), origin_month
 
 
 # --- The Bloomberg drop's known defect ----------------------------------
