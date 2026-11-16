@@ -4,7 +4,7 @@ Follows the MathWorks webinar's factor approach: estimate the covariance of
 daily curve returns, reduce it with PCA, and simulate. Three deliberate
 departures, all forced by the data:
 
-* Calibration is in *promptness* space -- months to delivery -- not in
+* Calibration is in *promptness* space -- distance to delivery -- not in
   calendar delivery months. The exports stagger: a contract quotes for
   roughly a year before delivery, so six *specific* delivery months rarely
   or never quote together, and on the full history they never do. A prompt
@@ -26,9 +26,10 @@ TRADING_DAYS_PER_MONTH = 21
 
 #: How many promptness levels to calibrate: the length of the strip the LP
 #: solves (`curve.strip_as_of`'s default `months`). Deeper levels are in the
-#: panel -- the real history reaches promptness 12 -- but each one added
+#: panel -- the full export history reaches level 12 -- but each one added
 #: costs joint observations, because a day only joins the window once every
-#: level it covers has quoted on it and on the day before.
+#: level it covers has quoted on it and on the day before: six levels gives
+#: 488 observations on that history, twelve gives 213.
 STRIP_MONTHS = 6
 
 
@@ -40,16 +41,18 @@ class Factors:
     folded in: they are the eigenvectors of `correlation * outer(vol, vol)`,
     each scaled by `sqrt(eigenvalue)`, so they are in price units per day
     and a simulator applies `shocks @ components` without multiplying by
-    `volatility` again. Column `i` is promptness `months[i]` -- months to
-    delivery, not a calendar month -- so a caller aligning a strip to these
-    loadings aligns by distance to delivery.
+    `volatility` again. Column `i` is promptness level `months[i]`: the
+    `months[i]`-th nearest forward delivery month quoted, not a calendar
+    month. `curve.strip_as_of` orders a strip the same way, nearest first,
+    so a caller aligns loadings to a strip position for position -- see
+    `promptness_panel` on rank versus month count.
     """
 
     components: np.ndarray      # (n_factors, N), promptness order, vol folded in
     volatility: np.ndarray      # per-promptness daily volatility, price units
     explained: float
     observations: int
-    months: pd.Index            # promptness, 1..N months to delivery
+    months: pd.Index            # promptness levels, 1..N
 
 
 def _waha_panel(tidy):
@@ -113,6 +116,16 @@ def promptness_panel(tidy):
     2025-07-16 it is 2025-08's. That is what makes a column comparable from
     one day to the next, and it is also why this panel must never be
     differenced down its rows -- see `fit_factors`.
+
+    Promptness is a *rank*, not a month count: level `k` is the k-th
+    nearest forward delivery month quoted that day, which is k months to
+    delivery only when the quoted strip runs contiguously from the prompt
+    month. A full exchange strip does; a hand-assembled set of exports need
+    not, and on this component's own thirteen (2026-12 through 2027-05)
+    level 1 is the 2026-12 contract on every day, six to thirteen months
+    out. Ranking is what lets such a panel calibrate at all -- and it is
+    the order `curve.strip_as_of` returns a strip in, so a loading lines up
+    with a solved strip position for position.
     """
     waha, _ = _waha_panel(tidy)
     quoted, promptness = _promptness_labels(waha)
