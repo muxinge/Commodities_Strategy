@@ -1,13 +1,18 @@
 """Monte Carlo simulation of the Waha forward curve.
 
 Follows the MathWorks webinar's factor approach: estimate the covariance of
-daily curve returns, reduce it with PCA, and simulate. Two deliberate
-departures, both forced by the data:
+daily curve returns, reduce it with PCA, and simulate. Three deliberate
+departures, all forced by the data:
 
+* Calibration is in *promptness* space -- months to delivery -- not in
+  calendar delivery months. The exports stagger: a contract quotes for
+  roughly a year before delivery, so six *specific* delivery months rarely
+  or never quote together, and on the full history they never do. A prompt
+  month, a prompt+1 and so on quote every day, which is the window a
+  covariance can actually be estimated on.
 * The webinar conditions the covariance on the front month, giving twelve
-  matrices. That needs years of curve history. All six Waha basis contracts
-  quote together on only ~136 days, so one covariance is all this data can
-  support.
+  matrices. That needs years of curve history. One covariance is all this
+  data can support.
 * Repeated prints are excluded. Deferred basis months repeat for days at a
   time, and counting those as zero moves biases volatility down -- which would
   understate how much the schedule can move.
@@ -19,55 +24,146 @@ import pandas as pd
 
 TRADING_DAYS_PER_MONTH = 21
 
+#: How many promptness levels to calibrate: the length of the strip the LP
+#: solves (`curve.strip_as_of`'s default `months`). Deeper levels are in the
+#: panel -- the real history reaches promptness 12 -- but each one added
+#: costs joint observations, because a day only joins the window once every
+#: level it covers has quoted on it and on the day before.
+STRIP_MONTHS = 6
+
 
 @dataclass(frozen=True)
 class Factors:
-    components: np.ndarray      # (n_factors, n_months) loadings
-    volatility: np.ndarray      # per-month daily volatility
+    """Curve factors in promptness space.
+
+    `components` is `(n_factors, N)` with the volatility scale already
+    folded in: they are the eigenvectors of `correlation * outer(vol, vol)`,
+    each scaled by `sqrt(eigenvalue)`, so they are in price units per day
+    and a simulator applies `shocks @ components` without multiplying by
+    `volatility` again. Column `i` is promptness `months[i]` -- months to
+    delivery, not a calendar month -- so a caller aligning a strip to these
+    loadings aligns by distance to delivery.
+    """
+
+    components: np.ndarray      # (n_factors, N), promptness order, vol folded in
+    volatility: np.ndarray      # per-promptness daily volatility, price units
     explained: float
     observations: int
-    months: pd.PeriodIndex
+    months: pd.Index            # promptness, 1..N months to delivery
 
 
 def _waha_panel(tidy):
-    """Daily Waha outright strip, and a matching stale mask."""
+    """Daily Waha outright strip by calendar delivery month, and a matching
+    stale mask. The mask is reindexed onto the price panel's own axes: a
+    contract can carry a stale flag on a day it has no `last` price, which
+    would otherwise leave the two frames different shapes."""
     frame = tidy[tidy.leg != "waha_spot"]
     last = frame.pivot_table(index="as_of", columns=["leg", "delivery_month"], values="last")
     stale = frame.pivot_table(index="as_of", columns=["leg", "delivery_month"], values="stale")
-    complete = last.dropna().index
     hh, basis = last["hh"], last["waha_basis"]
     waha = (hh + basis).sort_index(axis=1)
     either_stale = (
         stale["hh"].astype(float).add(stale["waha_basis"].astype(float), fill_value=0) > 0
     ).sort_index(axis=1)
-    return waha, either_stale, complete
+    either_stale = (
+        either_stale.reindex(index=waha.index, columns=waha.columns)
+        .fillna(False)
+        .astype(bool)
+    )
+    return waha, either_stale
 
 
-def fit_factors(tidy, n_factors=3, drop_stale=True):
-    """PCA factors of daily curve moves.
+def _promptness_labels(waha):
+    """(quoted, promptness) masks over the calendar panel.
 
-    Correlation comes from the joint window -- the days when every contract
-    quotes -- because a covariance needs complete rows. Volatility is
-    estimated per contract from its own non-stale moves, which uses more of
-    each series and avoids the downward bias that repeated prints cause.
-    Dropping whole days instead would cost a third of an already thin sample
-    for little gain: no day has more than a quarter of its series stale.
+    `quoted` is True where a delivery month strictly after the quote date's
+    own month has a price that day -- the delivery month under way is not a
+    forward. `promptness` is that quote's 1-based rank among the forward
+    months quoted on its day, so 1 is the nearest delivery month quoted and
+    0 marks a cell that is not a forward quote at all. The panel's columns
+    are sorted ascending by delivery month, so the running count along a row
+    *is* the rank.
     """
-    waha, stale, complete = _waha_panel(tidy)
-    joint = waha.loc[complete]
-    joint_returns = joint.diff().dropna()
+    delivery = np.array([month.ordinal for month in waha.columns])
+    quote_month = np.array([day.to_period("M").ordinal for day in waha.index])
+    forward = delivery[None, :] > quote_month[:, None]
+    quoted = waha.notna().to_numpy() & forward
+    return quoted, np.where(quoted, quoted.cumsum(axis=1), 0)
+
+
+def _in_promptness(values, mask, promptness, index, months):
+    """Calendar-month values re-laid onto promptness columns 1..`months`."""
+    out = np.full((len(index), months), np.nan)
+    keep = mask & (promptness >= 1) & (promptness <= months)
+    rows, columns = np.nonzero(keep)
+    out[rows, promptness[rows, columns] - 1] = values[rows, columns]
+    return pd.DataFrame(
+        out, index=index, columns=pd.RangeIndex(1, months + 1, name="promptness")
+    )
+
+
+def promptness_panel(tidy):
+    """Waha outright by trading day and months to delivery.
+
+    Rows are trading days; columns are `1..N`, where 1 is the nearest
+    delivery month quoted that day -- not the first calendar column, and not
+    a delivery month already under way. Promptness is measured from the
+    quote date, so a contract walks leftward across this panel as delivery
+    approaches: on 2025-06-16 promptness 1 is the 2025-07 contract, on
+    2025-07-16 it is 2025-08's. That is what makes a column comparable from
+    one day to the next, and it is also why this panel must never be
+    differenced down its rows -- see `fit_factors`.
+    """
+    waha, _ = _waha_panel(tidy)
+    quoted, promptness = _promptness_labels(waha)
+    return _in_promptness(
+        waha.to_numpy(), quoted, promptness, waha.index, int(promptness.max())
+    )
+
+
+def fit_factors(tidy, n_factors=3, drop_stale=True, months=STRIP_MONTHS):
+    """PCA factors of daily curve moves, in promptness space.
+
+    Correlation comes from the joint window -- the days on which every
+    promptness level has a one-day move -- because a covariance needs
+    complete rows. Volatility is estimated per promptness level from its own
+    non-stale moves, which uses more of each series and avoids the downward
+    bias that repeated prints cause. Dropping whole days from the
+    correlation instead would cost a third of an already thin sample for
+    little gain: no day has more than a quarter of its series stale.
+
+    Every return is one contract's own one-day move, labelled with the
+    promptness that contract stood at on the day the move landed. The
+    promptness *price* panel is never differenced down its rows: at a roll
+    two different contracts occupy one column on consecutive days, and
+    differencing them would book the whole calendar spread as a one-day
+    move.
+
+    `months` caps how many promptness levels are calibrated; a panel with
+    fewer levels than that is calibrated on all it has.
+    """
+    waha, stale = _waha_panel(tidy)
+    quoted, promptness = _promptness_labels(waha)
+    width = min(months, int(promptness.max()))
+    if width == 0:
+        raise ValueError(
+            "only 0 joint observations; no delivery month is a forward on "
+            "any quote date in this panel"
+        )
+    changes = waha.diff()  # down each contract's own series, never across one
+    moved = quoted & changes.notna().to_numpy()
+    returns = _in_promptness(changes.to_numpy(), moved, promptness, waha.index, width)
+    joint_returns = returns.dropna()
     if len(joint_returns) <= n_factors:
         raise ValueError(f"only {len(joint_returns)} joint observations; cannot fit")
 
     correlation = np.corrcoef(joint_returns.to_numpy(), rowvar=False)
-    changes = waha.diff()
-    volatility = []
-    for column in waha.columns:
-        series = changes[column]
-        if drop_stale:
-            series = series[~stale[column].reindex(series.index).fillna(False)]
-        volatility.append(float(series.dropna().std(ddof=1)))
-    volatility = np.asarray(volatility)
+    fresh = moved & ~stale.to_numpy() if drop_stale else moved
+    volatility = (
+        _in_promptness(changes.to_numpy(), fresh, promptness, waha.index, width)
+        .std(ddof=1)
+        .to_numpy()
+    )
 
     covariance = correlation * np.outer(volatility, volatility)
     values, vectors = np.linalg.eigh(covariance)
@@ -80,7 +176,7 @@ def fit_factors(tidy, n_factors=3, drop_stale=True):
         volatility=volatility,
         explained=float(kept.sum() / np.clip(values, 0, None).sum()),
         observations=len(joint_returns),
-        months=waha.columns,
+        months=returns.columns,
     )
 
 
