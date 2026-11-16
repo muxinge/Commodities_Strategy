@@ -30,6 +30,8 @@ from backtest import (
 )
 from benchmarks import PERMIAN_TX, latest_observation
 from curve import BLOOMBERG_DROP, strip_as_of
+from rolling import rolling_intrinsic, scenario_table
+from simulate import Factors, fit_factors
 
 HISTORY_CSV = Path(__file__).parent.parent / "runs" / "history" / "facility_history.csv"
 DROP_PRESENT = all((BLOOMBERG_DROP / d).is_dir() for d in DROP_DIRECTORIES)
@@ -53,6 +55,19 @@ def tidy():
 @pytest.fixture(scope="module")
 def scored(history, tidy):
     return score(history, tidy)
+
+
+@pytest.fixture(scope="module")
+def rolling_sample(history, tidy):
+    """`method="rolling"` over the real panel at two paths.
+
+    Two paths is not a measurement -- the scored run uses a path count
+    chosen on the p50's stability, which is in the task report -- but the
+    look-ahead guarantee it exercises does not depend on the path count,
+    and 18 origins x 6 rebalances x 2 paths is 216 solves, which a test
+    suite can afford.
+    """
+    return score(history, tidy, method="rolling", paths=2)
 
 
 # --- Synthetic fixtures ---------------------------------------------------
@@ -132,11 +147,17 @@ def _synthetic_tidy(quotes):
 
     The frame's as-of span decides which month-end origins `score`
     considers, so a strip quoted on `QUOTE_DATES` spans exactly one.
+
+    A `None` price emits no row for that leg, which is how a delivery month
+    whose two legs print on different days is built -- real behaviour, since
+    the basis reprints far more often than Henry Hub.
     """
     rows = []
     for as_of, delivery_month, hh, basis in quotes:
         month = pd.Period(delivery_month, freq="M")
         for leg, last in (("hh", hh), ("waha_basis", basis)):
+            if last is None:
+                continue
             rows.append(
                 dict(
                     as_of=pd.Timestamp(as_of),
@@ -169,6 +190,68 @@ def _winter_premium(step):
 
 FLAT_TIDY = _synthetic_tidy(_strip_quotes())
 SHAPED_TIDY = _synthetic_tidy(_strip_quotes(basis=_winter_premium))
+
+
+def _daily_quotes(first, last, live=6, seed=5, volatility=0.06, jump=None,
+                  split_legs=()):
+    """A staggered daily panel: the `live` nearest forward delivery months
+    quote every business day.
+
+    That is the shape `fit_factors` needs and the two-date strips above
+    cannot give it: a covariance in promptness space is estimated on the
+    days when every level has a one-day move, and a panel quoted twice has
+    one such day. Here a month-end origin still sees a contiguous `live`-
+    month strip, and the calibration has a joint window on every day of the
+    month it stands at the end of.
+
+    Henry Hub walks per contract at `volatility` $/MMBtu a day -- ten times
+    that from `jump` onward, so a panel can carry a regime the earlier
+    origins must not be able to see. The basis is a fixed six-month
+    calendar sawtooth, so every strip has a spread worth cycling on
+    whichever six months it spans. A delivery month in `split_legs` prints
+    its two legs on alternating days: `strip_as_of` admits it, because both
+    legs are quoted by the origin, but it never joins the promptness panel,
+    because that is built from Henry Hub *plus* basis on one day.
+    """
+    days = pd.bdate_range(first, last)
+    rng = np.random.default_rng(seed)
+    jump = pd.Timestamp(jump) if jump else None
+    months = sorted({day.to_period("M") + k for day in days for k in range(1, live + 1)})
+    quotes = []
+    for month in months:
+        quoting = [
+            day for day in days
+            if 1 <= month.ordinal - day.to_period("M").ordinal <= live
+        ]
+        basis = -2.50 + 0.45 * ((month.month - 1) % 6)
+        level = 3.00
+        for index, day in enumerate(quoting):
+            level += rng.normal(0.0, volatility * (10.0 if jump and day >= jump else 1.0))
+            if month in split_legs:
+                quotes.append(
+                    (day, month, round(level, 4), None) if index % 2
+                    else (day, month, None, basis)
+                )
+            else:
+                quotes.append((day, month, round(level, 4), basis))
+    return quotes
+
+
+#: Four month-end origins (2025-04-30 .. 2025-07-31) whose curve volatility
+#: jumps tenfold on 2025-07-01. A calibration that read the whole panel at
+#: the first origin would be fitting on a regime that had not happened yet,
+#: and that is the leak this fixture has teeth for.
+DAILY_TIDY = _synthetic_tidy(_daily_quotes("2025-04-01", "2025-07-31", jump="2025-07-01"))
+
+#: The same panel over three origins, but the sixth delivery month of every
+#: strip prints its legs on alternating days, so the promptness panel never
+#: reaches level 6 while `strip_as_of` still returns six months.
+SPLIT_LEG_TIDY = _synthetic_tidy(
+    _daily_quotes(
+        "2025-04-01", "2025-06-30",
+        split_legs=tuple(pd.period_range("2025-10", "2025-12", freq="M")),
+    )
+)
 
 
 # --- The look-ahead guarantees, asserted on the output rows --------------
@@ -574,6 +657,346 @@ def test_the_baselines_are_scored_on_the_model_s_own_origins(scored):
     assert scored[["zero_bcf", "persistence_bcf", "seasonal_bcf"]].notna().all().all()
     assert (scored.zero_bcf == 0.0).all()
     assert scored.origin_month.min() >= pd.Period("2024-01", freq="M")
+
+
+# --- method="rolling": scoring the model that actually ships -------------
+#
+# `forecast.py` ships the p50 across simulated paths of
+# `rolling.rolling_intrinsic` as its central estimate, and everything above
+# scores `solve.solve_schedule` -- the single deterministic up-front solve.
+# So the model that ships had never been measured and the published verdict
+# scored a cousin of it. `method="rolling"` closes that gap, and
+# `method="deterministic"` stays as it was, pinned below against the figures
+# it published, so a change to the rolling path cannot quietly move it.
+#
+# Calibration is a *third* look-ahead channel, after the curve and the
+# inventory, and the one that would invalidate everything: fitting the curve
+# factors on the whole panel at every origin leaks the future into the
+# simulated paths while `quote_date`, `report_published_at` and
+# `anchor_observed_on` all stay <= origin. That is a self-consistent leak no
+# existing assertion here catches, which is why `factor_fit_through` is
+# carried on every row.
+
+
+def test_an_unknown_method_is_refused():
+    with pytest.raises(ValueError, match="unknown method"):
+        score_synthetic(_synthetic_history(_seasonal_inventory()), FLAT_TIDY,
+                        method="handwave")
+
+
+@real_data
+def test_the_deterministic_method_reproduces_the_published_figures(scored):
+    """The regression oracle. These are the figures the README publishes --
+    18 origins, 102 origin-horizon pairs, change MAE 5.448 Bcf against
+    zero 3.140, persistence 4.989 and seasonal 2.896 -- and they were
+    verified stable to twelve decimals under the solver's pinned
+    branch-and-bound gaps. If the rolling refactor moves them, it changed
+    the deterministic path, and that is a defect rather than a result.
+    """
+    assert len(scored) == 102
+    assert scored.origin.nunique() == 18
+    card = scorecard(scored)
+    assert card["overall"]["model"] == pytest.approx(5.447893215612275, rel=1e-12)
+    assert card["overall"]["zero"] == pytest.approx(3.1403137254901963, rel=1e-12)
+    assert card["overall"]["persistence"] == pytest.approx(4.988637254901961, rel=1e-12)
+    assert card["overall"]["seasonal"] == pytest.approx(2.89596568627451, rel=1e-12)
+    assert float(scored.model_bcf.sum()) == pytest.approx(-85.071781456440, abs=1e-10)
+
+
+@real_data
+def test_the_default_method_is_the_deterministic_one(history, tidy, scored):
+    """Existing callers pass no `method` and must get what they got."""
+    explicit = score(history, tidy, method="deterministic")
+    assert explicit.attrs["method"] == "deterministic"
+    pd.testing.assert_frame_equal(scored, explicit)
+
+
+def test_the_deterministic_method_emits_no_calibration_and_no_band():
+    """A single solve on the point curve is not a distribution, and saying
+    so with NaT/NaN beats filling the columns with the point estimate --
+    which would make a degenerate band indistinguishable from a real one."""
+    scored = score_synthetic(_synthetic_history(_seasonal_inventory()), SHAPED_TIDY)
+    assert len(scored)
+    assert scored.factor_fit_through.isna().all()
+    assert scored.model_p05_bcf.isna().all()
+    assert scored.model_p95_bcf.isna().all()
+
+
+def test_rolling_calibration_uses_no_quote_after_the_origin():
+    """Calibration is a THIRD leak channel, after the curve and the
+    inventory. Fitting factors on the full panel at every origin would
+    leak the future into the paths while every existing guarantee still
+    held.
+    """
+    history = _synthetic_history(_seasonal_inventory())
+    scored = score_synthetic(history, DAILY_TIDY, method="rolling", paths=2)
+    assert len(scored)
+    assert (scored.factor_fit_through <= scored.origin).all()
+    # not a constant standing in for the panel's own end date: each origin
+    # fitted on its own window, and the windows differ.
+    assert scored.factor_fit_through.nunique() == scored.origin.nunique() > 1
+    assert scored.factor_fit_through.min() < DAILY_TIDY.as_of.max().tz_localize("UTC")
+
+
+def test_the_rolling_calibration_is_the_one_fitted_on_the_visible_panel():
+    """Teeth on the test above. `factor_fit_through <= origin` can be
+    satisfied by a column that reports the cutoff while the fit itself read
+    the whole panel, so the recorded `Factors` are compared against a fit
+    on the visible slice -- and against a fit on the full panel, whose
+    volatility is a regime that had not happened at the first origin.
+    """
+    history = _synthetic_history(_seasonal_inventory())
+    scored = score_synthetic(history, DAILY_TIDY, method="rolling", paths=2)
+    inputs = scored.attrs["inputs"]
+    full = fit_factors(DAILY_TIDY, n_factors=3, months=6)
+    for origin_month in sorted(inputs.factors):
+        cutoff = origin_month.to_timestamp(how="end")
+        expected = fit_factors(
+            DAILY_TIDY[DAILY_TIDY.as_of <= cutoff], n_factors=3, months=6
+        )
+        fitted = inputs.factors[origin_month]
+        assert fitted.observations == expected.observations
+        assert np.array_equal(fitted.components, expected.components)
+    # and the full-panel fit is a materially different calibration at the
+    # first origin -- a wider window and, because of the regime change,
+    # triple the volatility -- so the slicing is not a no-op
+    first = inputs.factors[min(inputs.factors)]
+    assert first.observations < full.observations
+    assert full.volatility.mean() > 3 * first.volatility.mean()
+
+
+def test_the_shipped_statistic_is_the_median_not_the_mean():
+    """forecast.py ships scenario_table's p50 as `base`; the backtest must
+    score that same statistic or it scores a model nobody runs.
+
+    Checked by re-running one origin's rolling loop from the inputs the row
+    was produced with, so `model_bcf` is reproducible rather than merely
+    self-consistent, and with teeth: on at least one target month the mean
+    across paths is a different number, so scoring the mean would fail here.
+    """
+    history = _synthetic_history(_seasonal_inventory())
+    scored = score_synthetic(history, DAILY_TIDY, method="rolling", paths=9, seed=1)
+    assert len(scored)
+    inputs = scored.attrs["inputs"]
+
+    origin_month = scored.origin_month.iloc[0]
+    rerun, _ = rolling_intrinsic(
+        inputs.strips[origin_month].set_index("delivery_month")["waha"],
+        inputs.assets[origin_month],
+        inputs.factors[origin_month],
+        inputs.ratchets[origin_month],
+        paths=9,
+        seed=1,
+    )
+    table = scenario_table(rerun)
+    rows = scored[scored.origin_month == origin_month]
+    assert len(rows) == 6
+    for row in rows.itertuples():
+        assert row.model_bcf == pytest.approx(table.p50[row.target_month])
+        assert row.model_p05_bcf == pytest.approx(table.p05[row.target_month])
+        assert row.model_p95_bcf == pytest.approx(table.p95[row.target_month])
+
+    tables = {
+        month: scenario_table(frame) for month, frame in inputs.scenarios.items()
+    }
+    gap = max(
+        abs(tables[row.origin_month].loc[row.target_month, "mean"] - row.model_bcf)
+        for row in scored.itertuples()
+    )
+    # Well outside pytest.approx's default tolerance, so an implementation
+    # that scored the mean would fail the assertions above rather than
+    # slipping through on a degenerate set of paths.
+    assert gap > 0.01, "the paths are degenerate here, so the teeth are blunt"
+
+
+#: Factors written out by hand rather than fitted, with no volatility at
+#: all: every simulated path is the observed curve at every rebalance. A
+#: fitted calibration cannot express this -- a motionless panel has no
+#: covariance to estimate -- so it is injected over `fit_factors`, which
+#: also pins that the rolling path reads the calibration through the
+#: module-level name the point-in-time slicing lives behind.
+STILL_FACTORS = Factors(
+    components=np.zeros((1, 6)),
+    volatility=np.zeros(6),
+    explained=1.0,
+    observations=500,
+    months=pd.RangeIndex(1, 7, name="promptness"),
+)
+
+
+def test_deterministic_and_rolling_agree_when_volatility_is_zero(monkeypatch):
+    """With no curve movement there is nothing to rebalance into, so the
+    rolling result must collapse onto the single solve.
+
+    Each rebalance re-prices the same strip one month shorter, from the
+    inventory the committed decision left, against the same terminal floor
+    and the same pinned salvage credit -- so the chain of subproblems has
+    to compose back into the up-front schedule. The band collapses with it:
+    every path is the observed curve, so p05 == p50 == p95.
+    """
+    import backtest as module
+
+    monkeypatch.setattr(module, "fit_factors", lambda *a, **k: STILL_FACTORS)
+    history = _synthetic_history(_seasonal_inventory())
+    deterministic = score_synthetic(history, SHAPED_TIDY)
+    rolling = score_synthetic(history, SHAPED_TIDY, method="rolling", paths=3)
+    merged = deterministic.merge(rolling, on=["origin", "horizon"], suffixes=("_d", "_r"))
+    assert len(merged) == len(deterministic) == 6
+    assert merged.model_bcf_r.to_numpy() == pytest.approx(merged.model_bcf_d.to_numpy())
+    assert merged.model_p05_bcf_r.to_numpy() == pytest.approx(merged.model_bcf_d.to_numpy())
+    assert merged.model_p95_bcf_r.to_numpy() == pytest.approx(merged.model_bcf_d.to_numpy())
+    # and the schedule is not trivially zero, so the agreement means something
+    assert merged.model_bcf_d.abs().max() > 1.0
+
+
+def test_the_two_methods_cannot_disagree_at_horizon_one():
+    """A structural limit on what scoring the rolling median can show, and
+    one a reader of the scorecard has to know about.
+
+    The first rebalance is taken on the *observed* curve -- `simulate_paths`
+    puts it at index 0 of the rebalance axis, so every path starts from
+    today -- from the same opening inventory, with the same ratchets and
+    the same pinned salvage credit. So every path's opening solve is the
+    identical LP, the committed horizon-1 decision is the same on all of
+    them, and their median is the deterministic answer exactly. Horizon 1
+    is therefore the same number in both columns however many paths are
+    drawn, and its band is degenerate by construction rather than because
+    the schedule is bang-bang.
+    """
+    history = _synthetic_history(_seasonal_inventory())
+    deterministic = score_synthetic(history, DAILY_TIDY)
+    rolling = score_synthetic(history, DAILY_TIDY, method="rolling", paths=4, seed=2)
+    merged = deterministic.merge(rolling, on=["origin", "horizon"], suffixes=("_d", "_r"))
+    front = merged[merged.horizon == 1]
+    assert len(front) == deterministic.origin.nunique() > 1
+    assert (front.model_bcf_d == front.model_bcf_r).all()
+    assert (front.model_p05_bcf_r == front.model_bcf_r).all()
+    assert (front.model_p95_bcf_r == front.model_bcf_r).all()
+    # and the later horizons do move, so this is a statement about the
+    # front month and not about the whole run collapsing
+    later = merged[merged.horizon > 1]
+    assert (later.model_bcf_d != later.model_bcf_r).any()
+    assert (later.model_p95_bcf_r > later.model_p05_bcf_r).any()
+
+
+def test_an_origin_whose_calibration_cannot_be_fitted_is_skipped_and_counted():
+    """A two-date strip gives one day of joint curve moves, which is not a
+    covariance. The origin has to be skipped and counted, not crashed on
+    and not silently dropped -- a run whose rolling column quietly covered
+    fewer origins than its deterministic column would not be comparable
+    with it."""
+    history = _synthetic_history(_seasonal_inventory())
+    scored = score_synthetic(history, SHAPED_TIDY, method="rolling", paths=2)
+    assert len(scored) == 0
+    assert scored.attrs["skipped"]["no_factors"] == 1
+    assert scored.attrs["origins_considered"] == 1
+
+
+def test_an_origin_the_calibration_is_too_narrow_for_is_skipped_and_counted():
+    """`simulate_paths` refuses a width mismatch in either direction, and
+    this is how one arises point-in-time: the sixth delivery month's two
+    legs print on alternating days, so `strip_as_of` admits it -- both legs
+    are quoted by the origin -- while the promptness panel, built from
+    Henry Hub *plus* basis on a single day, never reaches level six.
+
+    Slicing a six-level fit down to five is not the repair: the components
+    are eigenvectors of the full 6x6 covariance, and five of their columns
+    are not the five-level calibration.
+    """
+    history = _synthetic_history(_seasonal_inventory())
+    narrow = fit_factors(SPLIT_LEG_TIDY, n_factors=3, months=6)
+    assert len(narrow.months) == 5  # the mismatch this fixture creates
+    scored = score_synthetic(history, SPLIT_LEG_TIDY, method="rolling", paths=2)
+    assert len(scored) == 0
+    assert scored.attrs["skipped"]["factor_width"] == 3
+    assert scored.attrs["origins_considered"] == 3
+    # and the same panel does score deterministically, so the skip is the
+    # calibration's and not the strip's
+    assert len(score_synthetic(history, SPLIT_LEG_TIDY)) == 18
+
+
+def test_a_shorter_horizon_calibrates_its_own_width():
+    """The calibration width follows the strip, for any number of horizons.
+
+    A day joins the joint window only once *every* level being calibrated
+    has moved on it and on the day before, so three levels are fitted on a
+    window that contains the six-level one -- never a smaller sample, and
+    on a ragged panel like the real drop a strictly larger one.
+
+    Had the fit been pinned at `simulate.STRIP_MONTHS`, this run would have
+    scored nothing at all: six calibrated levels against a three-month
+    strip is exactly the width mismatch `simulate_paths` refuses, and the
+    loop would have skipped every origin as `factor_width`.
+    """
+    history = _synthetic_history(_seasonal_inventory())
+    scored = score_synthetic(
+        history, DAILY_TIDY, horizons=range(1, 4), method="rolling", paths=3
+    )
+    assert len(scored) == 4 * 3  # four origins, three horizons each
+    assert sorted(scored.horizon.unique()) == [1, 2, 3]
+    assert not scored.attrs["skipped"]
+    inputs = scored.attrs["inputs"]
+    first = min(inputs.factors)
+    narrow = inputs.factors[first]
+    wide = fit_factors(
+        DAILY_TIDY[DAILY_TIDY.as_of <= first.to_timestamp(how="end")],
+        n_factors=3, months=6,
+    )
+    assert len(narrow.months) == 3
+    assert narrow.observations >= wide.observations
+
+
+def test_the_rolling_band_brackets_the_scored_median():
+    """p05 and p95 are quantiles of the same paths the p50 came from, so a
+    row whose band does not contain its own point forecast would mean the
+    three columns were read off different runs."""
+    scored = score_synthetic(
+        _synthetic_history(_seasonal_inventory()), DAILY_TIDY,
+        method="rolling", paths=4, seed=3,
+    )
+    assert len(scored)
+    assert (scored.model_p05_bcf <= scored.model_bcf + 1e-9).all()
+    assert (scored.model_bcf <= scored.model_p95_bcf + 1e-9).all()
+    assert scored.attrs["method"] == "rolling"
+    assert (scored.attrs["paths"], scored.attrs["seed"]) == (4, 3)
+
+
+def test_a_rolling_run_is_reproducible_from_its_seed():
+    """The paths are simulated, so a scored figure nobody can reproduce is
+    not a measurement. One seed, one answer -- including the band."""
+    history = _synthetic_history(_seasonal_inventory())
+    first = score_synthetic(history, DAILY_TIDY, method="rolling", paths=4, seed=3)
+    again = score_synthetic(history, DAILY_TIDY, method="rolling", paths=4, seed=3)
+    assert len(first)
+    pd.testing.assert_frame_equal(first, again)
+
+
+@real_data
+def test_the_real_calibration_is_point_in_time_at_every_origin(rolling_sample, tidy):
+    """The same guarantee on the real panel, where the joint window grows
+    monotonically from under 200 observations at the first origin to the
+    whole panel's 488 -- so a single full-panel fit would be a large, and
+    entirely invisible, leak at the early origins. Two earlier incarnations
+    of this project shipped exactly this class of defect.
+
+    The window at the *last* origin does equal the full panel's, because
+    the deferred contracts stop quoting after it and the days beyond add no
+    row where all six promptness levels moved. That is why the guarantee is
+    the date the fit could see and not the size of the sample it got.
+    """
+    assert rolling_sample.origin.nunique() == 18
+    assert (rolling_sample.factor_fit_through <= rolling_sample.origin).all()
+    assert (rolling_sample.quote_date <= rolling_sample.origin).all()
+    assert (rolling_sample.origin >= rolling_sample.report_published_at).all()
+    inputs = rolling_sample.attrs["inputs"]
+    full = fit_factors(tidy, n_factors=3)
+    counts = [inputs.factors[m].observations for m in sorted(inputs.factors)]
+    assert counts == sorted(counts)                 # monotone in the window
+    assert counts[0] < 200 < full.observations
+    # teeth: the full panel is a different calibration at the first origin,
+    # not merely a larger sample of the same one
+    first = inputs.factors[min(inputs.factors)]
+    assert full.volatility.mean() > 1.5 * first.volatility.mean()
 
 
 # --- The Bloomberg drop's known defect ----------------------------------

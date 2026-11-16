@@ -1,4 +1,4 @@
-"""Rolling-origin backtest of the intrinsic net-storage schedule.
+"""Rolling-origin backtest of the net-storage schedule.
 
 At each month-end origin: take the Waha strip knowable on that date, anchor
 the LP on the freshest G-3 report *published* by then, solve, and record
@@ -7,7 +7,17 @@ what Permian working gas actually did. The scored quantity is the monthly
 *change* in working gas, in Bcf, which is what `benchmarks` scores, so the
 model and the three null models read off the same axis.
 
-**Everything here exists to be point-in-time, and there are two channels
+**Two models, and only one of them ships.** `method="deterministic"` scores
+`solve.solve_schedule` -- the single up-front solve on the point curve,
+which is what this module scored when it published its verdict and is kept
+here as that verdict's regression oracle. `method="rolling"` scores what
+`forecast.py` actually ships: the p50 across simulated paths of
+`rolling.rolling_intrinsic`, re-solving at every monthly rebalance and
+committing the front month. Scoring the deterministic LP and shipping the
+rolling median measured a cousin of the model, which is the gap
+`method="rolling"` closes.
+
+**Everything here exists to be point-in-time, and there are three channels
 for getting that wrong:**
 
 1. *The curve.* A quote dated after the origin. `curve.strip_as_of` owns
@@ -21,6 +31,18 @@ for getting that wrong:**
    `benchmarks.latest_observation` owns that rule; every row carries
    `report_published_at`, the publication timestamp of the report the
    starting inventory came from.
+3. *The calibration*, which `method="rolling"` adds and which is the one
+   that would invalidate everything else. The curve factors that drive the
+   simulated paths are fitted per origin on `tidy[tidy.as_of <= cutoff]`
+   and nothing wider. Fitting them once on the whole panel would leak the
+   future into every origin's paths while channels 1 and 2 both still held
+   -- a self-consistent leak that no row-level assertion above catches --
+   so every row carries `factor_fit_through`, the latest quote date the
+   calibration could see, exactly as `quote_date` works for channel 1. The
+   fit is a real window, not a formality: on the current drop it grows
+   from 147 joint observations at the first origin to 488 on the whole
+   panel, and the prompt level's estimated daily volatility roughly
+   triples across that span.
 
 The asset is the one `forecast.build` assembles -- observed rate caps,
 estimated ratchets, an inventory envelope from the observed extremes --
@@ -57,6 +79,7 @@ level being right beats the level being fresh.
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -73,6 +96,8 @@ from benchmarks import (
 from curve import BLOOMBERG_DROP, strip_as_of
 from eia import parse_state_series
 from ratchets import estimate_ratchets, observed_rate_caps
+from rolling import rolling_intrinsic, scenario_table
+from simulate import Factors, fit_factors
 from solve import Asset, solve_schedule
 
 #: The three folders of the manually-dropped Bloomberg exports that hold
@@ -82,6 +107,45 @@ from solve import Asset, solve_schedule
 DROP_DIRECTORIES = ("Re__blmbg_waha", "Re__blmbg_waha 1", "waha basis")
 
 HORIZONS = range(1, 7)
+
+METHODS = ("deterministic", "rolling")
+
+#: How many curve factors the rolling path calibrates, matching
+#: `forecast.build`'s own `fit_factors(tidy, n_factors=3)`. The backtest has
+#: to score the calibration that ships, not a tuning of it.
+N_FACTORS = 3
+
+#: `score(method="rolling", paths=...)`'s default, chosen by measurement
+#: rather than inherited from `forecast.PATHS` (300).
+#:
+#: `rolling_intrinsic` performs `paths x months` MILP solves *per origin*, so
+#: the whole 18-origin run is `paths x 108` solves -- at 300 paths that is
+#: 32,400 of them, and `solve.py` is pinned to a zero branch-and-bound gap,
+#: which it needs to be. What the run buys for that is a quantile, and a
+#: quantile of a bang-bang schedule settles early. Measured on the full
+#: Texas + New Mexico footprint, 18 origins, seed 0:
+#:
+#:     paths   change MAE   mean |p50|   wall clock
+#:        50       4.6123        4.996         156s
+#:       100       4.9189        5.073         276s
+#:       200       4.9005        5.148         539s
+#:       300       4.9926        5.149         589s
+#:
+#: 50 paths is visibly too few -- 0.3 Bcf off the cluster the other three
+#: form. From 100 on the scored MAE moves by at most 0.09 Bcf, against a
+#: 2.0 Bcf gap between this model and the best baseline, so the verdict does
+#: not turn on the path count. The magnitude statistic is what picks 200
+#: over 100: mean |p50| still moves 0.075 Bcf from 100 to 200 and then
+#: agrees with 300 to a thousandth. 200 is therefore the smallest count at
+#: which both statistics have settled, and a nine-minute run is one someone
+#: can afford to repeat -- a scored run nobody can re-run is its own
+#: failure.
+PATHS = 200
+
+#: Common random numbers across origins: every origin draws its shocks from
+#: this seed, so two origins' paths differ because their curves and
+#: calibrations differ, not because their draws did.
+SEED = 0
 
 #: The EIA New Mexico export `forecast.build` reads on the live path.
 NEW_MEXICO_HTML = Path(__file__).parent.parent / "tests" / "fixtures" / "eia-new-mexico.html"
@@ -107,6 +171,9 @@ SKIP_REASONS = (
     "no_actual",             # no target month has a realized change yet
     "no_baseline",           # benchmarks declined this origin (its 24-month floor)
     "infeasible",            # the LP did not solve
+    # rolling only
+    "no_factors",            # fit_factors raised on the panel visible by then
+    "factor_width",          # the fit covers fewer promptness levels than the strip
 )
 
 COLUMNS = (
@@ -116,11 +183,14 @@ COLUMNS = (
     "target_month",
     "actual_bcf",
     "model_bcf",
+    "model_p05_bcf",
+    "model_p95_bcf",
     "zero_bcf",
     "persistence_bcf",
     "seasonal_bcf",
     "quote_date",
     "strip_quote_date",
+    "factor_fit_through",
     "report_published_at",
     "anchor_month",
     "anchor_observed_on",
@@ -135,6 +205,13 @@ _PERIOD_COLUMNS = ("origin_month", "target_month", "anchor_month", "last_known_m
 class OriginInputs:
     """Per-origin solver inputs, so a row's `model_bcf` can be re-solved.
 
+    `method="rolling"` adds three more: the `Factors` that origin was
+    calibrated with -- which is what makes the point-in-time calibration
+    checkable against a fit on the visible slice, rather than only against
+    the `factor_fit_through` column -- and the committed `s_net` and
+    inventory frames the paths produced, so a row's p50 can be read back
+    without re-running `paths x months` solves.
+
     Compared by identity on purpose: pandas compares `DataFrame.attrs`
     dicts when it merges or concatenates, and a DataFrame sitting in attrs
     turns that comparison into "the truth value of a DataFrame is
@@ -142,15 +219,22 @@ class OriginInputs:
     which is exactly what the look-ahead tests do.
     """
 
-    __slots__ = ("assets", "ratchets", "strips")
+    __slots__ = ("assets", "ratchets", "strips", "factors", "scenarios", "levels")
 
     def __init__(self):
         self.assets, self.ratchets, self.strips = {}, {}, {}
+        self.factors, self.scenarios, self.levels = {}, {}, {}
 
-    def record(self, origin_month, asset, ratchets, strip):
+    def record(self, origin_month, asset, ratchets, strip, factors=None,
+               scenarios=None, levels=None):
         self.assets[origin_month] = asset
         self.ratchets[origin_month] = ratchets
         self.strips[origin_month] = strip
+        if factors is not None:
+            self.factors[origin_month] = factors
+        if scenarios is not None:
+            self.scenarios[origin_month] = scenarios
+            self.levels[origin_month] = levels
 
     def __eq__(self, other):
         return self is other
@@ -315,13 +399,115 @@ def _asset(published, inv_start, caps):
     )
 
 
+class RollingOrigin(NamedTuple):
+    """One origin's rolling-intrinsic forecast, and what produced it.
+
+    `fit_through` is the latest quote date the calibration could have read,
+    carried onto every row of the origin as `factor_fit_through`.
+    """
+
+    factors: Factors
+    fit_through: pd.Timestamp
+    scenarios: pd.DataFrame
+    levels: pd.DataFrame
+    band: pd.DataFrame
+
+
+def _rolling(tidy, cutoff, prices, asset, ratchets, paths, seed):
+    """`(RollingOrigin, None)` for one origin, or `(None, skip_reason)`.
+
+    The curve factors are fitted here, on `tidy[tidy.as_of <= cutoff]` and
+    nothing wider, because that fit is the backtest's third look-ahead
+    channel -- see this module's docstring. One fit outside the loop would
+    be both faster and wrong.
+
+    `months=len(prices)`, not `simulate.STRIP_MONTHS`: the calibration has
+    to cover exactly the promptness levels this origin's strip occupies, and
+    `simulate_paths` refuses a width mismatch in either direction --
+    including the one-level case, which NumPy would broadcast silently.
+    Fewer levels buys joint observations, so the width follows the strip
+    rather than the strip being cut to the width. Where the panel visible at
+    an origin cannot reach the strip's width -- a delivery month whose two
+    legs print on different days is admitted by `strip_as_of` and never
+    joins the promptness panel -- the origin is skipped rather than
+    simulated from a narrower fit, because `components` are eigenvectors of
+    the whole covariance and column-slicing them is a different object from
+    the calibration a narrower fit would have produced.
+    """
+    visible = tidy[tidy.as_of <= cutoff]
+    try:
+        factors = fit_factors(visible, n_factors=N_FACTORS, months=len(prices))
+    except ValueError:
+        return None, "no_factors"
+    if len(factors.months) != len(prices):
+        return None, "factor_width"
+    try:
+        scenarios, levels = rolling_intrinsic(
+            prices, asset, factors, ratchets, paths=paths, seed=seed
+        )
+    except RuntimeError:
+        return None, "infeasible"
+    return (
+        RollingOrigin(
+            factors=factors,
+            # The latest quote the fit could possibly have read, not the
+            # cutoff it was asked for: a column reporting the cutoff would
+            # stay <= origin even if the fit had read the whole panel, which
+            # is exactly the leak worth catching.
+            fit_through=pd.Timestamp(visible.as_of.max()).tz_localize("UTC"),
+            scenarios=scenarios,
+            levels=levels,
+            # `scenario_table` itself, not a second quantile call of our
+            # own, so the scored median cannot drift from the one
+            # `forecast.to_contract` ships as `base`.
+            band=scenario_table(scenarios),
+        ),
+        None,
+    )
+
+
+def _model_columns(schedule, band):
+    """(s_net, p05, p95) per delivery month, for whichever model was run.
+
+    The deterministic solve is a point forecast on the point curve, not a
+    one-path distribution, so its band is NaN rather than three copies of
+    the point. Filling it in would make a model with no band and a model
+    whose band has collapsed read identically -- and how far the rolling
+    band actually spreads is one of the things scoring it is for.
+    """
+    if band is None:
+        return {
+            month: (float(value), np.nan, np.nan)
+            for month, value in schedule.s_net.items()
+        }
+    return {
+        month: (float(row.p50), float(row.p05), float(row.p95))
+        for month, row in band.iterrows()
+    }
+
+
 def score(history, tidy, fields=PERMIAN_TX, horizons=HORIZONS, extra=DEFAULT_EXTRA,
-          use_preliminary=True):
-    """Rolling-origin scores for the intrinsic schedule, in Bcf per month.
+          use_preliminary=True, method="deterministic", paths=PATHS, seed=SEED):
+    """Rolling-origin scores for the net-storage schedule, in Bcf per month.
 
     One row per (origin, horizon): the realized change in working gas, the
-    schedule's `s_net` for that delivery month, and what each null model
+    model's net injection for that delivery month, and what each null model
     would have said -- all from information available at the origin.
+
+    `method` picks which model is scored, and they are different models:
+
+    * `"deterministic"` (the default, so existing callers are unaffected)
+      solves the point curve once at the origin and reads `s_net` for the
+      target month. This is what the published verdict scored.
+    * `"rolling"` scores what `forecast.py` ships: the curve factors are
+      calibrated on the panel visible at the origin, `paths` curves are
+      simulated from them, `rolling.rolling_intrinsic` re-solves at every
+      monthly rebalance and commits the front month, and `model_bcf` is the
+      **p50 across paths** for the target month -- the same statistic
+      `scenario_table` hands `forecast.to_contract` as `base`. It is read
+      off `scenario_table` itself rather than from a second quantile call,
+      so the backtest cannot drift from the live path's own definition of
+      the median. `model_p05_bcf` and `model_p95_bcf` carry the band.
 
     `extra` defaults to the New Mexico series the live path reads, so the
     scored footprint is the whole 73.4 Bcf asset; pass `extra=None` to
@@ -330,10 +516,18 @@ def score(history, tidy, fields=PERMIAN_TX, horizons=HORIZONS, extra=DEFAULT_EXT
     An origin is skipped, and counted on `frame.attrs["skipped"]`, when its
     strip raises, is shorter than the horizons asked for, or does not run
     contiguously from `origin_month + 1`; when no report had been published
-    by then; when no target month has realized yet; or when the LP does not
-    solve. Per the ruling, a skipped origin is never backfilled with a
-    shorter strip or a previous day's quotes.
+    by then; when no target month has realized yet; when the LP does not
+    solve; or -- `method="rolling"` only -- when the calibration on the
+    panel visible by then cannot be fitted or does not cover as many
+    promptness levels as the strip has delivery months. Per the ruling, a
+    skipped origin is never backfilled with a shorter strip or a previous
+    day's quotes, and the same holds for its calibration: a six-month strip
+    is never simulated from a narrower fit, because the components are
+    eigenvectors of the whole covariance and column-slicing them is not the
+    calibration a narrower fit would have produced.
     """
+    if method not in METHODS:
+        raise ValueError(f"unknown method {method!r}: expected one of {list(METHODS)}")
     horizons = sorted(int(h) for h in horizons)
     if horizons != list(range(1, len(horizons) + 1)):
         raise ValueError(f"horizons must be 1..n, got {horizons}")
@@ -443,19 +637,35 @@ def score(history, tidy, fields=PERMIAN_TX, horizons=HORIZONS, extra=DEFAULT_EXT
             skipped["no_history"] += 1
             continue
         asset = _asset(published, inv_start, caps)
-        try:
-            schedule = solve_schedule(
-                strip.set_index("delivery_month")["waha"], asset, ratchets=envelope
+        prices = strip.set_index("delivery_month")["waha"]
+
+        drawn, schedule, factor_fit_through = None, None, pd.NaT
+        if method == "rolling":
+            drawn, reason = _rolling(
+                tidy, cutoff, prices, asset, envelope, paths, seed
             )
-        except RuntimeError:
-            skipped["infeasible"] += 1
-            continue
+            if reason is not None:
+                skipped[reason] += 1
+                continue
+            factor_fit_through = drawn.fit_through
+        else:
+            try:
+                schedule = solve_schedule(prices, asset, ratchets=envelope)
+            except RuntimeError:
+                skipped["infeasible"] += 1
+                continue
+        model = _model_columns(schedule, drawn.band if drawn is not None else None)
 
         quote_date = dict(
             zip(strip.delivery_month, strip.quote_date.dt.tz_localize("UTC"))
         )
         strip_quote_date = max(quote_date.values())
-        inputs.record(origin_month, asset, envelope, strip)
+        inputs.record(
+            origin_month, asset, envelope, strip,
+            factors=drawn.factors if drawn is not None else None,
+            scenarios=drawn.scenarios if drawn is not None else None,
+            levels=drawn.levels if drawn is not None else None,
+        )
         for (horizon, target), (_, null) in zip(targets, pairs):
             actual = float(change[target])
             if actual != float(null.actual):
@@ -463,6 +673,7 @@ def score(history, tidy, fields=PERMIAN_TX, horizons=HORIZONS, extra=DEFAULT_EXT
                     f"{origin_month}+{horizon}: realized change disagrees with "
                     f"benchmarks ({actual} vs {null.actual}) for {target}"
                 )
+            model_bcf, model_p05_bcf, model_p95_bcf = model[target]
             rows.append(
                 dict(
                     origin=origin,
@@ -470,12 +681,15 @@ def score(history, tidy, fields=PERMIAN_TX, horizons=HORIZONS, extra=DEFAULT_EXT
                     horizon=horizon,
                     target_month=target,
                     actual_bcf=actual,
-                    model_bcf=float(schedule.s_net[target]),
+                    model_bcf=model_bcf,
+                    model_p05_bcf=model_p05_bcf,
+                    model_p95_bcf=model_p95_bcf,
                     zero_bcf=float(null.zero),
                     persistence_bcf=float(null.persistence),
                     seasonal_bcf=float(null.seasonal),
                     quote_date=quote_date[target],
                     strip_quote_date=strip_quote_date,
+                    factor_fit_through=factor_fit_through,
                     report_published_at=report_published_at,
                     anchor_month=anchor_month,
                     anchor_observed_on=observation["observed_on"],
@@ -501,6 +715,11 @@ def score(history, tidy, fields=PERMIAN_TX, horizons=HORIZONS, extra=DEFAULT_EXT
     frame.attrs["origins_scored"] = int(frame.origin.nunique()) if len(frame) else 0
     frame.attrs["fields"] = tuple(fields)
     frame.attrs["footprint"] = "texas" if extra is None else "texas+extra"
+    frame.attrs["method"] = method
+    # None rather than the arguments' values when they were not used, so a
+    # deterministic scorecard cannot be read as a 200-path one.
+    frame.attrs["paths"] = paths if method == "rolling" else None
+    frame.attrs["seed"] = seed if method == "rolling" else None
     frame.attrs["inputs"] = inputs
     # Plain scalars and lists only, so attrs stays comparable -- see
     # OriginInputs for why that matters.
@@ -537,6 +756,14 @@ def level_rmse(scored, history, models=("model", "zero", "persistence", "seasona
     revised figure, read back from `benchmarks.aggregate_inventory` on the
     same `fields`/footprint `score()` recorded in `scored.attrs`, not a
     second copy of the aggregation arithmetic.
+
+    On a `method="rolling"` frame read this as the level implied by the
+    published point forecast, which is what it is: `model_bcf` is a
+    per-month p50 across paths, and cumulating six medians is not the
+    median of the cumulated paths. The two coincide only if one path is at
+    the median in every month. Scoring the level distribution properly
+    would mean cumulating each path and then taking the quantile, which
+    needs `attrs["inputs"].scenarios` rather than this column.
     """
     if not len(scored):
         raise ValueError("level_rmse: no scored rows to measure")
