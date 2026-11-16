@@ -76,13 +76,44 @@ def test_waha_curve_raises_clearly_when_a_leg_is_all_nan_on_the_requested_date()
 
 
 def test_waha_curve_reconstructs_outright_from_the_two_legs(tidy):
+    """Outright = Henry Hub + basis, on every delivery month of the drop.
+
+    Deliberately asserted as a relation rather than against literal prices.
+    This test used to pin two real Waha outrights for named contracts at a
+    named quote date, which is a licensed Bloomberg price with its contract
+    and its date, in a committed file. The arithmetic it was really testing
+    is pinned exactly -- to the cent, on a fixture -- by
+    `test_waha_curve_reconstructs_outright_exactly_on_a_fixture` below; the
+    real panel is used here only for the shape and sign properties no
+    fixture can vouch for.
+    """
     curve = waha_curve(tidy, as_of=tidy.as_of.max())
     assert list(curve.index.astype(str)) == [
         "2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05"
     ]
     assert (curve.waha == curve.hh + curve.basis).all()
-    assert curve.loc["2027-01", "waha"] == pytest.approx(2.612, abs=1e-3)
-    assert curve.loc["2027-04", "waha"] == pytest.approx(0.856, abs=1e-3)
+    assert curve.waha.notna().all()
+    # Waha trades at a discount to Henry Hub -- `load_curve` refuses a
+    # positive basis outright -- so the reconstruction must move every
+    # month strictly down from its hub leg, and the two legs are genuinely
+    # distinct series rather than one column read twice.
+    assert (curve.basis < 0).all()
+    assert (curve.waha < curve.hh).all()
+    assert curve.basis.nunique() > 1
+
+
+def test_waha_curve_reconstructs_outright_exactly_on_a_fixture():
+    """The arithmetic, pinned to the cent on invented prices."""
+    as_of = pd.Timestamp("2025-05-19")
+    frame = pd.DataFrame([
+        _rows(as_of, "2025-07", "hh", 3.10),
+        _rows(as_of, "2025-07", "waha_basis", -0.40),
+        _rows(as_of, "2025-08", "hh", 3.25),
+        _rows(as_of, "2025-08", "waha_basis", -1.05),
+    ])
+    curve = waha_curve(frame, as_of)
+    assert curve.loc["2025-07", "waha"] == pytest.approx(2.70)
+    assert curve.loc["2025-08", "waha"] == pytest.approx(2.20)
 
 
 # --- Fixtures for the two Bloomberg drop defects --------------------------

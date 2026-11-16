@@ -32,6 +32,15 @@ TRADING_DAYS_PER_MONTH = 21
 #: 488 observations on that history, twelve gives 213.
 STRIP_MONTHS = 6
 
+#: **How many PCA factors the shipped calibration keeps, and the single home
+#: for that number.** `forecast.build` and `backtest.score` both have to fit
+#: the same calibration -- a backtest that scores a differently-sized factor
+#: model is scoring a tuning of the model, not the model -- and they used to
+#: say `3` twice, in two files, with only a comment holding them together.
+#: `fit_factors` defaults to it and both callers import it; neither keeps a
+#: local copy, exactly as `rolling.PATHS`/`rolling.SEED` are handled.
+N_FACTORS = 3
+
 
 @dataclass(frozen=True)
 class Factors:
@@ -121,8 +130,9 @@ def promptness_panel(tidy):
     nearest forward delivery month quoted that day, which is k months to
     delivery only when the quoted strip runs contiguously from the prompt
     month. A full exchange strip does; a hand-assembled set of exports need
-    not, and on this component's own thirteen (2026-12 through 2027-05)
-    level 1 is the 2026-12 contract on every day, six to thirteen months
+    not, and on this component's own drop -- thirteen export files covering
+    **six** delivery months, 2026-12 through 2027-05 -- level 1 is the
+    2026-12 contract on every day of the panel, **one to thirteen** months
     out. Ranking is what lets such a panel calibrate at all -- and it is
     the order `curve.strip_as_of` returns a strip in, so a loading lines up
     with a solved strip position for position.
@@ -134,7 +144,7 @@ def promptness_panel(tidy):
     )
 
 
-def fit_factors(tidy, n_factors=3, drop_stale=True, months=STRIP_MONTHS):
+def fit_factors(tidy, n_factors=N_FACTORS, drop_stale=True, months=STRIP_MONTHS):
     """PCA factors of daily curve moves, in promptness space.
 
     Correlation comes from the joint window -- the days on which every

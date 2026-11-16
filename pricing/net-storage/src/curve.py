@@ -20,9 +20,12 @@ from pathlib import Path
 import pandas as pd
 
 #: Where the manually-dropped Bloomberg terminal exports land: repo-root
-#: `data/`, not this component's own `data/` (which holds the 13 older
-#: exports that the live forecast path reads via `load_curve`'s default
-#: `directory` argument). Resolved from this file so it survives moves.
+#: `data/`, not this component's own `data/`, which is what the live
+#: forecast path reads (`forecast.DATA`). The two panels are disjoint, and
+#: neither is a subset of the other: this one holds 23 delivery months,
+#: 2025-01..2026-11; the component's own holds 13 export files covering the
+#: **six newest** delivery months, 2026-12..2027-05, which is the strip the
+#: LP solves. Resolved from this file so it survives moves.
 BLOOMBERG_DROP = Path(__file__).resolve().parents[3] / "data"
 
 MONTH_CODES = {

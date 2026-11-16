@@ -708,18 +708,57 @@ def test_the_scored_configuration_is_the_shipped_one():
     seed 7, so the measured configuration was not the shipped one even once
     the measured *model* was. Both now read `rolling`'s constants, and this
     fails if either module grows its own copy again.
+
+    Every channel the configuration can reach the two paths through is
+    pinned, not only the module constants: `score`'s signature defaults,
+    `forecast.build`'s signature defaults, and the CLI's own defaults --
+    which is why `forecast._parser` exists. A default nobody can see is a
+    default nobody pins, and `python src/forecast.py` is how this component
+    is actually run.
     """
     import inspect
 
     import backtest
     import forecast
     import rolling
+    import simulate
 
     assert (backtest.PATHS, backtest.SEED) == (rolling.PATHS, rolling.SEED)
     assert (forecast.PATHS, forecast.SEED) == (rolling.PATHS, rolling.SEED)
     defaults = inspect.signature(score).parameters
     assert defaults["paths"].default == rolling.PATHS
     assert defaults["seed"].default == rolling.SEED
+
+    built = inspect.signature(forecast.build).parameters
+    assert built["paths"].default == rolling.PATHS
+    assert built["seed"].default == rolling.SEED
+
+    cli = forecast._parser()
+    assert cli.get_default("paths") == rolling.PATHS
+    assert cli.get_default("seed") == rolling.SEED
+
+
+def test_the_factor_count_has_one_home_too():
+    """`n_factors` was the same defect `PATHS`/`SEED` had: a literal `3` in
+    `forecast.build` against a separate `N_FACTORS = 3` in `backtest`, held
+    together by a comment. A backtest that fits a differently-sized factor
+    model is scoring a tuning of the model rather than the model, which is
+    exactly the class of error this plan existed to close.
+    """
+    import inspect
+
+    import backtest
+    import forecast
+    import simulate
+
+    assert backtest.N_FACTORS is simulate.N_FACTORS
+    assert forecast.N_FACTORS is simulate.N_FACTORS
+    assert inspect.signature(simulate.fit_factors).parameters[
+        "n_factors"
+    ].default is simulate.N_FACTORS
+    # and nobody re-states it as a literal on either path
+    for module in (forecast, backtest):
+        assert "n_factors=3" not in inspect.getsource(module)
 
 
 @real_data
@@ -918,6 +957,40 @@ def test_the_two_methods_cannot_disagree_at_horizon_one():
     later = merged[merged.horizon > 1]
     assert (later.model_bcf_d != later.model_bcf_r).any()
     assert (later.model_p95_bcf_r > later.model_p05_bcf_r).any()
+    _assert_the_band_is_mostly_not_degenerate(later)
+
+
+def _assert_the_band_is_mostly_not_degenerate(later):
+    """A real gate on the *share* of degenerate bands past horizon 1.
+
+    `(p95 > p05).any()` is satisfied by one qualifying row out of eighty,
+    so it cannot see the regression it looks like it guards: a change that
+    took the degenerate share from the published 14.3% back to the 80% it
+    would be if the simulation stopped dispersing the later months passes
+    it untouched. That share is a published result -- 29.4% of backtested
+    target months are `p05 == p50 == p95`, 14.3% excluding horizon 1, and
+    the live forecast's identical-schedule share moved 59% -> 39% *because
+    of* the promptness remap -- so the share is what has to be gated.
+
+    Measured here at 0.20-0.30, stable across path counts 4-12 and three
+    seeds, so 0.5 is a wide threshold on a stable statistic rather than a
+    fit to one run. Mutation-verified: zeroing `_step_loadings` (no shocks
+    at any rebalance, every path identical) takes it to 1.00 and fails
+    this. It does *not* catch a loadings off-by-one -- that stays near
+    0.30 -- which is what `test_simulate`'s own loadings tests are for;
+    this one catches the band collapsing, not the band being misaligned.
+
+    The thresholds are deliberately not the published real-panel figures:
+    this run is a four-path synthetic, and the 300-path real-panel
+    measurement costs ten minutes a footprint.
+    """
+    degenerate = (later.model_p95_bcf_r == later.model_p05_bcf_r)
+    assert len(later) >= 20
+    assert degenerate.mean() < 0.5, (
+        f"{degenerate.mean():.0%} of target months past horizon 1 have a "
+        f"single-point band; the simulation has stopped dispersing the "
+        f"later months and the published interior forecast is gone"
+    )
 
 
 def test_an_origin_whose_calibration_cannot_be_fitted_is_skipped_and_counted():

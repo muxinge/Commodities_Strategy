@@ -368,10 +368,31 @@ def test_path_values_refuses_an_unpinned_salvage():
 
 def test_path_values_takes_struck_prices_per_path():
     """The frame branch, which is how a path's realised physical value is
-    measured. Struck prices that happen to equal the observed curve on every
-    path have to value exactly as passing the curve itself does -- otherwise
-    the per-path lookup is misaligned."""
+    measured. Two things have to hold, and the second is the one with teeth.
+
+    First, struck prices that happen to equal the observed curve on every
+    path have to value exactly as passing the curve itself does.
+
+    Second -- and this is what the test's own title is about -- **row `i`
+    of the frame has to be the prices path `i` is valued at.** The first
+    check alone cannot see that: `_still_run` hands every path identical
+    struck prices, so an implementation that read `struck[0]` for every
+    path would pass it unchanged (mutation-verified). So each path is given
+    its own prices here, and each path's value is compared against valuing
+    that path *alone* on its own row.
+    """
     asset, scenarios, levels, struck = _still_run()
     per_path = path_values(scenarios, levels, struck, asset)
     one_curve = path_values(scenarios, levels, SYNTH_CURVE, asset)
     pd.testing.assert_series_equal(per_path, one_curve)
+
+    varied = struck + np.arange(len(struck)).reshape(-1, 1)
+    mixed = path_values(scenarios, levels, varied, asset)
+    for path in scenarios.index:
+        alone = path_values(
+            scenarios.loc[[path]], levels.loc[[path]], varied.loc[path], asset
+        )
+        assert mixed.loc[path] == pytest.approx(float(alone.loc[path]))
+    # and the rows really do disagree, so the loop above is not comparing
+    # a number with itself
+    assert mixed.iloc[0] != pytest.approx(mixed.iloc[1])

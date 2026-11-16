@@ -143,10 +143,20 @@ def factors(tidy):
 
 
 def test_factors_are_fitted_only_on_the_joint_window(factors, tidy):
-    """All six basis contracts quote together on far fewer days than Henry
-    Hub does; the covariance can only use the overlap."""
-    assert factors.observations < 160
-    assert factors.observations > 100
+    """A covariance needs complete rows, so the six promptness levels can
+    only be fitted on days where *every* level has a one-day move -- which
+    is far fewer days than the prompt level alone has.
+
+    Stated as that relation rather than as a magic window on the count. The
+    bounds this used to carry (100 < obs < 160, against a measured 132) were
+    tuned to one drop and would have to be re-tuned on every refresh, and
+    they were justified in calendar-delivery-month terms, which is not the
+    space this panel is fitted in.
+    """
+    prompt_only = fit_factors(tidy, n_factors=1, months=1)
+    assert 0 < factors.observations < prompt_only.observations
+    assert factors.observations < tidy.as_of.nunique()
+    assert len(factors.months) == 6
 
 
 def test_three_factors_explain_most_of_the_curve_variance(factors):
@@ -168,10 +178,14 @@ def test_simulated_paths_start_at_the_observed_curve(tidy, factors):
 
 
 def test_simulated_spread_widens_with_horizon(tidy, factors):
+    """`-2`, not `-1`: the last row on the rebalance axis is simulated and
+    never read -- `rolling_intrinsic` reads `drawn[path, step, step:]` for
+    `step` in `0 .. months - 1` -- so the measurement is taken on the last
+    row an optimizer actually solves against."""
     curve = waha_curve(tidy, tidy.as_of.max())
     paths = simulate_paths(curve.waha, factors, months=6, paths=400, seed=2)
     early = paths[:, 1, :].std(axis=0).mean()
-    late = paths[:, -1, :].std(axis=0).mean()
+    late = paths[:, -2, :].std(axis=0).mean()
     assert late > early
 
 

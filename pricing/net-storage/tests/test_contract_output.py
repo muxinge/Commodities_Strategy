@@ -116,6 +116,36 @@ def test_net_storage_daily_periods_repeat_the_owning_months_value():
     assert days.method.str.contains("owning month").all()
 
 
+def test_the_band_warning_reaches_the_file_the_pricing_model_reads():
+    """The p05/p95 warning lived in `README.md` and `summary.json`. A
+    consumer reads neither: it reads `net_storage_contract.csv`, whose
+    `method` column is the caveat channel the contract provides and which
+    already carries other caveats inline. Measured coverage is 70% against
+    a nominal 90%, so "90% interval" must not be inferable from the file
+    itself."""
+    f = to_contract(NATIVE_STORAGE, TODAY)
+    for scenario in ("p05", "p95"):
+        methods = f[f.scenario == scenario].method
+        assert len(methods)
+        assert methods.str.contains("NOT a 90% interval").all()
+        assert methods.str.contains("70%").all()
+    # and it is not pasted onto rows it does not describe
+    assert not f[f.scenario == "base"].method.str.contains("90% interval").any()
+
+
+def test_the_unscored_inner_band_says_so_on_the_contract():
+    """p25/p75 ship as first-class contract scenarios and were never
+    scored at all -- `backtest.score` emits only p05/p95. A reader told
+    that p05/p95 are not a 90% interval would reasonably assume the inner
+    pair had been checked."""
+    f = to_contract(NATIVE_STORAGE, TODAY)
+    for scenario in ("p25", "p75"):
+        methods = f[f.scenario == scenario].method
+        assert len(methods)
+        assert methods.str.contains("NEVER been scored").all()
+    assert not f[f.scenario == "p05"].method.str.contains("NEVER been scored").any()
+
+
 def test_validate_rejects_a_frame_missing_a_core_column():
     f = to_contract(NATIVE_STORAGE, TODAY).drop(columns=["node"])
     with pytest.raises(ContractError):

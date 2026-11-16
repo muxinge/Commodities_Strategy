@@ -231,7 +231,13 @@ def monte_carlo(simulated, curve, levels, scenarios, path, show=160):
     x = np.arange(len(months))
     drawn = min(show, simulated.shape[0])
 
-    final = simulated[:drawn, -1, :]
+    # `-2`, not `-1`: `rolling_intrinsic` reads `drawn[path, step, step:]`
+    # for `step` in `0 .. months - 1`, so the last rebalance row on the
+    # axis is simulated and never read by any solve. (Cosmetically the two
+    # are near-identical -- every loading on that last row is zero, so it
+    # equals its predecessor up to re-flooring -- but a chart of the
+    # simulation the optimizer saw should plot a row the optimizer saw.)
+    final = simulated[:drawn, -2, :]
     for row in final:
         top.plot(x, row, color=SERIES[0], linewidth=0.7, alpha=0.10, zorder=1)
     top.plot(x, np.asarray(curve, dtype=float), color=INK, linewidth=2.4,
@@ -241,8 +247,8 @@ def monte_carlo(simulated, curve, levels, scenarios, path, show=160):
              label="simulated mean", zorder=2)
     top.set_xticks(x)
     top.set_xticklabels(months)
-    _style(top, f"Simulated Waha curves at the final rebalance ({drawn} of "
-                f"{simulated.shape[0]} paths)", "$/MMBtu")
+    _style(top, f"Simulated Waha curves at the last rebalance the optimizer "
+                f"reads ({drawn} of {simulated.shape[0]} paths)", "$/MMBtu")
     top.legend(frameon=False, fontsize=8.5, labelcolor=MUTED, loc="upper right",
                handlelength=1.4)
 

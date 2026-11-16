@@ -50,6 +50,11 @@ construction, which dilutes the first row toward the deterministic figure.
 `validated` stays `false`: it flips on winning, not on having been measured.
 See *Measurement*.
 
+**One scope limit on all of it:** these figures score the method on the
+backtest's own curve panel, which shares **no delivery month** with the
+panel the published forecast is calibrated on and is about 2.3× as
+volatile. See *The verdict was measured on a different curve panel*.
+
 ## Scope: seven facilities, one basin
 
 The whole Permian storage footprint, Texas and New Mexico, scored as a single
@@ -179,7 +184,8 @@ winter than seasonality implies.
 **The model that ships loses.** It beats the deterministic LP this component
 used to measure in its place — the mechanism that was supposed to fix the LP
 is real — and it still loses to forecasting zero change and to the seasonal
-median at every horizon, on both footprints.
+median: to seasonal at every horizon on both footprints, and to zero change
+at every horizon but one (Texas-only horizon 3, by 0.07 Bcf; see below).
 
 Two different models are scored below, and the distinction is the whole
 reason this section was rewritten:
@@ -216,8 +222,13 @@ quoted to two decimals: at 300 paths the seed alone moves the headline by
 path-count spread, so the path-count ladder conflates the two and nothing
 here should be read to a tenth of a Bcf.
 
-The scorecard behind every number here is
-`runs/report/backtest_scorecard.json` (git-ignored). Reproduce it with:
+**The source of every number here is the snippet below, not a generated
+artifact.** `runs/report/backtest_scorecard.json` exists on the machine
+these figures were measured on, but **nothing in this repo writes it** — it
+was assembled by hand from one run, it is git-ignored, and `src/report.py`
+does not touch it. Treat it as a transcript, not as output: it is not
+regenerated when anything changes, so it can silently disagree with this
+page. Reproduce the numbers directly instead:
 
 ```python
 import sys; sys.path.insert(0, "src")
@@ -290,11 +301,21 @@ deterministic one.
    same mechanism seen from the side: the further out a month is, the more
    the paths disagree about it, and disagreement is the only thing producing
    an interior answer.
-4. **Persistence is the only baseline either method beats, and only
-   sometimes.** On the shipped footprint rolling edges it overall (4.87 vs
-   4.99) while losing to it at horizons 4, 5 and 6; the deterministic LP
-   loses to it outright (5.45 vs 4.99). On Texas-only rolling beats it at
-   every horizon. Persistence repeats one large change every month, so it is
+4. **Persistence is the only baseline either method beats — and on the
+   shipped footprint the rolling method does not beat it, it ties it.** The
+   overall margin there is 4.87 against 4.99: **0.117 Bcf, smaller than the
+   0.121 Bcf the seed alone moves the rolling column** (the two round to the
+   same 0.12, which is the point), and rolling loses to persistence at
+   horizons 4, 5 and 6 outright. At seed 0 the sign flips —
+   rolling 4.9926 against persistence 4.98864 — while all three baselines
+   are bit-identical across the two runs, because only the rolling column
+   is a Monte Carlo statistic. So the honest statement on the shipped
+   footprint is that **rolling beats the deterministic LP and is
+   indistinguishable from persistence at the seed resolution available.**
+   Point 1 above applies exactly this caveat to the one cell that favours
+   the model against zero change; it has to be applied here too, where it
+   cuts the other way. On Texas-only rolling does beat
+   persistence at every horizon. Persistence repeats one large change every month, so it is
    a genuinely weak baseline here — beating it is not a claim worth making,
    and **`validated` does not flip on it.** It flips on winning: not on
    having been measured, not on beating only persistence, and not on beating
@@ -419,6 +440,15 @@ interval at the back.
 mean realized absolute change of 1.92 Bcf. Scaling the footprint down does
 not scale the band down with it.
 
+**And p25/p75 ship too, and were never scored at all.**
+`forecast.to_contract` emits `p25` and `p75` as first-class contract
+scenarios alongside p05/p95, but `backtest.score` records only
+`model_p05_bcf` and `model_p95_bcf` — so the nominal **50%** inner interval
+has **no measured coverage in either direction**, not a bad one. A reader
+told that p05/p95 are not a 90% interval would reasonably assume the inner
+pair had been checked. It has not, and the per-row warning on the contract
+file now says so on the p25/p75 rows themselves.
+
 **Where this crosses a boundary, and what is deliberately not being done
 about it.** `forecast.to_contract` writes p05/p95 straight onto the shared
 contract's `p05` and `p95` scenario rows; `pricing/contract.py` lists them
@@ -437,8 +467,16 @@ this section is for is to make the decision possible in full knowledge:
 > **p05/p95 from this component must not be described as a 90% interval.**
 > Measured coverage is 70% against a nominal 90% on 84 point-in-time pairs,
 > 0% at horizon 1 by construction, and 94–100% at horizons 5–6 for lack of
-> sharpness. `summary.json` now carries this warning in a
-> `scenario_band` block beside the numbers.
+> sharpness. **p25/p75 have never been scored at all.** And 70% is itself
+> optimistic for the live band, which was simulated on a different, less
+> volatile curve panel and comes out narrower — see *The verdict was
+> measured on a different curve panel*.
+>
+> This warning is carried in three places, because a consumer reads one of
+> them: `summary.json`'s `scenario_band` block, this README, and — since
+> this fix wave — the `method` column of `net_storage_contract.csv` itself,
+> on the p05/p25/p75/p95 rows, which is the only file the pricing model
+> actually opens.
 
 ### Level RMSE over the six-month path, in Bcf — compounding tells a gentler but still losing story
 
@@ -471,7 +509,15 @@ zero change, at every horizon beyond the first.** Level RMSE softens the
 headline; it does not reverse it.
 
 Texas-only, overall: rolling 4.80, deterministic 4.86, zero 3.50, persistence
-10.31, seasonal 4.09 — the same ordering.
+10.31, seasonal 4.09 — **and that is not the same ordering, in the one
+direction that matters.** On the shipped footprint both methods come out
+ahead of the seasonal median on this metric (11.38 against 12.20); on
+Texas-only **seasonal beats both** (4.09 against 4.80 and 4.86). So the
+single metric on which this writeup has the optimizer finishing ahead of
+seasonality is a **combined-footprint artefact**, not a property of the
+method. What survives on both footprints is the rest of the ordering: zero
+change wins, persistence compounds worst, and the two methods are
+indistinguishable from each other.
 
 **Read this metric with its caveat**: `level_rmse` cumulates `model_bcf`,
 which for the rolling method is a *per-month p50*, and cumulating six medians
@@ -545,11 +591,55 @@ panels built to produce exactly those failures.
   the model which ships has now been measured, point-in-time, against
   baselines recomputed on its own origins — which was not true before.
 
+### The verdict was measured on a different curve panel from the one that ships
+
+Everything above says "the model that ships", and for the *model* that is
+now true. For the **curve panel the model is calibrated on — the one input
+this whole plan was built around — it is not**, and nothing said so until
+this paragraph.
+
+| | shipped forecast (`forecast.build`) | scored verdict (`backtest.score`) |
+|---|---|---|
+| curve drop read | `pricing/net-storage/data/` | repo-root `data/` |
+| delivery months | **6**, 2026-12 … 2027-05 | **23**, 2025-01 … 2026-11 |
+| joint observations | 132 | 488 at the last scored origin |
+| variance explained | 89.3% | 83.8% |
+| prompt daily vol | 0.107 | 0.324 — **3.03×** |
+| mean vol, six levels | 0.093 | 0.215 — **2.32×** |
+| term structure peaks at | level **2** | level **1** |
+
+**The two panels share zero delivery months.** Not a subset, not an overlap
+— disjoint. The live drop is the six *newest* contracts, the backtest drop
+is the 23 that have already delivered or are delivering now, and the live
+one did not exist when any scored origin was taken. So the scored figures
+are a statement about the *method*, measured on a curve panel roughly 2.3×
+more volatile than the one the published forecast was actually simulated
+on, with a term structure of a different shape. (Volatilities are daily
+$/MMBtu moves by promptness level; the ratios are quoted rather than a
+second price table because the panel is licensed data.)
+
+**The direction is optimistic, which is why this is stated rather than
+filed.** The 70.2% measured band coverage is handed forward to a live band
+that is, like for like, *narrower*: mean p95 − p05 past the first delivery
+month is **10.38 Bcf** live against the backtest's **10.84**. A narrower
+band over a similar error distribution covers less, not more. And a larger
+share of the live band is degenerate past the first month — 1 of 5 months
+here, against the 14.3% measured. So **70.2% is an upper bound on what the
+band beside the forecast would score**, not an estimate of it. The live
+band cannot be scored at all: its delivery months have not happened.
+
+None of this changes a published number. It changes what they are evidence
+*for*: the method, on a different and more volatile panel. `summary.json`
+now carries the same statement in `factors.panel_note`, four lines above
+the coverage figure it qualifies.
+
 ### Two limits on the calibration every number above rests on
 
 Neither of these is a footnote. They are properties of the data, they bound
 how far any figure on this page can be believed, and they are why a second
-regime would be worth more than a second model.
+regime would be worth more than a second model. Both are properties of the
+**backtest** panel — the one the figures were measured on, not the one the
+forecast is calibrated on; see the section immediately above.
 
 **1. The volatility term structure is a regime mixture, not a curve
 property.** The simulation shocks the strip with one unconditional
@@ -678,8 +768,10 @@ The optimizer is far more aggressive than seasonality: sell into the winter
 strength and refill into the spring collapse. **This has now been measured —
 as the median published above, not as a deterministic cousin of it — and it
 loses.** See *Measurement*: the rolling p50's change forecasts are worse than
-forecasting zero change or the seasonal median at every horizon, on both
-footprints (18 origins / 102 pairs, one seed). The aggressive schedule above
+the seasonal median at every horizon on both footprints, and worse than
+forecasting zero change at every horizon but one — Texas-only horizon 3, by
+0.07 Bcf, which is smaller than the seed's own effect on the headline
+(18 origins / 102 pairs, one seed). The aggressive schedule above
 is not one the backtest supports, and the band beside it is not a 90%
 interval.
 
@@ -718,6 +810,18 @@ Seven things worth knowing, each of which changed the model:
    **Walking the loadings in by promptness loosened this** — the identical
    schedule share was 59% when every delivery month was shocked with the same
    prompt loadings, and the front two months are still degenerate.
+   **December's degeneracy is not bang-bang at all, though, and calling it
+   that overstates the LP's part in this.** The first calendar column is
+   **never shocked at any rebalance**: `_step_loadings` hands strip position
+   `j` the loadings of promptness `j − step + 1`, which is `0` or less for
+   `j = 0` at every step, so column 0 carries zero loadings throughout and
+   its cross-path standard deviation is zero to float precision on every
+   rebalance row. Its decision is then taken at step 0 on the **observed**
+   curve, before any shock is drawn. December is identical on all 300 paths
+   by construction, exactly as horizon 1 is in the backtest. January is the
+   genuine bang-bang case: its column *is* shocked at the rebalance that
+   commits it (cross-path sd 0.46 $/MMBtu) and the committed decision comes
+   out the same anyway.
 6. **The zero floor broke the martingale property.** Flooring simulated
    prices at zero is one-sided, so it lifted the mean most on the cheap
    months, which is exactly where this curve sits. A forward curve should
@@ -759,20 +863,28 @@ filter: `test_every_origin_forecasts_from_stale_data` and
 | `forecast/s_net_scenarios.png` | S_net fan with the driving curve beneath |
 | `scores_permian_basin.csv`, `scorecard.json` | every scored forecast, and the summary |
 
-**Nothing parametric has been fitted yet, but one choice was made with a
-scored MAE in view.** The seasonal benchmark is a non-parametric rule (median
-of prior same-calendar-month changes published by the origin), so there is no
-training split and nothing to overfit. The optimizer has no fitted parameters
-either — it is an LP on observed rate caps and estimated ratchets.
+**Three things are fitted, and this section used to say none were.**
+`simulate.fit_factors` fits a 3-factor PCA, six per-promptness daily
+volatilities and a 6×6 correlation — on the whole visible panel, with no
+holdout — and the nowcast fits one more parameter. `FITTING.md` now names
+all of them, and names the curve panel they are fitted on, which its Inputs
+table did not list at all.
 
-What is no longer true is the stronger claim this section used to make, that
-no tuning choice had been made from the backtest at all: **the Monte Carlo
-path count (`rolling.PATHS`) was settled with the scored MAE ladder in
-view.** It was chosen on where the scored statistics stop moving rather than
-on which count scored best, and the shipped 300 is the *least* flattering of
-the four counts measured (50 paths would have published 4.61 Bcf), so there
-is no favourable selection to undo — but at 18 origins there is no room to
-carve a holdout either, so the audit is the statement, not a split.
+What has **no** fitted parameters is the scoreboard: the seasonal benchmark
+is a non-parametric rule (median of prior same-calendar-month changes
+published by the origin), so there is no training split and nothing to
+overfit, and the optimizer itself is an LP on observed rate caps and
+estimated ratchets.
+
+One tuning choice *was* made with a scored MAE in view: **the Monte Carlo
+path count (`rolling.PATHS`)**. It was chosen on where the scored statistics
+stop moving rather than on which count scored best. The ladder that sized it
+is a single draw at seed 0, and the seed alone moves the scored MAE by 0.12
+Bcf, so neither "the shipped 300 is the least flattering of the four" (true
+at seed 0) nor "4.87 beats three of the four" (true at the published seed)
+is evidence about the count — the ladder cannot separate the two effects.
+At 18 origins there is no room to carve a holdout either, so the audit is
+the statement, not a split.
 
 The trajectory chart earned its place immediately: it exposed a bug where the
 projected path was anchored to the last *published* inventory and then jumped

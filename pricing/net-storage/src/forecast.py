@@ -22,16 +22,73 @@ from contract import CORE_COLUMNS, periods as contract_periods, write_forecast  
 
 import charts
 from benchmarks import PERMIAN_TX, aggregate_inventory
-from curve import load_curve, waha_curve
+from curve import load_curve, strip_as_of
 from eia import parse_state_series
 from nowcast import fit_nowcast, parse_weekly_regional, regional_monthly_change
 from ratchets import estimate_ratchets, observed_rate_caps
 from rolling import PATHS, SEED, rolling_intrinsic, scenario_table
-from simulate import fit_factors, simulate_paths
+from simulate import N_FACTORS, STRIP_MONTHS, fit_factors, simulate_paths
 from solve import Asset, solve_schedule
 
 FIXTURES = Path(__file__).parent.parent / "tests" / "fixtures"
 DATA = Path(__file__).parent.parent / "data"
+
+#: Carried inline on the contract's own `method` column, because that column
+#: is the only caveat channel the file the pricing model reads actually has.
+#: The same warning is in `README.md` and in `summary.json`, and a consumer
+#: reads neither: it reads `net_storage_contract.csv`.
+OUTER_BAND_NOTE = (
+    "; NOT a 90% interval -- measured coverage 70% against a nominal 90% "
+    "(84 point-in-time origin-horizon pairs, one seed), 0% at the first "
+    "month by construction and 94-100% at months 5-6 for lack of sharpness"
+)
+
+#: p25/p75 ship as first-class contract scenarios but were never scored at
+#: all: `backtest.score` emits only `model_p05_bcf`/`model_p95_bcf`, so the
+#: nominal 50% interval has no measured coverage in either direction. A
+#: reader told only that p05/p95 are not a 90% interval would reasonably
+#: assume the inner pair had been checked. It has not.
+INNER_BAND_NOTE = (
+    "; the nominal 50% p25-p75 interval has NEVER been scored -- the "
+    "backtest measures only p05/p95, so this pair has no measured coverage"
+)
+
+
+def live_strip(tidy, months=STRIP_MONTHS):
+    """The strip the live forecast solves: `curve.strip_as_of` at the drop's
+    latest quote date, with the contiguity guard the backtest already has.
+
+    `simulate._step_loadings` lines a promptness loading up with a *strip
+    position*, and its licence to do so is `strip_as_of`'s contract -- a
+    contiguous, nearest-first strip with the delivery month under way
+    excluded. This path used to take `waha_curve(tidy, tidy.as_of.max())`
+    instead: every delivery month in the drop, in calendar order, whatever
+    they happen to be. On today's drop the two agree exactly, because it
+    holds precisely six contiguous months starting one month out. On a drop
+    that does not, the old call failed in two different bad ways -- a drop
+    with more or fewer than six delivery months made `simulate_paths`
+    *raise* (and `PULL.md` Tier 2 plans a seventh contract), while a
+    non-contiguous or non-prompt-anchored drop ran **silently** with every
+    month carrying the wrong promptness.
+
+    The guard is the one `backtest.score` applies at every origin
+    (`strip_not_contiguous`, which skipped 7 of its 70 candidate origins):
+    the strip must be exactly `months` long and run month by month from the
+    month after the quote date's own.
+    """
+    as_of = tidy.as_of.max()
+    strip = strip_as_of(tidy, as_of, months=months)
+    expected = [pd.Timestamp(as_of).to_period("M") + h for h in range(1, months + 1)]
+    if list(strip.delivery_month) != expected:
+        raise ValueError(
+            f"{pd.Timestamp(as_of):%Y-%m-%d}: the drop does not quote a "
+            f"contiguous {months}-month strip starting at {expected[0]} -- got "
+            f"{[str(m) for m in strip.delivery_month]}. The simulation hands "
+            f"strip position j the loadings of promptness level j + 1, which "
+            f"is only that month's own distance to delivery when the strip is "
+            f"contiguous and starts at the prompt month."
+        )
+    return strip.set_index("delivery_month").waha
 
 
 def build(history, as_of, paths=PATHS, seed=SEED, data_dir=DATA):
@@ -43,7 +100,7 @@ def build(history, as_of, paths=PATHS, seed=SEED, data_dir=DATA):
     nowcast = fit_nowcast(inventory, regional_monthly_change(weekly, "mountain"))
 
     tidy = load_curve(data_dir)
-    curve = waha_curve(tidy, tidy.as_of.max()).waha
+    curve = live_strip(tidy)
     first_month = curve.index[0]
 
     # Carry the last observation forward to the month before the strip starts.
@@ -64,7 +121,7 @@ def build(history, as_of, paths=PATHS, seed=SEED, data_dir=DATA):
         peak_inject_bcf_d=caps["inject"],
         peak_withdraw_bcf_d=caps["withdraw"],
     )
-    factors = fit_factors(tidy, n_factors=3)
+    factors = fit_factors(tidy, n_factors=N_FACTORS)
     deterministic = solve_schedule(curve, asset, ratchets=ratchets)
     scenarios, levels = rolling_intrinsic(
         curve, asset, factors, ratchets, paths=paths, seed=seed
@@ -73,7 +130,7 @@ def build(history, as_of, paths=PATHS, seed=SEED, data_dir=DATA):
         inventory=inventory, nowcast=nowcast, gap=gap, curve=curve, asset=asset,
         factors=factors, ratchets=ratchets, caps=caps,
         deterministic=deterministic, scenarios=scenarios, levels=levels,
-        as_of=as_of, tidy=tidy,
+        as_of=as_of, tidy=tidy, paths=paths, seed=seed,
     )
 
 
@@ -168,10 +225,10 @@ def to_contract(native: pd.DataFrame, today) -> pd.DataFrame:
         base = src["base"]
         scenarios = {
             "base": (base, "p50 quantile, Bcf/month / days-in-month" + fill_note),
-            "p05": (src.get("p05", base), "p05 quantile (or worst-case fallback)" + fill_note),
-            "p25": (src.get("p25", base), "p25 quantile" + fill_note),
-            "p75": (src.get("p75", base), "p75 quantile" + fill_note),
-            "p95": (src.get("p95", base), "p95 quantile (or best-case fallback)" + fill_note),
+            "p05": (src.get("p05", base), "p05 quantile (or worst-case fallback)" + OUTER_BAND_NOTE + fill_note),
+            "p25": (src.get("p25", base), "p25 quantile" + INNER_BAND_NOTE + fill_note),
+            "p75": (src.get("p75", base), "p75 quantile" + INNER_BAND_NOTE + fill_note),
+            "p95": (src.get("p95", base), "p95 quantile (or best-case fallback)" + OUTER_BAND_NOTE + fill_note),
             "warm": (base, "net storage has no weather scenario; repeats base" + fill_note),
             "cold": (base, "net storage has no weather scenario; repeats base" + fill_note),
             "high_production": (base, "net storage has no production scenario; repeats base" + fill_note),
@@ -198,16 +255,26 @@ def to_contract(native: pd.DataFrame, today) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=list(CORE_COLUMNS))
 
 
-def main():
+def _parser():
+    """Exposed so a test can read the CLI's own defaults. `--paths` and
+    `--seed` are a third place the shipped Monte Carlo configuration could
+    drift from `rolling.PATHS`/`rolling.SEED`, after the module constants
+    and `build`'s signature, and a default nobody can see is a default
+    nobody pins."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("history", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--paths", type=int, default=PATHS)
-    args = parser.parse_args()
+    parser.add_argument("--seed", type=int, default=SEED)
+    return parser
+
+
+def main():
+    args = _parser().parse_args()
 
     as_of = pd.Timestamp.now(tz="UTC")
     history = pd.read_csv(args.history)
-    built = build(history, as_of, paths=args.paths)
+    built = build(history, as_of, paths=args.paths, seed=args.seed)
     args.output.mkdir(parents=True, exist_ok=True)
 
     table = scenario_table(built["scenarios"])
@@ -225,6 +292,7 @@ def main():
         issued=str(as_of.date()),
         curve_as_of=str(pd.Timestamp(built["tidy"].as_of.max()).date()),
         paths=args.paths,
+        seed=args.seed,
         inv_start_bcf=round(built["asset"].inv_start, 2),
         last_observed_month=str(built["inventory"].index.max()),
         nowcast=dict(
@@ -237,6 +305,22 @@ def main():
         factors=dict(
             observations=built["factors"].observations,
             variance_explained=round(built["factors"].explained, 4),
+            fitted_on="this component's own data/ drop: 6 delivery months, "
+                      "2026-12..2027-05",
+            panel_note=(
+                "NOT the panel the verdict below was measured on. The "
+                "backtest reads the repo-root data/ drop -- 23 delivery "
+                "months, 2025-01..2026-11 -- and the two share ZERO "
+                "delivery months. At the last scored origin that fit has "
+                "488 joint observations against the 132 here, its prompt "
+                "daily volatility is 3.0x this one's and its mean across "
+                "the six promptness levels 2.3x, and its term structure "
+                "peaks at level 1 where this one peaks at level 2. Every "
+                "scored figure below is therefore a statement about the "
+                "method on a different, more volatile curve panel, not "
+                "about the calibration shipped here. See README.md, "
+                "'The verdict was measured on a different curve panel'."
+            ),
         ),
         s_net_total_bcf=dict(
             mean=round(float(built["scenarios"].sum(axis=1).mean()), 2),
@@ -255,7 +339,13 @@ def main():
              "deterministic LP this component used to score, 5.45 / 5.48 -- "
              "the magnitude mechanism is real -- and still loses to "
              "forecasting zero change (3.14) and to the seasonal median "
-             "(2.90) at every horizon, on both footprints. Baselines are "
+             "(2.90). It loses to the seasonal median at every horizon on "
+             "both footprints, and to zero change at every horizon but "
+             "one: Texas-only horizon 3, where rolling's 1.747 edges "
+             "zero's 1.820 by 0.07 Bcf -- a margin smaller than the 0.12 "
+             "Bcf the seed alone moves the headline, on 19% of the asset, "
+             "and still behind seasonal's 1.72 in that same cell. "
+             "Baselines are "
              "recomputed on these same 18 origins, not the previously "
              "published 2.836/4.113/2.467 Bcf figures, which are 64 origins "
              "/ 369 pairs, 2021-04..2026-07, a different sample. "
@@ -273,10 +363,32 @@ def main():
                 "NOT be described as a 90% interval: measured coverage is "
                 "70% against a nominal 90%, and the mean p95-p05 width widens "
                 "to 14.7 Bcf/month by horizon 6 against a mean realized "
-                "absolute monthly change of 3.14 Bcf."
+                "absolute monthly change of 3.14 Bcf. "
+                "MEASURED ON A DIFFERENT PANEL, AND OPTIMISTIC FOR THE BAND "
+                "BESIDE IT: 0.702 comes from the backtest's own curve drop, "
+                "which shares no delivery month with the one calibrated "
+                "above (see factors.panel_note). Carried onto the live band "
+                "it is an upper bound, in two ways. The live band is "
+                "narrower like for like -- 10.38 Bcf mean width past the "
+                "first delivery month against the backtest's 10.84 -- and a "
+                "narrower band over a similar error distribution covers "
+                "less; and a larger share of it is degenerate past the "
+                "first month (1 of 5 months here, against 0.143 measured). "
+                "The live band has not been scored and cannot be: its "
+                "delivery months have not happened."
             ),
-            mean_p95_minus_p05_bcf=round(
+            live_mean_p95_minus_p05_bcf=round(
                 float((table["p95"] - table["p05"]).mean()), 3
+            ),
+            live_mean_p95_minus_p05_bcf_note=(
+                "A LIVE statistic -- the band published in this very run, "
+                "over its six delivery months -- not a backtest one. Every "
+                "other number in this block is measured on the backtest "
+                "panel, and the backtest's own overall mean width (8.924 "
+                "Bcf) is close enough to this to be mistaken for it."
+            ),
+            backtest_mean_p95_minus_p05_bcf=dict(
+                overall=8.924, excluding_horizon_1=10.84,
             ),
         ),
     )
@@ -285,9 +397,12 @@ def main():
     charts.scenario_fan(
         built["scenarios"], built["curve"], args.output / "s_net_scenarios.png"
     )
+    # The seed `build` actually drew with, not the module default: a
+    # non-default `--seed` would otherwise desync the chart from the
+    # scenarios plotted beside it, silently.
     simulated = simulate_paths(
         built["curve"], built["factors"], months=len(built["curve"]),
-        paths=args.paths, seed=SEED,
+        paths=built["paths"], seed=built["seed"],
     )
     charts.monte_carlo(
         simulated, built["curve"], built["levels"], built["scenarios"],

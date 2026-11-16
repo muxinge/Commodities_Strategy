@@ -97,7 +97,7 @@ from curve import BLOOMBERG_DROP, strip_as_of
 from eia import parse_state_series
 from ratchets import estimate_ratchets, observed_rate_caps
 from rolling import PATHS, SEED, rolling_intrinsic, scenario_table
-from simulate import Factors, fit_factors
+from simulate import N_FACTORS, Factors, fit_factors
 from solve import Asset, solve_schedule
 
 #: The three folders of the manually-dropped Bloomberg exports that hold
@@ -110,10 +110,13 @@ HORIZONS = range(1, 7)
 
 METHODS = ("deterministic", "rolling")
 
-#: How many curve factors the rolling path calibrates, matching
-#: `forecast.build`'s own `fit_factors(tidy, n_factors=3)`. The backtest has
-#: to score the calibration that ships, not a tuning of it.
-N_FACTORS = 3
+#: How many curve factors the rolling path calibrates: `simulate.N_FACTORS`,
+#: imported above rather than restated here. This module used to carry its
+#: own literal `3` against `forecast.build`'s own literal `3`, held together
+#: by nothing but a comment -- the same drift `PATHS`/`SEED` had, which cost
+#: this component a published verdict about a configuration it did not ship.
+#: The backtest has to score the calibration that ships, not a tuning of it,
+#: so do not give this module a local copy again.
 
 #: `score(method="rolling", paths=..., seed=...)` defaults to `rolling.PATHS`
 #: and `rolling.SEED` -- the configuration `forecast.py` ships -- imported

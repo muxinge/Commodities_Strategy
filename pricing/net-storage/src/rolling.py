@@ -51,17 +51,29 @@ from solve import MMBTU_PER_BCF, Asset, default_salvage, solve_schedule
 #:       200       4.9005        5.148         539s
 #:       300       4.9926        5.149         589s
 #:
-#: 50 paths is visibly too few -- 0.3 Bcf off the cluster the other three
-#: form. From 100 on the scored MAE moves by at most 0.09 Bcf, against a
-#: 2.0 Bcf gap between this model and the best baseline, so the verdict does
-#: not turn on the count. Note the ladder's direction: scoring at the
-#: shipped 300 is the *less* flattering end of it.
+#: **That ladder is not path-count evidence, and must not be read as any.**
+#: Every row is one draw at seed 0, and at 300 paths the seed alone moves
+#: the scored MAE by 0.12 Bcf (4.9926 at seed 0, 4.8714 at seed 7) -- as
+#: much as the entire 100-to-300 spread in the column above it. So the
+#: ladder conflates Monte Carlo noise with the path-count effect and cannot
+#: separate them; a second seed per row is the only thing that would. What
+#: it does show is that 50 paths is visibly too few, 0.3 Bcf off the cluster
+#: the other three form, and that nothing in the 100-300 range moves the
+#: scored statistic by more than a fraction of the 2.0 Bcf gap to the best
+#: baseline. The count was settled on that, not on which row scored best.
+#:
+#: The ladder's *direction* is a seed-0 property too, and it reverses: the
+#: shipped 300 is the least flattering row at seed 0 and, at the seed
+#: actually published, 4.87 is more flattering than three of the four rows
+#: above. Neither statement is evidence about the path count.
 PATHS = 300
 
 #: In the backtest this is common random numbers across origins: every
 #: origin draws its shocks from this seed, so two origins' paths differ
 #: because their curves and calibrations differ, not because their draws
-#: did. Only one seed has ever been run.
+#: did. Only one seed has ever been run at the shipped count, and one
+#: (seed 0) at the ladder above -- see the caveat there before reading any
+#: difference between two rolling figures as a result.
 SEED = 7
 
 
