@@ -73,6 +73,25 @@ def published_by(history, fields):
     return _prepare(history, fields).groupby("month").published_at.max()
 
 
+def assumed_publication(months):
+    """When the EIA's statewide figure for each month becomes knowable.
+
+    The one place this convention lives. `score_benchmarks` holds a
+    combined series back by it and `latest_observation` picks its anchor
+    with it, so the two cannot drift into disagreeing about when New
+    Mexico was available.
+    """
+    return pd.Series(
+        {
+            month: pd.Timestamp(
+                (month + EIA_ASSUMED_LAG_MONTHS + 1).to_timestamp(), tz="UTC"
+            )
+            for month in months
+        },
+        dtype="datetime64[ns, UTC]",
+    )
+
+
 def _forecast(known, target, model):
     """One benchmark's prediction of the change in `target`, or NaN."""
     if model == "zero":
@@ -100,15 +119,9 @@ def score_benchmarks(history, fields=PERMIAN_TX, horizons=HORIZONS, extra=None):
     inventory, published, change = _inventory_change(history, fields, extra=extra)
     if extra is not None:
         # Hold the whole combined series back by whichever source is slower.
-        assumed = pd.Series(
-            {
-                month: pd.Timestamp(
-                    (month + EIA_ASSUMED_LAG_MONTHS + 1).to_timestamp(), tz="UTC"
-                )
-                for month in inventory.index
-            }
-        )
-        published = pd.concat([published, assumed], axis=1).max(axis=1)
+        published = pd.concat(
+            [published, assumed_publication(inventory.index)], axis=1
+        ).max(axis=1)
     rows = []
     for origin in inventory.index:
         as_of = pd.Timestamp(origin.to_timestamp(), tz="UTC")
@@ -197,20 +210,44 @@ def latest_observation(history, fields, as_of, use_preliminary=True, extra=None)
     The preliminary is partial -- all five Texas facilities report it in only
     42 of 92 months -- so it is scaled onto the month-end basis by the ratio
     of the facilities that did report, rather than summed as if complete.
+    That ratio is a *Texas* figure and scales only the Texas level: New
+    Mexico has no preliminary, and it is 81% of the footprint, so scaling
+    it by Texas' mid-month move would swing the reading by several Bcf.
+
+    With `extra`, the anchor is the latest month for which **both** sources
+    had published by `as_of` -- the RRC from each report's own date, the EIA
+    from `assumed_publication`. Taking the latest *Texas* month and adding
+    `extra` only when that month happens to be in the series reads an EIA
+    figure the EIA had not released yet, and silently drops 81% of the
+    asset whenever the series is the staler of the two. Both are refused
+    here, at the cost of an anchor one to two months older.
     """
     frame = _prepare(history, fields)
     visible = frame[frame.published_at <= as_of]
     if visible.empty:
         raise ValueError(f"no reports published by {as_of}")
-    month = visible.month.max()
+    if extra is None:
+        month = visible.month.max()
+    else:
+        assumed = assumed_publication(extra.index)
+        shared = sorted(set(visible.month.unique()) & set(assumed.index[assumed <= as_of]))
+        if not shared:
+            eia = assumed.index[assumed <= as_of]
+            raise ValueError(
+                f"no month by {as_of} has both a published report and a published "
+                f"`extra` figure: reports run through {visible.month.max()}, "
+                f"`extra` is assumed published through "
+                f"{eia.max() if len(eia) else 'nothing'} on a "
+                f"{EIA_ASSUMED_LAG_MONTHS}-month lag -- refusing to omit it"
+            )
+        month = shared[-1]
     final = visible[visible.month == month]
-    level = final.working_gas_mmcf.sum() / 1000
-    if extra is not None and month in extra.index:
-        level += float(extra[month])
+    texas = final.working_gas_mmcf.sum() / 1000
+    elsewhere = 0.0 if extra is None else float(extra[month])
     observed_on = pd.Timestamp(month.to_timestamp(how="end").date(), tz="UTC")
     reading = dict(
         observed_on=observed_on,
-        level_bcf=float(level),
+        level_bcf=float(texas + elsewhere),
         source="month-end",
         month=month,
     )
@@ -227,7 +264,7 @@ def latest_observation(history, fields, as_of, use_preliminary=True, extra=None)
     )
     return dict(
         observed_on=midpoint,
-        level_bcf=float(level * ratio),
+        level_bcf=float(texas * ratio + elsewhere),
         source="mid-month preliminary",
         month=month + 1,
     )

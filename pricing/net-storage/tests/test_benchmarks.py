@@ -138,3 +138,101 @@ def test_the_mid_month_preliminary_gives_a_fresher_anchor(history):
     assert (fresh["observed_on"] - final["observed_on"]).days >= 14
     assert fresh["source"] == "mid-month preliminary"
     assert 20 < fresh["level_bcf"] < 80
+
+
+# --- The `extra` series' own publication lag -----------------------------
+#
+# New Mexico is 81% of the 73.4 Bcf Permian working capacity, so the
+# `extra` series is not a rounding error on the anchor -- it is most of the
+# asset. `latest_observation` used to pick the latest *Texas*-published
+# month and then add `extra[month]` only `if month in extra.index`, which
+# fails two ways: it reads an EIA figure the EIA had not published yet
+# (a look-ahead, which is what today's data actually does), and when the
+# month is missing from the series it drops 81% of the level in silence.
+
+
+@pytest.fixture(scope="module")
+def new_mexico():
+    from eia import parse_state_series
+
+    return parse_state_series(
+        (Path(__file__).parent / "fixtures" / "eia-new-mexico.html").read_text()
+    )
+
+
+def _assumed_publication(month):
+    from benchmarks import EIA_ASSUMED_LAG_MONTHS
+
+    return pd.Timestamp((month + EIA_ASSUMED_LAG_MONTHS + 1).to_timestamp(), tz="UTC")
+
+
+def test_the_anchor_waits_for_the_extra_series_own_publication_lag(history, new_mexico):
+    """The binding case on today's data: the month is in the series, but
+    the EIA had not published it by this as-of, so the anchor has to fall
+    back to one that was."""
+    from benchmarks import latest_observation
+
+    as_of = pd.Timestamp("2024-12-31", tz="UTC")
+    texas = latest_observation(history, PERMIAN_TX, as_of, use_preliminary=False)
+    both = latest_observation(
+        history, PERMIAN_TX, as_of, use_preliminary=False, extra=new_mexico
+    )
+    assert texas["month"] in new_mexico.index          # not an index gap
+    assert _assumed_publication(texas["month"]) > as_of  # but not published yet
+    assert both["month"] < texas["month"]
+    assert _assumed_publication(both["month"]) <= as_of
+    assert both["level_bcf"] > texas["level_bcf"] + 20  # New Mexico is in it
+
+
+def test_the_anchor_falls_back_when_the_extra_series_lacks_the_month(history):
+    """The silent-omission case: the EIA page is staler than the RRC. The
+    level must not quietly become Texas-only."""
+    from benchmarks import latest_observation
+
+    as_of = pd.Timestamp("2026-11-12", tz="UTC")
+    texas = latest_observation(history, PERMIAN_TX, as_of, use_preliminary=False)
+    short = pd.Series(
+        40.0, index=pd.period_range("2019-01", texas["month"] - 2, freq="M")
+    )
+    both = latest_observation(
+        history, PERMIAN_TX, as_of, use_preliminary=False, extra=short
+    )
+    assert both["month"] == texas["month"] - 2
+    assert both["level_bcf"] > texas["level_bcf"] + 30  # the 40 Bcf is there
+
+
+def test_an_extra_series_with_nothing_published_raises(history):
+    """Refusing is the only honest answer: 81% of the asset cannot be
+    omitted, and no month is available to carry it."""
+    from benchmarks import latest_observation
+
+    as_of = pd.Timestamp("2026-11-12", tz="UTC")
+    unpublished = pd.Series(40.0, index=pd.period_range("2026-10", "2026-12", freq="M"))
+    with pytest.raises(ValueError, match="extra"):
+        latest_observation(history, PERMIAN_TX, as_of, extra=unpublished)
+
+
+def test_the_texas_preliminary_scales_only_the_texas_level(history):
+    """The mid-month preliminary is a Texas G-3 figure and New Mexico has
+    no equivalent, so the preliminary adjustment cannot depend on how big
+    the `extra` series is. Across the scored origins that ratio runs 0.87
+    to 1.16, so applying it to a ~40 Bcf New Mexico level would move the
+    LP's starting inventory by several Bcf on an MAE scale of ~2.5."""
+    from benchmarks import latest_observation
+
+    as_of = pd.Timestamp("2026-11-12", tz="UTC")
+    months = pd.period_range("2019-01", "2026-08", freq="M")
+
+    def adjustment(level):
+        extra = pd.Series(level, index=months)
+        final = latest_observation(
+            history, PERMIAN_TX, as_of, use_preliminary=False, extra=extra
+        )
+        fresh = latest_observation(
+            history, PERMIAN_TX, as_of, use_preliminary=True, extra=extra
+        )
+        assert fresh["month"] == final["month"] + 1  # same anchor report
+        return fresh["level_bcf"] - final["level_bcf"]
+
+    assert adjustment(10.0) != pytest.approx(0.0)  # not a vacuous comparison
+    assert adjustment(10.0) == pytest.approx(adjustment(50.0))
