@@ -169,7 +169,15 @@ def solve_schedule(waha_curve, asset, ratchets=None, relax=False):
     if relax:
         ampl.eval("option relax_integrality 1;")
     ampl.option["solver_msg"] = 0
-    ampl.eval("option highs_options 'outlev=0';")
+    # Pin the branch-and-bound gaps shut. HiGHS defaults to mip_rel_gap=1e-4,
+    # which is not a rounding tolerance but a licence to stop early: on a book
+    # of this size it accepts a schedule thousands of dollars below the
+    # optimum, and on a lossy-efficiency asset it does. Everything downstream
+    # assumes an optimum -- the rolling loop's rebalance increments are
+    # non-negative only because each subproblem is solved to optimality, and
+    # the backtest scores schedules against each other across origins, where
+    # an arbitrary 1e-4 of slack per solve is noise in the comparison.
+    ampl.eval("option highs_options 'outlev=0 mip_rel_gap=0 mip_abs_gap=0';")
     ampl.solve(verbose=False)
     status = ampl.solve_result
     if status != "solved":

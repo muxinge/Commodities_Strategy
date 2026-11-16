@@ -191,14 +191,23 @@ MOVING_FACTORS = _factors(
 #: No volatility at all: every path is the observed curve at every rebalance.
 STILL_FACTORS = _factors(np.zeros((1, len(SYNTH_MONTHS))))
 
-#: How far below zero a rebalance increment may sit and still be round-off,
-#: in dollars. HiGHS is asked for an optimum rather than a bound and these
-#: relaxations come out integral, so the binding error is float64 summation
-#: over an objective of order 1e8: about 1e-8 dollars, one unit in the last
-#: place. A hundredth of a cent leaves four orders of magnitude of headroom
-#: over that and is still far below any give-back worth the name -- a real
-#: one would be thousands of dollars, since it means a month's gas sold at
-#: the wrong end of a spread.
+#: How far below zero a rebalance increment may sit and still be noise, in
+#: dollars.
+#:
+#: What sets this bound is the solver's optimality gap, not float64 summation.
+#: Branch and bound returns an optimum only to within whatever gap it is
+#: given, and an increment is the difference of two such answers, so a gap of
+#: `g` permits a legitimately negative increment of about `g x |objective|` --
+#: at HiGHS's default `mip_rel_gap` of 1e-4 that is some $11,000 on this book,
+#: eight orders of magnitude outside this constant. `solve.py` therefore pins
+#: both gaps to zero, which `test_each_subproblem_is_solved_to_optimality`
+#: holds in place; round-off is then all that is left, and it is measured at
+#: around 1e-7 dollars on an objective of order 1e8.
+#:
+#: A hundredth of a cent sits well above that round-off and some seven orders
+#: of magnitude below any give-back worth the name -- a real one would be
+#: thousands of dollars, since it means a month's gas committed at the wrong
+#: end of a spread.
 SOLVER_TOLERANCE = 1e-4
 
 
@@ -207,9 +216,14 @@ def test_a_motionless_curve_earns_exactly_the_intrinsic():
     month shorter, so the committed decisions have to chain back into the
     single up-front solve and realise the intrinsic exactly.
 
-    Equality is what pins the salvage guard. Recomputing salvage from the
-    shrinking strip gives each subproblem a different terminal credit, the
-    chain comes apart, and the realised value drifts off the intrinsic.
+    Equality, not merely closeness, is the point: it says the chain of
+    subproblems composes. Committing the second schedule row instead of the
+    front month breaks it.
+
+    This test does *not* guard the salvage pinning, though an earlier version
+    of this docstring claimed it did. It calls `fixed_salvage` itself below,
+    so deleting the pinning inside the loop changes nothing here. That guard
+    is `test_a_motionless_curve_captures_no_increment`.
     """
     asset = fixed_salvage(SYNTH_CURVE, SYNTH_ASSET)
     intrinsic = schedule_value(solve_schedule(SYNTH_CURVE, asset), SYNTH_CURVE, asset)
@@ -229,10 +243,30 @@ def test_every_rebalance_increment_is_non_negative():
     subproblem -- same opening inventory, same remaining months, same
     terminal floor, same ratchet envelope -- so re-optimising at the new
     prices cannot value the remaining plan below what the carried plan is
-    worth at those same prices. A negative increment means the subproblem the
-    loop re-solves is not the tail of the one it solved a month earlier:
-    salvage recomputed on a shrinking strip, a terminal condition pinned to
-    the wrong horizon, or ratchets read against the wrong inventory.
+    worth at those same prices.
+
+    What a negative increment here indicates is narrower than it looks, and
+    worth stating so nobody reads more assurance into this test than it
+    gives. `rebalance_increments` values the new plan and the carried plan at
+    the *same* prices and the *same* asset, so a defect that moves the solve
+    and the valuation together cancels out and stays invisible: deleting the
+    salvage pinning or putting the terminal floor on a rolling window both
+    leave this test green. Non-negativity then follows from LP optimality
+    alone. The structural guard for those two is
+    `test_a_motionless_curve_captures_no_increment`.
+
+    What this test does cover is the chain between consecutive subproblems:
+    that the carried plan is sliced to the months the new one actually spans,
+    and that the inventory rolled forward is the one the committed decision
+    left behind. Rolling the wrong schedule row forward drives it red by
+    $164M. It also covers the premise underneath all of it, that each
+    subproblem is solved to optimality rather than to a gap.
+
+    Assumes `annual_discount == 0`. The model discounts from the front of
+    whatever strip it is handed, so a non-zero rate re-bases the discount
+    factors at every rebalance; the carried plan is still feasible and the
+    invariant still holds, but the two sides have to be put on a common base
+    before they can be subtracted, which this does not do.
     """
     increments = rebalance_increments(
         SYNTH_CURVE, SYNTH_ASSET, MOVING_FACTORS, None, paths=6, seed=11
@@ -244,11 +278,100 @@ def test_every_rebalance_increment_is_non_negative():
 
 
 def test_a_motionless_curve_captures_no_increment():
-    """The other side of the same invariant: with the curve standing still a
-    rebalance has nothing to capture, so every increment is zero rather than
-    merely non-negative. A loop that re-solved a subtly different problem
-    each month would show spurious gains here."""
+    """The structural gate. With the curve standing still a rebalance has
+    nothing to capture, so every increment is *exactly* zero rather than
+    merely non-negative, and any drift in what the loop re-solves from one
+    month to the next shows up as a gain conjured out of a motionless curve.
+
+    This is the sole guard for two of the properties `rolling.py` claims in
+    its comments, because both survive the non-negativity gate above:
+
+    * salvage pinned once from the full strip -- recomputing it per rebalance
+      conjures $2,408,700 here;
+    * the terminal floor and salvage credit staying on the original final
+      month -- truncating to a rolling three-month window conjures
+      $19,500,628.
+
+    Note the companion test, `test_a_motionless_curve_earns_exactly_the
+    _intrinsic`, does *not* catch the salvage mutation: it pins salvage
+    itself before calling in, so the mutation is inert there. If this test is
+    ever weakened, those two guards go untested.
+    """
     increments = rebalance_increments(
         SYNTH_CURVE, SYNTH_ASSET, STILL_FACTORS, None, paths=2, seed=1
     )
     assert float(np.abs(increments.to_numpy()).max()) <= SOLVER_TOLERANCE
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {},
+        # Efficiencies low enough that the binary injection flags bind, which
+        # is where a branch-and-bound gap can leave value on the table.
+        dict(eta_inject=0.90, eta_withdraw=0.85),
+        dict(annual_discount=0.10),
+    ],
+    ids=["default", "lossy", "discounted"],
+)
+def test_each_subproblem_is_solved_to_optimality(overrides):
+    """The increments above are non-negative only because every subproblem is
+    solved to *optimality* -- the carried plan is feasible, so an optimum
+    cannot fall below it, but a merely good-enough answer can.
+
+    Relaxing the integrality gives an upper bound on a maximization, and on
+    this model the relaxation comes out integral, so the bound is the optimum
+    and reaching it certifies optimality. Left at HiGHS's default
+    `mip_rel_gap` of 1e-4 the lossy case stops about 6e-5 relative under its
+    own bound -- thousands of dollars on this book, eight orders of magnitude
+    outside `SOLVER_TOLERANCE`, which would make the gate above a coin flip
+    on the asset it was handed.
+    """
+    configured = replace(SYNTH_ASSET, **overrides)
+    milp = solve_schedule(SYNTH_CURVE, configured).attrs["objective"]
+    bound = solve_schedule(SYNTH_CURVE, configured, relax=True).attrs["objective"]
+    assert milp == pytest.approx(bound, rel=1e-12)
+
+
+def _still_run():
+    """A motionless two-path run, plus the struck prices it struck: the
+    observed curve on every path, since nothing moved."""
+    asset = fixed_salvage(SYNTH_CURVE, SYNTH_ASSET)
+    scenarios, levels = rolling_intrinsic(
+        SYNTH_CURVE, asset, STILL_FACTORS, None, paths=2, seed=1
+    )
+    struck = pd.DataFrame(
+        np.tile(SYNTH_CURVE.to_numpy(), (len(scenarios), 1)), columns=scenarios.columns
+    )
+    return asset, scenarios, levels, struck
+
+
+def test_path_values_refuses_an_unpinned_salvage():
+    """`salvage=None` means "take the median of this strip", which is right
+    for a curve and wrong for a row of struck prices: it would credit
+    terminal gas at the median of whatever prices that path happened to
+    strike instead of the credit the solves were actually given. On the live
+    book that silently moves a path's value by up to 63% of the intrinsic,
+    which is larger than the effect being measured, so it fails loudly.
+
+    The guard is unconditional rather than limited to the frame case. A
+    guard that fired only on the dangerous argument would pass every time a
+    caller tested with a Series and fire only in the run that mattered.
+    """
+    _, scenarios, levels, struck = _still_run()
+    assert SYNTH_ASSET.salvage is None
+    with pytest.raises(ValueError, match="fixed_salvage"):
+        path_values(scenarios, levels, struck, SYNTH_ASSET)
+    with pytest.raises(ValueError, match="fixed_salvage"):
+        path_values(scenarios, levels, SYNTH_CURVE, SYNTH_ASSET)
+
+
+def test_path_values_takes_struck_prices_per_path():
+    """The frame branch, which is how a path's realised physical value is
+    measured. Struck prices that happen to equal the observed curve on every
+    path have to value exactly as passing the curve itself does -- otherwise
+    the per-path lookup is misaligned."""
+    asset, scenarios, levels, struck = _still_run()
+    per_path = path_values(scenarios, levels, struck, asset)
+    one_curve = path_values(scenarios, levels, SYNTH_CURVE, asset)
+    pd.testing.assert_series_equal(per_path, one_curve)

@@ -113,13 +113,25 @@ def path_values(scenarios, levels, prices, asset):
     decision was actually struck at, which is the realised physical value of
     operating the field along that path.
 
-    Pass `asset` through `fixed_salvage` first: the terminal credit has to be
-    the one the solves used.
+    `asset` must already carry a salvage credit, so pass it through
+    `fixed_salvage` first. An unset credit means "take the median of this
+    strip", which is right for a curve and wrong for a row of struck prices,
+    and the substitution is silent and path-dependent. Required for a Series
+    too, though the two agree there: a precondition that holds only for the
+    harmless argument is one every caller tests green and discovers in the
+    run that matters.
 
     `s_net` recovers injection and withdrawal separately because the model's
     `inject_mode` / `withdraw_mode` pair allows only one direction per month,
     so a positive net is all injection and a negative net all withdrawal.
     """
+    if asset.salvage is None:
+        raise ValueError(
+            "path_values needs a pinned salvage credit: pass the asset through "
+            "fixed_salvage(curve, asset) first. Left unset, terminal gas would "
+            "be credited at the median of the prices handed in here rather "
+            "than at the credit the schedules were solved against."
+        )
     net = scenarios.to_numpy(dtype=float)
     inject = np.clip(net, 0.0, None)
     withdraw = np.clip(-net, 0.0, None)
