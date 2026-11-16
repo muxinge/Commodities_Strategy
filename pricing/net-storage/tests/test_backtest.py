@@ -375,6 +375,62 @@ def test_an_origin_whose_strip_is_short_is_skipped_not_shortened():
     assert scored.attrs["skipped"]["short_strip"] == 1
 
 
+# --- The two internal consistency raises --------------------------------
+#
+# Neither of these can fire on data: `_published_inventory` and
+# `latest_observation` filter the same rows by the same rule, and the
+# reports lag by one to four months so even the mid-month preliminary
+# reading falls inside the origin month. They are the *second* line of
+# defence on the task's most load-bearing property, and the review proved
+# they are load-bearing: with the primary filter removed,
+# `report_published_at` derived the naive way from the visible rows, and
+# both of these raises disabled, a leaked future anchor becomes invisible
+# to the row-level assertions the brief asks for. So they are tested the
+# only way they can be -- by forcing the divergence a refactor would
+# introduce -- rather than left to read as dead code that a future reader
+# deletes.
+
+
+def test_a_disagreement_about_the_anchor_month_raises(monkeypatch):
+    """`latest_observation` owns the anchor and `_published_inventory`
+    owns the envelope. If they ever disagree about the freshest published
+    month, one of them is reading a partially published report -- or a
+    second, drifting copy of the publication rule has appeared."""
+    import backtest as module
+
+    real = module.latest_observation
+
+    def one_month_off(history, fields, as_of, use_preliminary=True, extra=None):
+        reading = dict(
+            real(history, fields, as_of, use_preliminary=use_preliminary, extra=extra)
+        )
+        reading["month"] = reading["month"] - 1
+        return reading
+
+    monkeypatch.setattr(module, "latest_observation", one_month_off)
+    with pytest.raises(ValueError, match="disagrees with latest_observation"):
+        score_synthetic(_synthetic_history(_seasonal_inventory()), SHAPED_TIDY)
+
+
+def test_an_anchor_observed_after_the_origin_raises(monkeypatch):
+    """The inventory leak channel's last tripwire: whatever route a
+    reading arrives by, it cannot have been observed after the origin."""
+    import backtest as module
+
+    real = module.latest_observation
+
+    def observed_later(history, fields, as_of, use_preliminary=True, extra=None):
+        reading = dict(
+            real(history, fields, as_of, use_preliminary=use_preliminary, extra=extra)
+        )
+        reading["observed_on"] = pd.Timestamp(as_of) + pd.Timedelta(days=1)
+        return reading
+
+    monkeypatch.setattr(module, "latest_observation", observed_later)
+    with pytest.raises(ValueError, match="after the origin"):
+        score_synthetic(_synthetic_history(_seasonal_inventory()), SHAPED_TIDY)
+
+
 def test_an_origin_whose_published_inventory_has_a_hole_is_skipped():
     """The G-3 lag varies from one to four months, so a late report can be
     overtaken by a later one and leave a hole in what an origin can see.

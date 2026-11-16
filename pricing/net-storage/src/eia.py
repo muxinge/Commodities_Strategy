@@ -5,15 +5,25 @@ At 39.3 Bcf (August 2026) New Mexico holds more than three times the entire
 Texas Permian footprint of 12.4 Bcf, so leaving it out of a Permian balance
 is a material omission.
 
-It comes with a caveat that cannot be resolved from public EIA data. The
-series is **statewide**, and New Mexico's storage spans both the Permian
-(Eddy/Lea) and the San Juan Basin in the northwest, which serves El Paso's
-northern system and the Four Corners rather than Waha. EIA publishes no
-field-level breakdown -- its annual capacity report stops at the state, and it
-files New Mexico under the Mountain region, which is a reporting convention
-and says nothing about Waha connectivity. So this series is carried as its own
-labelled input and the backtest scores the balance with and without it,
-instead of assuming a split.
+The series is **statewide**, and the obvious worry is that a statewide
+figure mixes in storage serving the San Juan Basin and the Four Corners
+rather than Waha. It does not, and no basin split is needed: New Mexico has
+exactly two storage fields, Washington Ranch in Eddy and Grama Ridge in Lea,
+and **both are Permian**. There is no San Juan Basin storage. The two
+fields' working capacity sums to 59,738 MMcf, which is *exactly* the EIA
+statewide capacity figure -- and that identity is what proves the statewide
+series covers these two fields and nothing else. See "New Mexico needs no
+basin split" in README.md for the full refutation and the capacity sources.
+
+So the EIA statewide series *is* the Permian New Mexico series, and it is
+treated as such -- not as a proxy for one. What remains unresolved is
+narrower and is about vintages, not geography: EIA publishes no per-vintage
+dates for state series, so when each month became *available* has to be
+assumed (`benchmarks.EIA_ASSUMED_LAG_MONTHS`), and this export is a single
+current snapshot, so revisions cannot be undone. The series is still carried
+as its own labelled input and the backtest can score with and without it
+(`backtest.score(extra=None)`), as a robustness check on those two
+assumptions rather than on the basin question.
 
 All New Mexico storage is in depleted fields, with no salt caverns, so it
 cycles seasonally rather than fast -- unlike Keystone, Salado and WAHA.
