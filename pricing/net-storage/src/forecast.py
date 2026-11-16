@@ -247,8 +247,15 @@ def main():
         ),
         contract_rows=len(contract_frame),
         validated=False,
-        note="Unvalidated: the backtest needs historical forward curves that "
-             "are not yet pulled. Benchmark to beat is 2.467 Bcf MAE.",
+        note="Measured and it lost: backtest.score over 18 origins / 102 "
+             "origin-horizon pairs (2024-12..2026-05) shows the LP schedule "
+             "losing to the seasonal median and to forecasting zero change "
+             "at every horizon, on both the Texas-only and the full Texas + "
+             "New Mexico footprint (zero/persistence/seasonal recomputed on "
+             "these same 18 origins -- not the previously published "
+             "2.836/4.113/2.467 Bcf figures, which are 64 origins / 369 "
+             "pairs, 2021-04..2026-07, a different sample). See README.md, "
+             "'Measurement: the LP against its own bar'.",
     )
     (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 

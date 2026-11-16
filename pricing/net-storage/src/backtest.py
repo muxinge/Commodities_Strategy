@@ -58,6 +58,7 @@ from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 import benchmarks
@@ -517,3 +518,55 @@ def scorecard(scored, models=("model", "zero", "persistence", "seasonal")):
     renamed = {f"{model}_bcf": model for model in models}
     renamed["actual_bcf"] = "actual"
     return benchmarks.scorecard(scored.rename(columns=renamed), models=models)
+
+
+def level_rmse(scored, history, models=("model", "zero", "persistence", "seasonal")):
+    """RMSE in Bcf of the compounded inventory LEVEL, over the horizon.
+
+    `scorecard`'s MAE scores one month's change at a time, so an origin
+    whose horizon-1..5 errors happen to cancel and horizon-6 does not
+    looks identical, by that metric, to one whose errors are independent
+    noise of the same size -- a storage model's errors compound, and
+    change MAE alone cannot see it.
+
+    For each origin, each model's own monthly change forecasts
+    (`model_bcf`, `zero_bcf`, `persistence_bcf`, `seasonal_bcf`) are
+    cumulated in horizon order from that origin's own `inv_start_bcf`
+    anchor, giving an implied inventory level at every target month. That
+    is compared against the actual inventory at the target month -- today's
+    revised figure, read back from `benchmarks.aggregate_inventory` on the
+    same `fields`/footprint `score()` recorded in `scored.attrs`, not a
+    second copy of the aggregation arithmetic.
+    """
+    if not len(scored):
+        raise ValueError("level_rmse: no scored rows to measure")
+    fields = scored.attrs.get("fields")
+    footprint = scored.attrs.get("footprint")
+    if not fields or footprint not in ("texas", "texas+extra"):
+        raise ValueError(
+            "level_rmse: scored frame is missing score()'s fields/footprint attrs"
+        )
+    extra = new_mexico() if footprint == "texas+extra" else None
+    inventory = benchmarks.aggregate_inventory(history, list(fields), extra=extra)
+
+    frame = scored.sort_values(["origin", "horizon"]).reset_index(drop=True)
+    actual_level = inventory.reindex(frame.target_month).to_numpy()
+    start = frame.inv_start_bcf.to_numpy()
+    horizon = frame.horizon.to_numpy()
+
+    squared_error = {}
+    for model in models:
+        predicted = start + frame.groupby("origin")[f"{model}_bcf"].cumsum().to_numpy()
+        squared_error[model] = (predicted - actual_level) ** 2
+
+    def rmse(mask):
+        return {
+            model: float(np.sqrt(err[mask].mean())) for model, err in squared_error.items()
+        }
+
+    return dict(
+        observations=len(frame),
+        origins=int(frame.origin.nunique()),
+        overall=rmse(slice(None)),
+        by_horizon={int(h): rmse(horizon == h) for h in sorted(set(horizon))},
+    )

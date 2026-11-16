@@ -19,8 +19,11 @@ optimizer's schedule, `x_m − y_m`.
 
 **The hypothesis, stated so it can fail.** Storage operators respond to
 forward spreads, so the schedule implied by the forward curve should predict
-realized injections and withdrawals better than a seasonal average. The
-backtest decides. Not yet answered — see *Status*.
+realized injections and withdrawals better than a seasonal average. **The
+backtest rejects it.** Over 18 origins / 102 origin-horizon pairs
+(2024-12 – 2026-05), the LP's schedule loses to the seasonal median — and to
+forecasting zero change — at every horizon, on both the Texas-only and the
+full Texas + New Mexico footprint. See *Measurement*.
 
 ## Scope: seven facilities, one basin
 
@@ -80,29 +83,20 @@ read from the file as the RRC's is.
 | AMPL storage LP | done, `model/storage.mod` |
 | Curve simulation + rolling intrinsic | done, 300 paths |
 | **Forward S_net forecast** | done, `runs/forecast/s_net.csv` |
-| Backtest of the LP schedule vs the bar | **blocked** on the pull below |
+| Backtest of the LP schedule vs the bar | **done — the LP loses.** See *Measurement* below. |
 
-### Blocked on one Bloomberg pull
+### The Bloomberg pull that unblocked this (done)
 
-The six delivery months in `../data/` are Dec 2026 – May 2027, all in the
-future, while realized inventory ends Aug 2026. The backtest *target* is in
-hand; the *input* — the forward strip as it stood at each past origin — is not.
-Needed: delivery months **Jan 2025 – Nov 2026**, both legs, full daily history,
-same fields (`PX_LAST`, and `PX_BID` where it exists):
-
-```
-Henry Hub   NG{F,G,H,J,K,M,N,Q,U,V,X,Z}25 COMB Comdty
-            NG{F,G,H,J,K,M,N,Q,U,V,X}26  COMB Comdty
-Waha basis  BWAHM {F,G,H,J,K,M,N,Q,U,V,X,Z}25 AMRX Index
-            BWAHM {F,G,H,J,K,M,N,Q,U,V,X}26  AMRX Index
-```
-
-That yields 20 independent monthly outcomes. Going further back (delivery
-2023–2024) roughly doubles the test's power and is worth checking.
-
-There is no free substitute: ICE lists the Waha Basis Future (WAH, 2,500 MMBtu,
-settling to Inside FERC Waha minus NYMEX HH) but gates historical settlements
-behind a paid data service, and Inside FERC is paywalled.
+The six delivery months previously in `../data/` were Dec 2026 – May 2027, all
+in the future, while realized inventory ends Aug 2026 — the backtest *target*
+was in hand but the *input*, the forward strip as it stood at each past
+origin, was not. `PULL.md`'s Tier 1 (Jan 2025 – Nov 2026, both legs, full
+daily history) has since been pulled and lives in the Bloomberg drop
+`backtest.load_backtest_curve()` reads. It does not reach back as far as
+hoped: the Waha basis leg only has deep history for about a year per
+contract, which is why the backtest below runs 18 origins, not the ~23 Tier 1
+was sized for. Tiers 2 and 3 (a longer forward strip, deeper history for the
+simulation) remain unpulled and are not needed for this measurement.
 
 ## The bar the optimizer has to clear
 
@@ -117,6 +111,14 @@ error on the monthly change, in Bcf:
 The seasonal median beats forecasting zero by **13%**, and the margin holds at
 every horizon. Per-horizon detail is in `runs/report/scorecard.json`; every
 scored forecast is in `scores_permian_basin.csv`.
+
+**This bar is not what the LP is scored against below.** It was measured over
+64 origins, 2021-04 to 2026-07. The Waha basis leg the LP needs only has deep
+history for about a year per contract, so the LP's own backtest runs 18
+origins, 2024-12 to 2026-05 — about one and a half storage cycles. Comparing
+the LP's MAE against 2.836 / 4.113 / 2.467 directly would be comparing two
+different samples; see *Measurement* below, where `zero`/`persistence`/
+`seasonal` are recomputed on the LP's own 18 origins instead.
 
 ### The seasonal cycle, and the Dec–May window
 
@@ -145,6 +147,153 @@ specifically is at its lowest in all 7.7 years of data. Carry this into the
 Dec–May view: there is materially less gas in Permian storage going into this
 winter than seasonality implies.
 
+## Measurement: the LP against its own bar
+
+**The LP loses.** `backtest.score` + `backtest.scorecard` /
+`backtest.level_rmse`, run over **18 origins / 102 origin-horizon pairs,
+2024-12 to 2026-05** (70 month-end origins were considered; 37 were skipped
+for a thin strip — fewer than two Waha basis contracts quote that far back —
+8 for a short strip, 7 for a non-contiguous one). `zero`, `persistence` and
+`seasonal` below are recomputed on these same 18 origins by
+`benchmarks.score_benchmarks`, never the published 2.836 / 4.113 / 2.467 from
+64 different origins above. Reported both ways, per `eia.py`'s standing
+promise and because New Mexico is 81% of the footprint:
+`inv_start_bcf` runs **9.4–18.7 Bcf** Texas-only against **43.3–67.2 Bcf** for
+the full footprint. The scorecard behind every number here is
+`runs/report/backtest_scorecard.json` (git-ignored). Reproduce it with:
+
+```python
+import sys; sys.path.insert(0, "src")
+import backtest, pandas as pd
+tidy = backtest.load_backtest_curve()
+hist = pd.read_csv("runs/history/facility_history.csv")
+for extra, label in ((backtest.DEFAULT_EXTRA, "TX+NM"), (None, "TX only")):
+    scored = backtest.score(hist, tidy, extra=extra)
+    print(label, backtest.scorecard(scored), backtest.level_rmse(scored, hist))
+```
+
+### Change MAE, in Bcf — the primary metric, and the one that loses clearly
+
+**Texas + New Mexico (the shipped footprint):**
+
+| horizon | pairs | **model** | zero | persistence | seasonal |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 18 | 5.277 | 3.607 | 5.728 | **3.013** |
+| 2 | 18 | 4.786 | 3.087 | 5.389 | **2.799** |
+| 3 | 18 | 4.129 | 3.006 | 4.416 | **2.836** |
+| 4 | 17 | 5.282 | 2.962 | 4.257 | **2.846** |
+| 5 | 16 | 5.938 | 3.088 | 5.188 | **2.876** |
+| 6 | 15 | 7.694 | 3.064 | 4.925 | **3.022** |
+| **overall** | **102** | **5.448** | 3.140 | 4.989 | **2.896** |
+
+**Texas only:**
+
+| horizon | pairs | **model** | zero | persistence | seasonal |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 18 | 2.527 | 2.157 | 2.739 | **1.854** |
+| 2 | 18 | 2.190 | 1.898 | 2.905 | **1.734** |
+| 3 | 18 | 2.131 | 1.820 | 2.268 | **1.720** |
+| 4 | 17 | 2.576 | 1.844 | 2.585 | **1.778** |
+| 5 | 16 | 3.050 | 1.907 | 2.895 | **1.876** |
+| 6 | 15 | 3.594 | 1.856 | 2.613 | **1.955** |
+| **overall** | **102** | **2.645** | 1.916 | 2.666 | **1.815** |
+
+The LP **loses to the seasonal median and to forecasting zero change, at
+every single horizon, on both footprints** — on the full footprint by
+37–151% against zero and 46–155% against seasonal, by horizon. It beats persistence at short
+horizons (1–3 on both footprints, 4 on Texas) — persistence is a genuinely
+weak baseline here, repeating one large change every month — but loses to it
+too from horizon 4 or 5 on, and badly by horizon 6 (7.694 vs 4.925 Bcf on the
+full footprint). The error also **grows with horizon** for the LP (5.277 →
+7.694 Bcf) while every baseline stays roughly flat (seasonal: 3.013 → 3.022);
+a schedule that is wrong gets more wrong the further out it looks, which a
+null model that never commits to a direction cannot.
+
+The seasonal hypothesis this component's README opens with —  "the schedule
+implied by the forward curve should predict realized injections and
+withdrawals better than a seasonal average" — **is rejected by this
+measurement.**
+
+### Level RMSE over the six-month path, in Bcf — compounding tells a gentler but still losing story
+
+Change MAE scores one month at a time; it cannot see whether a model's errors
+cancel over a path or compound along it. `backtest.level_rmse` compounds each
+model's own monthly change forecasts from the origin's `inv_start_bcf`, in
+horizon order, and compares the resulting level against the actual inventory
+at the target month.
+
+**Texas + New Mexico** (same 18 origins / 102 pairs as above; pairs per
+horizon fall off the same way, 18/18/18/17/16/15):
+
+| horizon | pairs | **model** | zero | persistence | seasonal |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 18 | **8.007** | 9.747 | 8.954 | 8.982 |
+| 2 | 18 | 10.358 | **9.519** | 10.939 | 9.744 |
+| 3 | 18 | 11.907 | **9.037** | 12.970 | 11.223 |
+| 4 | 17 | 12.362 | **9.471** | 16.126 | 13.187 |
+| 5 | 16 | 12.389 | **10.286** | 20.711 | 14.662 |
+| 6 | 15 | 12.979 | **10.831** | 26.129 | 14.984 |
+| **overall** | **102** | **11.384** | **9.796** | 16.613 | 12.204 |
+
+**Texas only** (same 18 origins / 102 pairs, same per-horizon counts):
+
+| horizon | pairs | **model** | zero | persistence | seasonal |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 18 | **2.529** | 2.973 | 4.220 | 2.670 |
+| 2 | 18 | 4.062 | **3.441** | 6.812 | 3.508 |
+| 3 | 18 | 4.457 | **3.452** | 8.572 | 3.944 |
+| 4 | 17 | 4.850 | **3.244** | 10.521 | 4.346 |
+| 5 | 16 | 5.907 | **3.667** | 13.073 | 4.817 |
+| 6 | 15 | 6.726 | **4.225** | 15.802 | 5.065 |
+| **overall** | **102** | **4.857** | **3.499** | 10.309 | 4.091 |
+
+Compounded, the LP is genuinely competitive at horizon 1 (best of the four on
+Texas, third of four on the full footprint) and clearly beats persistence
+everywhere — persistence's flat-repeat assumption compounds worst of all,
+reaching 26.1 Bcf RMSE by horizon 6 on the full footprint. The LP is also
+close to, and on the full footprint slightly ahead of, the seasonal median
+overall (11.384 vs 12.204 Bcf). **But it still loses to the plainest possible
+baseline, zero change, at every horizon on both footprints** — zero's flat
+line through the level drifts less from the truth than the LP's schedule
+does, every single month out. Level RMSE softens the headline; it does not
+reverse it.
+
+### Caveats on this measurement
+
+- **The anchor is uniformly 3 months stale, at every one of the 18
+  origins**, and the backtest does not bridge that gap with a nowcast the way
+  the live forecast path does — the LP's starting inventory is simply the
+  last published figure.
+- **`EIA_ASSUMED_LAG_MONTHS = 2` (`benchmarks.py`) sets the New Mexico anchor
+  at every one of the 18 origins.** New Mexico is 81% of the footprint, so
+  the entire point-in-time claim for the combined-footprint numbers above
+  rests on that one constant being right. It is not tested here — that is
+  Task 5.
+- **The New Mexico fixture carries no vintages.** Once a month is
+  assumed-published, its *value* is today's fully revised figure, not what
+  EIA actually showed on that day — timing-safe, revision-unsafe. This is
+  inherited from the pre-existing benchmark code, not introduced here, but it
+  flatters every New Mexico-containing number above slightly: a revision-safe
+  measurement would likely look somewhat worse, not better.
+- **The backtest scores a point forecast, not a scenario band.** Each row is
+  the deterministic intrinsic schedule on the point curve, and the live
+  forecast's own Monte Carlo band is degenerate in the near months anyway
+  (p05 = base = p95 — see "five things" item 5 below, the LP sits on a
+  rate-cap corner) — so a point forecast is what the near-term live path
+  would show regardless.
+
+### V2 decision, made on evidence, not implemented here
+
+The design that produced this component names a fallback for exactly this
+outcome: if the LP's schedule loses to the seasonal median, use the **LP
+schedule as one feature alongside seasonality and inventory level in a
+simple regression**, rather than the LP's raw output on its own. This
+measurement is the evidence that fallback is warranted — the LP's change
+forecasts lose to seasonal at every horizon on both footprints, and losing to
+zero-change too rules out "the LP's sign is right but its scale is off" as a
+fix. **This is a V2 decision, recorded here and not implemented, prototyped,
+or scheduled by this task.**
+
 ## The forecast, and five things the build turned up
 
 `python src/forecast.py runs/history/facility_history.csv runs/forecast` runs
@@ -162,7 +311,11 @@ Current output (curve of 2026-11-11, 300 paths), `S_net` in Bcf:
 
 The optimizer is far more aggressive than seasonality: sell into the winter
 strength ($2.61 in January) and refill into the spring collapse ($0.86 in
-April). **This is not yet validated** — that is what the pull is for.
+April). **This has now been validated, and it loses.** See *Measurement*
+above: the LP's change forecasts are worse than forecasting zero change or
+the seasonal median at every horizon, on both the Texas-only and full
+footprints (18 origins / 102 pairs). The aggressive schedule above is not
+one the backtest supports.
 
 Five things worth knowing, each of which changed the model:
 
@@ -236,7 +389,10 @@ filter: `test_every_origin_forecasts_from_stale_data` and
 **Nothing parametric has been fitted yet.** The seasonal benchmark is a
 non-parametric rule (median of prior same-calendar-month changes published by
 the origin), so there is no training split and nothing to overfit. The
-optimizer, which will have parameters, is blocked on the curve pull.
+optimizer itself has no fitted parameters either — it is a deterministic LP
+on observed rate caps and estimated ratchets — which is why *Measurement*
+above needed no holdout: there was nothing to protect from overfitting,
+only a result to read.
 
 The trajectory chart earned its place immediately: it exposed a bug where the
 projected path was anchored to the last *published* inventory and then jumped

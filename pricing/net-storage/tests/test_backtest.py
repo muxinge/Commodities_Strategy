@@ -22,6 +22,7 @@ import pytest
 
 from backtest import (
     DROP_DIRECTORIES,
+    level_rmse,
     load_backtest_curve,
     new_mexico,
     score,
@@ -208,6 +209,44 @@ def test_scorecard_reports_the_model_and_all_three_baselines(scored):
     assert card["observations"] == len(scored)
     assert card["origins"] == scored.origin.nunique()
     assert set(card["by_horizon"]) == set(int(h) for h in scored.horizon.unique())
+
+
+@real_data
+def test_level_rmse_reports_the_model_and_all_three_baselines(history, scored):
+    card = level_rmse(scored, history)
+    assert {"model", "zero", "persistence", "seasonal"} <= set(card["overall"])
+    assert card["observations"] == len(scored)
+    assert card["origins"] == scored.origin.nunique()
+    assert set(card["by_horizon"]) == set(int(h) for h in scored.horizon.unique())
+
+
+def test_level_rmse_pins_the_flat_zero_baseline_against_known_levels():
+    """`level_rmse` compounds each model's own monthly *change* forecasts
+    from the origin's `inv_start_bcf` anchor into a level, in horizon
+    order, and compares that against the actual inventory at the target
+    month. The zero model forecasts no change at all, so its implied
+    level is flat at `inv_start_bcf` for every horizon -- which can be
+    checked against the known synthetic seasonal levels by hand, entirely
+    independently of the function's own arithmetic, rather than by
+    re-deriving the same formula a second way.
+    """
+    history = _synthetic_history(_seasonal_inventory())
+    scored = score_synthetic(history, SHAPED_TIDY)
+    assert scored.origin.nunique() == 1  # one origin, so "by hand" stays simple
+    inv_start = scored.inv_start_bcf.iloc[0]
+
+    # 2025-07 .. 2025-12, read straight off _SEASONAL by calendar month.
+    actual_level_by_horizon = {1: 13.0, 2: 15.0, 3: 16.0, 4: 16.0, 5: 15.0, 6: 14.0}
+
+    card = level_rmse(scored, history)
+    assert card["observations"] == len(scored)
+    assert card["origins"] == 1
+    for horizon, level in actual_level_by_horizon.items():
+        assert card["by_horizon"][horizon]["zero"] == pytest.approx(abs(inv_start - level))
+    expected_overall = float(
+        np.sqrt(np.mean([(inv_start - level) ** 2 for level in actual_level_by_horizon.values()]))
+    )
+    assert card["overall"]["zero"] == pytest.approx(expected_overall)
 
 
 # --- The same guarantees, with teeth, on synthetic data -----------------
