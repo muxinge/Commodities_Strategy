@@ -193,11 +193,55 @@ def fit_factors(tidy, n_factors=3, drop_stale=True, months=STRIP_MONTHS):
     )
 
 
+def _step_loadings(factors, width, step):
+    """`(n_factors, width)` loadings for the move that lands on rebalance
+    `step`, in **calendar** column order.
+
+    `factors.components` is stated in promptness, `curve` in calendar
+    delivery months, and this is the only place the two meet: column `j` of
+    the strip stands at promptness `j - step + 1` once the path has walked
+    `step` months forward, so it is handed that level's loadings -- looked
+    up through `factors.months` rather than assumed to be column `j - step`
+    of `components`. Position and rank coincide here because
+    `curve.strip_as_of` returns a contiguous nearest-first strip; on a panel
+    they need not, which is what `promptness_panel` ranks.
+
+    Nothing is reordered: the simulated array stays in calendar order, so a
+    consumer slicing it by position (`rolling.rolling_intrinsic` reads
+    `drawn[path, step, step:]`) still finds delivery month `j` in column
+    `j`. Only the loadings move.
+
+    A column whose promptness has fallen below 1 is in delivery and no
+    longer a forward: it has no level, so it gets zero loadings and holds
+    the price it was committed at. By the time delivery month `j` is
+    committed -- at step `j`, the last rebalance that reads it -- it has
+    taken one monthly shock at each of promptness `j, j-1, ... 1`, which is
+    exactly its walk in to delivery.
+    """
+    level_column = {int(level): column for column, level in enumerate(factors.months)}
+    loadings = np.zeros((factors.components.shape[0], width))
+    for j in range(width):
+        column = level_column.get(j - step + 1)
+        if column is not None:
+            loadings[:, j] = factors.components[:, column]
+    return loadings
+
+
 def simulate_paths(curve, factors, months, paths, seed=0, days=TRADING_DAYS_PER_MONTH):
     """Simulated curves at each monthly rebalance.
 
-    Returns an array shaped (paths, months + 1, len(curve)); index 0 on the
-    rebalance axis is the observed curve, so every path starts from today.
+    Returns an array shaped (paths, months + 1, len(curve)), in the curve's
+    own calendar order; index 0 on the rebalance axis is the observed curve,
+    so every path starts from today. Each delivery month is simulated with
+    the volatility and loadings of its *own* distance to delivery, which
+    shortens by a month at every rebalance -- see `_step_loadings`.
+
+    `factors` must cover exactly as many promptness levels as the strip has
+    delivery months, and a mismatch is refused in either direction. Letting
+    NumPy decide is not an option: a wider strip than the calibration dies
+    on an opaque shape message, and a single calibrated level broadcasts
+    silently, handing every delivery month the identical prompt shock.
+
     Prices are floored at zero rather than modelled as log-normal: Waha trades
     negative in reality, but a storage optimizer handed a negative price will
     cycle on it, and that is a pricing-model question, not a storage one.
@@ -205,16 +249,27 @@ def simulate_paths(curve, factors, months, paths, seed=0, days=TRADING_DAYS_PER_
     The floor is one-sided, so it lifts the mean -- most on the cheap months,
     which is exactly where this curve lives. A forward curve should be a
     martingale, today's forward being the expectation of tomorrow's, so each
-    step is re-centred on the observed curve after flooring.
+    step is re-centred on the observed curve, month by month on that month's
+    own forward, after flooring.
     """
     rng = np.random.default_rng(seed)
     start = np.asarray(curve, dtype=float)
+    levels = [int(level) for level in factors.months]
+    if len(start) != len(levels):
+        raise ValueError(
+            f"strip has {len(start)} delivery months but the factors cover "
+            f"{len(levels)} promptness level(s) {levels}: a strip is simulated "
+            f"position for position against promptness, so the two widths have "
+            f"to agree -- cut the strip to the nearest {len(levels)} months, or "
+            f"refit with months={len(start)}, which costs joint observations"
+        )
     n_factors = factors.components.shape[0]
     out = np.empty((paths, months + 1, len(start)))
     out[:, 0, :] = start
     scale = np.sqrt(days)
     for step in range(1, months + 1):
+        loadings = _step_loadings(factors, len(start), step)
         shocks = rng.standard_normal((paths, n_factors)) * scale
-        stepped = np.maximum(out[:, step - 1, :] + shocks @ factors.components, 0.0)
+        stepped = np.maximum(out[:, step - 1, :] + shocks @ loadings, 0.0)
         out[:, step, :] = np.maximum(stepped - (stepped.mean(axis=0) - start), 0.0)
     return out
