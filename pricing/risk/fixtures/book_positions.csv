@@ -1,0 +1,13 @@
+period,leg,side,position_mmbtu,entry_price_usd_mmbtu,instrument,synthetic
+2026-12,waha_outright,short,-200000,1.8,waha_basis_calendar_spread,True
+2026-12,henry_hub,long,200000,3.0,waha_basis_calendar_spread,True
+2027-01,waha_outright,short,-300000,2.4,waha_basis_calendar_spread,True
+2027-01,henry_hub,long,300000,3.4,waha_basis_calendar_spread,True
+2027-02,waha_outright,short,-200000,2.15,waha_basis_calendar_spread,True
+2027-02,henry_hub,long,200000,3.1,waha_basis_calendar_spread,True
+2027-03,waha_outright,long,200000,1.2,waha_basis_calendar_spread,True
+2027-03,henry_hub,short,-200000,2.6,waha_basis_calendar_spread,True
+2027-04,waha_outright,long,250000,0.95,waha_basis_calendar_spread,True
+2027-04,henry_hub,short,-250000,2.5,waha_basis_calendar_spread,True
+2027-05,waha_outright,long,250000,1.05,waha_basis_calendar_spread,True
+2027-05,henry_hub,short,-250000,2.55,waha_basis_calendar_spread,True
