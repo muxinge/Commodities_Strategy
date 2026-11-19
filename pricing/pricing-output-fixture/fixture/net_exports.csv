@@ -1,0 +1,64 @@
+component,period,period_type,scenario,value,node,issued_at,source_vintage,method,synthetic
+NetExports,2026-11,bom,base,26.171492,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output; bom filled from the first forward month,True
+NetExports,2026-11,bom,p05,25.296419,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output; bom filled from the first forward month,True
+NetExports,2026-11,bom,p25,25.827047,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output; bom filled from the first forward month,True
+NetExports,2026-11,bom,p75,26.516042,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output; bom filled from the first forward month,True
+NetExports,2026-11,bom,p95,27.04837,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output; bom filled from the first forward month,True
+NetExports,2026-11,bom,warm,26.521492,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output; bom filled from the first forward month,True
+NetExports,2026-11,bom,cold,25.821492,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output; bom filled from the first forward month,True
+NetExports,2026-11,bom,high_production,26.971492,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output; bom filled from the first forward month,True
+NetExports,2026-11,bom,low_production,25.371492,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output; bom filled from the first forward month,True
+NetExports,2026-12,month,base,26.171492,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2026-12,month,p05,25.296419,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2026-12,month,p25,25.827047,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2026-12,month,p75,26.516042,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2026-12,month,p95,27.04837,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2026-12,month,warm,26.521492,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2026-12,month,cold,25.821492,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2026-12,month,high_production,26.971492,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2026-12,month,low_production,25.371492,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-01,month,base,25.926556,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-01,month,p05,24.751953,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-01,month,p25,25.417809,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-01,month,p75,26.469628,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-01,month,p95,27.218711,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-01,month,warm,26.276556,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-01,month,cold,25.576556,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-01,month,high_production,26.726556,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-01,month,low_production,25.126556,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-02,month,base,26.103336,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-02,month,p05,24.522747,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-02,month,p25,25.467561,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-02,month,p75,26.706383,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-02,month,p95,27.653765,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-02,month,warm,26.453336,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-02,month,cold,25.753336,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-02,month,high_production,26.903336,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-02,month,low_production,25.303336,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-03,month,base,26.469059,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-03,month,p05,24.721881,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-03,month,p25,25.801631,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-03,month,p75,27.199594,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-03,month,p95,28.270735,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-03,month,warm,26.819059,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-03,month,cold,26.119059,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-03,month,high_production,27.269059,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-03,month,low_production,25.669059,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-04,month,base,26.552101,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-04,month,p05,24.65827,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-04,month,p25,25.766496,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-04,month,p75,27.347198,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-04,month,p95,28.516619,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-04,month,warm,26.902101,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-04,month,cold,26.202101,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-04,month,high_production,27.352101,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-04,month,low_production,25.752101,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-05,month,base,26.462034,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-05,month,p05,24.374449,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-05,month,p25,25.606158,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-05,month,p75,27.393778,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-05,month,p95,28.701581,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-05,month,warm,26.812034,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-05,month,cold,26.112034,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-05,month,high_production,27.262034,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
+NetExports,2027-05,month,low_production,25.662034,permian,2026-11-18,2026-11-18,SYNTHETIC FIXTURE -- not a model output,True
