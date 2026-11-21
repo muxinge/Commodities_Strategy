@@ -52,6 +52,12 @@ CORE_COLUMNS: tuple[str, ...] = (
 # catch a component that mistakenly emits Bcf/month instead of Bcf/d.
 MAGNITUDE: dict[str, tuple[float, float]] = {
     "Supply": (10.0, 60.0),
+    # The wet series shipped beside dry Supply. `validate` looks the band up
+    # by row component name first, and "Supply, SupplyMarketed" -- what
+    # write_forecast passes as `component` -- is not a key, so without this
+    # entry every SupplyMarketed row was skipped and a Bcf/month error in
+    # the wet series assembled silently.
+    "SupplyMarketed": (10.0, 60.0),
     "Residential": (0.0, 1.0),
     "Commercial": (0.0, 1.0),
     "Industrial": (0.0, 2.0),

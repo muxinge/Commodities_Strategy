@@ -5,7 +5,6 @@ cannot validate a six-month forecast. So `validated` is permanently false and
 the gate is a reconciliation — does our independently-built balance agree
 with NAGF's measurement, to within NAGF's own unclosed residual.
 """
-import datetime
 import json
 
 import pandas as pd
@@ -181,3 +180,26 @@ def test_the_written_summary_carries_the_directional_result(tmp_path):
     assert written["directional_check"]["binding_months"] == 0
     assert written["directional_check"]["explains_the_collapse"] is False
     assert written["reconciliation"]["passes"] is True
+
+
+# --- the benchmark literals (I7) --------------------------------------------
+
+
+def test_the_regression_window_travels_with_the_r2_values():
+    """The two R2 figures are literals measured on 2023-10..2026-08, sitting
+    in the same dict as `months`, which IS computed from the input. Called on
+    a different sample they would have read as that sample's result."""
+    hits = binding_hit_rate(_never_binds(), _basis())
+    assert hits["regression_window"] == "2023-10..2026-08"
+
+
+def test_the_sample_is_flagged_when_it_is_not_the_measured_window():
+    hits = binding_hit_rate(_never_binds(), _basis())
+    assert hits["sample_matches_regression_window"] is False
+
+
+def test_the_verdict_against_the_seasonal_dummy_is_answered_not_null():
+    """0.029 against 0.388 makes the answer determinate. `null` reads as
+    'not computed' where the honest value is 'no'."""
+    hits = binding_hit_rate(_never_binds(), _basis())
+    assert hits["beats_the_seasonal_dummy"] is False

@@ -59,7 +59,8 @@ DAY = datetime.date(2026, 11, 21)
 def test_an_unreachable_board_returns_empty_not_an_exception():
     """The capacity series must work without EBB. A scraper that raised
     would turn an exploratory source into a load-bearing one."""
-    frame = available_capacity("transwestern", DAY, DAY, fetch=_refusing())
+    with pytest.warns(UserWarning, match="skipped"):
+        frame = available_capacity("transwestern", DAY, DAY, fetch=_refusing())
     assert list(frame.columns) == list(COLUMNS)
     assert frame.empty
 
@@ -144,8 +145,9 @@ def test_the_outage_series_is_accepted_by_the_capacity_series():
     import capacity
 
     out = outage_series(_parse(CSV, "transwestern", DAY), leg="Transwestern to DSW")
-    reduced = capacity.daily(DAY, DAY, outages=out)
-    base = capacity.daily(DAY, DAY)
+    valid = datetime.date(2026, 11, 21)  # the survey's as-of; see test_capacity
+    reduced = capacity.daily(DAY, DAY, outages=out, today=valid)
+    base = capacity.daily(DAY, DAY, today=valid)
     assert reduced.iloc[0] == pytest.approx(base.iloc[0] - 0.030)
 
 
@@ -178,3 +180,84 @@ def test_the_real_transwestern_board_still_serves_a_csv():
     frame = available_capacity("transwestern", DAY, DAY)
     assert not frame.empty
     assert frame.design_bcf_d.sum() > 0.5
+
+
+# --- the cache key, and this file's own isolation (I5) ----------------------
+
+
+def test_the_cache_key_names_the_pipeline_not_only_the_day():
+    """`CACHE / f"{day}.csv"` keyed on the date alone. El Paso is unreachable
+    today so nothing collides yet, but the module is written for two boards
+    and the second one added would have read the first's payloads."""
+    from ebb import _cache_path
+
+    a = _cache_path("transwestern", datetime.date(2026, 11, 21))
+    b = _cache_path("el_paso", datetime.date(2026, 11, 21))
+    assert a != b
+
+
+def test_the_cache_root_is_injectable_so_tests_do_not_share_one(tmp_path):
+    """This file wrote into the real git-ignored `data_cache/`, so whether a
+    test passed depended on whether an earlier run had populated it -- and
+    on whether the fixture days were in the past yet."""
+    import ebb
+
+    calls = {"n": 0}
+
+    def counting(url):
+        calls["n"] += 1
+        return CSV
+
+    old = datetime.date(2024, 4, 30)  # safely in the past, so cacheable
+    for _ in range(2):
+        available_capacity("transwestern", old, old, fetch=counting, cache=tmp_path)
+    assert calls["n"] == 1, "the second call should have been served from cache"
+    assert ebb.CACHE != tmp_path
+
+
+# --- loud failure (I4) ------------------------------------------------------
+
+
+def test_a_board_wide_layout_change_is_recorded_not_swallowed():
+    """`_parse` raises on a layout change so it is loud -- and then the
+    public path caught bare `Exception` and returned an empty frame, which
+    is indistinguishable from "the board is fine and nothing is derated"."""
+    with pytest.warns(UserWarning, match="skipped"):
+        frame = available_capacity(
+            "transwestern", DAY, DAY, fetch=lambda url: b"not,a,board\n1,2,3\n"
+        )
+    assert frame.empty
+    assert len(frame.attrs["skipped"]) == 1
+    day, reason = frame.attrs["skipped"][0]
+    assert day == DAY
+    assert reason
+
+
+def test_every_day_failing_warns_rather_than_reading_as_no_outages():
+    with pytest.warns(UserWarning, match="skipped"):
+        available_capacity("transwestern", DAY, DAY, fetch=_refusing())
+
+
+def test_a_successful_scrape_records_no_skips():
+    frame = available_capacity("transwestern", DAY, DAY, fetch=lambda url: CSV)
+    assert frame.attrs["skipped"] == []
+
+
+# --- the point over-count (I3) ---------------------------------------------
+
+
+def test_a_derate_is_not_summed_across_points_on_one_path():
+    """34 WEST TEXAS locations whose design capacities sum to ~3.12 Bcf/d
+    against a pipeline that carries 0.987 -- they are sequential points on
+    one path, so summing a derate across them counts one physical
+    restriction many times. A constraint binds at its tightest point, so the
+    path's derate is the LARGEST single-point derate, not the total."""
+    from ebb import outage_series
+
+    frame = available_capacity("transwestern", DAY, DAY, fetch=lambda url: CSV)
+    summed = outage_series(frame, leg="Transwestern to DSW", how="sum")
+    physical = outage_series(frame, leg="Transwestern to DSW", how="max")
+    assert physical.iloc[0] <= summed.iloc[0]
+    assert outage_series(frame, leg="Transwestern to DSW").equals(physical), (
+        "the physical estimate must be the default"
+    )

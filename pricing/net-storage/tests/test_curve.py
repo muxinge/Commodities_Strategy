@@ -258,13 +258,13 @@ def test_a_basis_premium_beyond_the_limit_is_still_rejected(tmp_path):
         load_curve(directory)
 
 
-def test_a_positive_waha_basis_is_rejected(tmp_path):
+def test_an_implausibly_positive_waha_basis_is_rejected(tmp_path):
     # BWAHM J26's last two prints flip sign with the magnitude preserved
-    with pytest.raises(ValueError, match="positive|basis"):
+    with pytest.raises(ValueError, match="implausible Waha basis above"):
         load_curve(_directory_with_a_positive_basis_print(tmp_path))
 
 
-def test_positive_basis_rejection_names_security_and_dates(tmp_path):
+def test_implausible_basis_rejection_names_security_and_dates(tmp_path):
     security = "BWAHM J26 AMRX Index"
     directory = _directory_with_a_positive_basis_print(tmp_path, security=security)
     with pytest.raises(ValueError) as excinfo:

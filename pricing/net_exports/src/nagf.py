@@ -50,7 +50,17 @@ COMPLETE_DAY_MIN_SUPPLY_BCF_D = 15.0
 NAGF_COVERAGE = 0.927
 
 #: Uses are signed negative by NAGF and positive by the balance identity.
+#: Categories whose sign NAGF reports opposite to the balance identity's
+#: convention, so they are flipped on load.
 _FLIP = ("Demand", "Exports", "Storage")
+
+#: Every flow category the drop is known to carry. `_FLIP` is matched by
+#: exact string, so a category NAGF adds later would keep the vendor's sign,
+#: then be subtracted by `residual` as a use and INFLATE the gap -- and that
+#: gap is the reconciliation gate's own tolerance, so the component would
+#: grade itself against a bar its own parser had moved. Hence a declared set
+#: and a loud failure on a newcomer, rather than a silent mis-sign.
+KNOWN_CATEGORIES = ("Supply", "Imports", "Demand", "Exports", "Storage")
 
 _BALANCE_LABELS = ["Region", "Origin_Dest", "Flow_Category", "Facility"]
 _UTILISATION_LABELS = ["Region", "Flow_Category", "Origin_Dest", "Facility"]
@@ -124,12 +134,48 @@ def _long(path: Path, value_name: str) -> pd.DataFrame:
     return frame.dropna(subset=[value_name]).reset_index(drop=True)
 
 
+def apply_signs(frame: pd.DataFrame) -> pd.DataFrame:
+    """Sign every flow so **positive = a use of basin gas**.
+
+    Supply and imports keep NAGF's positive sign; demand, exports and storage
+    are flipped, because the balance identity treats gas leaving the basin
+    the same way it treats gas burned in it.
+
+    An unrecognised category **raises**. Letting one through would keep the
+    vendor's sign on a use, which `residual` then subtracts — inflating the
+    gap that the reconciliation gate uses as its own tolerance.
+    """
+    unknown = sorted(set(frame.flow_category.unique()) - set(KNOWN_CATEGORIES))
+    if unknown:
+        raise ValueError(
+            f"unknown flow category in the NAGF drop: {', '.join(unknown)}. "
+            f"Known categories are {', '.join(KNOWN_CATEGORIES)}. A new one "
+            f"would keep NAGF's own sign and then be subtracted as a use, "
+            f"inflating the residual that the reconciliation gate uses as its "
+            f"tolerance. Decide its sign and add it to KNOWN_CATEGORIES "
+            f"(and to _FLIP if it is a use)."
+        )
+    frame = frame.copy()
+    flip = frame.flow_category.isin(_FLIP)
+    frame.loc[flip, "bcf_d"] = -frame.loc[flip, "bcf_d"]
+    return frame
+
+
 def _age_check(frame: pd.DataFrame, today) -> None:
     newest = frame.as_of.max().date()
     today = today or datetime.date.today()
+    if isinstance(today, str):
+        today = datetime.date.fromisoformat(today)
     if isinstance(today, datetime.datetime):
         today = today.date()
     age = (today - newest).days
+    if age < 0:
+        raise ValueError(
+            f"NAGF drop is dated {newest}, in the future as of {today}. A "
+            f"negative age passed the staleness check, so a mis-typed as_of "
+            f"would have read as perpetually fresh -- the exact failure this "
+            f"guard exists to prevent."
+        )
     if age > MAX_DROP_AGE_DAYS:
         raise ValueError(
             f"NAGF drop is {age} days old (newest export date {newest}, limit "
@@ -149,9 +195,7 @@ def load_balance(drop, today=None) -> pd.DataFrame:
     frame = _long(classify(drop)["balance"], "bcf_d")
     _age_check(frame, today)
     frame["bcf_d"] = frame.bcf_d / MMCF_PER_BCF
-    flip = frame.flow_category.isin(_FLIP)
-    frame.loc[flip, "bcf_d"] = -frame.loc[flip, "bcf_d"]
-    return frame
+    return apply_signs(frame)
 
 
 def load_utilisation(drop) -> pd.DataFrame:

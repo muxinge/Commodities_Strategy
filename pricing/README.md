@@ -12,7 +12,7 @@ with net storage positive for injection, so storage behaves as demand.
 | --- | --- |
 | `contract.py` | The output contract every component writes to: nine scenarios, one horizon, Bcf/d, plus a validator that refuses anything else |
 | `eia_series.py` | EIA state gas series (`n3010`/`n3020`/`n3035`/`n3045`) from the public dnav workbooks — **no API key** |
-| `balance.py` | Reads the component contract files, refuses to sum mismatched horizons, reports `local_demand` and `implied_exports`, cross-checks PowerBurn against EIA `n3045` |
+| `balance.py` | Reads the component contract files, refuses to sum mismatched horizons, reports `local_demand`, `implied_exports` and — when a NetExports file is present — `net_exports_discrepancy`, cross-checks PowerBurn against EIA `n3045` |
 | `requirements.txt` | What the shared layer needs. Each component keeps its own. |
 
 ### The contract
@@ -36,11 +36,11 @@ Verified on real output: all six implemented components emit the identical
 
 | Folder | Emits | State |
 | --- | --- | --- |
-| `supply/` | `Supply` | STEO at run time, no key; band from 29 vintages' revision error |
+| `supply/` | `Supply` (dry), `SupplyMarketed` (wet) | STEO at run time, no key; band from 29 vintages' revision error |
 | `demand/res&comm+industrial/` | `Residential`, `Commercial`, `Industrial`, `FieldUse` | Automated, backtested, 29 tests |
 | `demand/power/` | `PowerBurn` | 22 Far West counties + NM Eddy/Lea; keyless load 2019–2026 |
 | `net-storage/` | `NetStorage` | AMPL rolling-intrinsic, 93 tests, **unvalidated** pending the Bloomberg strip |
-| `net_exports/` | — | **Not done**, and roughly 95% of the balance |
+| `net_exports/` | `NetExports` | Capacity-constrained dispatch, 109 tests, **`validated: false` permanently** — 23 days of measured truth, and the congestion mechanism could not be demonstrated |
 
 ## Data policy
 
@@ -58,9 +58,22 @@ load by weather zone from the public Native Load archive.
 
 ## Before combining components
 
-- **Net exports is not forecast.** `implied_exports` in `balance.py` is the
-  residual the identity leaves — a diagnostic to compare against the
-  exports member's own number, not an input.
+- **`Supply` is DRY gas, not marketed.** It changed basis — a ~24% level
+  change, 31.1 → 23.7 Bcf/d — because the balance is a physical identity and
+  marketed production still carries the NGLs extracted before the gas reaches
+  a pipeline. The wet series ships beside it as `SupplyMarketed`. Any run
+  output older than this change carries marketed gas in the `Supply` column.
+- **Net exports is now a component, and `implied_exports` is still a
+  residual.** `pricing/net_exports/` dispatches `min(capacity, supply_dry −
+  local_demand − net_storage)` and emits `NetExports`; `balance.py` reports
+  both numbers and their `net_exports_discrepancy`, and prefers neither. The
+  residual closes the identity by construction and so can never disagree with
+  it — which is why the second, independently sourced number exists, and how
+  the marketed-versus-dry supply error above was caught.
+- **Net exports is `validated: false`, permanently**, and its reconciliation
+  gate is not a backtest. Read `net_exports/README.md` before using it: the
+  capacity-congestion mechanism it was built to feed could not be
+  demonstrated, and that is published rather than buried.
 - **Field Use is ~80% of non-power demand and is built from production**, so
   treating it as independent demand risks inconsistency with supply. Its
   production regressor correlates 0.992 with it in levels.

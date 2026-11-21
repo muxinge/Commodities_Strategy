@@ -253,3 +253,56 @@ def test_other_intrastate_is_suspiciously_flat():
     oi = frame[(frame.facility == "Other Intrastate Pipelines") & frame.as_of.isin(days)]
     assert oi.bcf_d.max() - oi.bcf_d.min() < 0.1
     assert oi.bcf_d.mean() == pytest.approx(6.555, abs=0.01)
+
+
+# --- the sign table's completeness (review minor, re-graded) ----------------
+
+
+def _signed_frame(category):
+    return pd.DataFrame({
+        "region": ["Permian"],
+        "destination": ["x"],
+        "flow_category": [category],
+        "facility": ["y"],
+        "as_of": [pd.Timestamp("2026-11-20")],
+        "bcf_d": [-2.0],  # NAGF's own sign for a use
+    })
+
+
+def test_a_known_use_category_is_flipped_to_positive():
+    from nagf import apply_signs
+
+    assert apply_signs(_signed_frame("Exports")).bcf_d.iloc[0] == 2.0
+
+
+def test_an_unknown_flow_category_is_refused_rather_than_mis_signed():
+    """`_FLIP` is exact-string. A category NAGF adds later -- "Lease/Plant
+    Fuel", say -- would keep the vendor's negative sign, then be SUBTRACTED
+    by `residual` as a use, inflating the gap. And that gap is the
+    reconciliation gate's own tolerance, so the component would quietly
+    grade itself against a wrong bar."""
+    from nagf import apply_signs
+
+    with pytest.raises(ValueError, match="unknown flow category"):
+        apply_signs(_signed_frame("Lease/Plant Fuel"))
+
+
+# --- the age check's open flank ---------------------------------------------
+
+
+def test_a_future_dated_drop_is_refused():
+    """A negative age passed the guard, so a mis-typed as_of in the future
+    would have been treated as perpetually fresh -- the one failure the
+    staleness guard exists to prevent."""
+    from nagf import _age_check
+
+    frame = pd.DataFrame({"as_of": [pd.Timestamp("2027-06-01")]})
+    with pytest.raises(ValueError, match="future"):
+        _age_check(frame, datetime.date(2026, 11, 21))
+
+
+def test_the_age_check_accepts_an_iso_string_for_today():
+    from nagf import _age_check
+
+    frame = pd.DataFrame({"as_of": [pd.Timestamp("2026-11-20")]})
+    _age_check(frame, "2026-11-21")  # must not raise

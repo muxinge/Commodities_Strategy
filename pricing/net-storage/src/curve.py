@@ -36,6 +36,14 @@ BLOOMBERG_DROP = Path(__file__).resolve().parents[3] / "data"
 #: What the old rule was really catching is a flipped sign, and the real
 #: instance of that (BWAHM J26, 2026-03-30/31) printed +6.32 -- far outside
 #: any plausible premium. A dollar separates the two.
+#:
+#: **What this limit still admits**, stated because the margin is 2.8x the
+#: largest premium ever observed: a shoulder-month basis of -0.80 printed as
+#: +0.80 falls in the newly-legal window (+0.36, +1.00] and would load,
+#: putting the Waha outright $1.60 too high in the LP. Tightening to 0.50
+#: would keep all 59 legitimate prints and halve that window -- but 0.36 is
+#: the max of ONE winter's observations, and a colder one would print higher.
+#: The limit is deliberately loose rather than fitted to a single sample.
 POSITIVE_BASIS_LIMIT = 1.00
 
 MONTH_CODES = {

@@ -24,17 +24,25 @@ not beat the dummy has not earned the data it cost.
 """
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 
 import capacity
-from nagf import NAGF_COVERAGE
+# Imported as constants, not as the module: `summary`'s own parameter is
+# named `nagf`, so a module reference inside it resolves to the argument.
+from nagf import MAX_DROP_AGE_DAYS, NAGF_COVERAGE
 
 #: Measured on the real drop: NAGF's Permian supply exceeds its own uses by
 #: +1.758 Bcf/d, sd 0.166, over 23 complete days. Systematic, not noise.
 NAGF_RESIDUAL_SHARE = 0.080
 
-#: What a monthly headroom regression achieved over 35 months, 2023-10..2026-08:
+#: The window both R² figures below were measured on. It travels with them in
+#: every result, because they are LITERALS: measured once, on these 35 months,
+#: and returned verbatim beside a `months` count that *is* computed from the
+#: caller's input. Without the window stated, calling this on a different
+#: sample would read as that sample's result.
+REGRESSION_WINDOW = "2023-10..2026-08"
+
+#: What a monthly headroom regression achieved over those 35 months:
 #: R² 0.029 at p 0.33 -- nothing. Carried so the comparison is never lost.
 HEADROOM_REGRESSION_R2 = 0.029
 
@@ -45,6 +53,16 @@ SEASONAL_DUMMY_R2 = 0.388
 #: How many of the worst basis months a binding indicator must flag before it
 #: can be said to explain the collapse.
 WORST_MONTHS = 2
+
+#: Why `validated` is false, and will stay false. Named so a run without a
+#: NAGF drop can state it without inventing a gate result to quote it from.
+VALIDATED_REASON = (
+    "permanently false. There is no measured target series to score "
+    "against -- 23 days of NAGF truth cannot validate a six-month "
+    "forecast, and 73% of export flow has no public source at all. "
+    "The reconciliation gate below stands in its place; it is not a "
+    "backtest and must not be read as one."
+)
 
 
 def reconcile(dispatch: pd.DataFrame, nagf: dict) -> dict:
@@ -86,6 +104,9 @@ def binding_hit_rate(dispatch: pd.DataFrame, basis: pd.Series) -> dict:
     """
     shared = dispatch.index.intersection(basis.index)
     binding = dispatch.loc[shared, "binding"].astype(bool)
+    span = (
+        f"{min(shared)}..{max(shared)}" if len(shared) else ""
+    )
     worst = basis.loc[shared].nsmallest(min(WORST_MONTHS, len(shared)))
     flagged = int(binding.reindex(worst.index).fillna(False).sum())
     return {
@@ -98,7 +119,13 @@ def binding_hit_rate(dispatch: pd.DataFrame, basis: pd.Series) -> dict:
         "explains_the_collapse": bool(flagged > 0),
         "headroom_regression_r2": HEADROOM_REGRESSION_R2,
         "seasonal_dummy_r2": SEASONAL_DUMMY_R2,
-        "beats_the_seasonal_dummy": None,
+        "regression_window": REGRESSION_WINDOW,
+        "sample_matches_regression_window": bool(span == REGRESSION_WINDOW),
+        # 0.029 against 0.388 makes this determinate. `null` would read as
+        # "not computed" where the honest answer is "no".
+        "beats_the_seasonal_dummy": bool(
+            HEADROOM_REGRESSION_R2 > SEASONAL_DUMMY_R2
+        ),
         "note": (
             "directional sanity check, not a backtest: no holdout, 35 monthly "
             "observations. A monthly headroom regression over the same window "
@@ -118,13 +145,7 @@ def summary(dispatch: pd.DataFrame, nagf: dict, indicator: pd.DataFrame,
     return {
         "component": "NetExports",
         "validated": False,
-        "validated_reason": (
-            "permanently false. There is no measured target series to score "
-            "against -- 23 days of NAGF truth cannot validate a six-month "
-            "forecast, and 73% of export flow has no public source at all. "
-            "The reconciliation gate below stands in its place; it is not a "
-            "backtest and must not be read as one."
-        ),
+        "validated_reason": VALIDATED_REASON,
         "reconciliation": gate,
         "directional_check": check,
         "capacity_observable_share": round(capacity.observable_share(), 4),
@@ -132,7 +153,7 @@ def summary(dispatch: pd.DataFrame, nagf: dict, indicator: pd.DataFrame,
         "nagf_residual_share": NAGF_RESIDUAL_SHARE,
         "known_limits": [
             "Manual feed: the NAGF drop is hand-exported and raises past "
-            f"{__import__('nagf').MAX_DROP_AGE_DAYS} days rather than "
+            f"{MAX_DROP_AGE_DAYS} days rather than "
             "forecasting from a stale basin.",
             f"{round(100 * (1 - capacity.observable_share()))}% of capacity is "
             "held constant because no public source reports it -- the Texas "

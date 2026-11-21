@@ -37,12 +37,20 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import sys
 from pathlib import Path
 
 import pandas as pd
 
-import contract
-import reconcile
+# Run as a script (`python src/forecast.py`) this file has to find both its
+# own siblings and the shared pricing layer. Under pytest conftest.py already
+# does it; doing it here too means the CLI does not depend on the test setup.
+for _dir in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[2]):
+    if str(_dir) not in sys.path:
+        sys.path.insert(0, str(_dir))
+
+import contract  # noqa: E402
+import reconcile  # noqa: E402
 
 #: Excess beyond which curtailment begins, Bcf/d. Below it the market clears
 #: on price alone: producers pay to move gas rather than curtail oil, and the
@@ -51,14 +59,6 @@ import reconcile
 #: episodes show the price going to -$9 without production visibly stopping,
 #: so the threshold is deliberately high.
 CURTAILMENT_THRESHOLD_BCF_D = 2.0
-
-#: Scenarios that carry a view of their own versus those that repeat base.
-#: Net exports inherits its spread from the components it dispatches, so it
-#: has no independent weather or production view -- a warm month reaches it
-#: as less local demand, not as a separate warm export case.
-INNER = ("p25", "p75")
-OUTER = ("p05", "p95")
-
 
 def dispatch(supply_dry, local_demand, net_storage, capacity) -> dict:
     """One period's dispatch, Bcf/d.
@@ -96,40 +96,103 @@ def dispatch_frame(supply_dry, local_demand, net_storage, capacity) -> pd.DataFr
     return pd.DataFrame(rows, index=index)
 
 
-def to_contract(frame: pd.DataFrame, today) -> pd.DataFrame:
+def dispatch_scenarios(supply_dry, local_demand, net_storage,
+                       capacity) -> pd.DataFrame:
+    """Dispatch every contract scenario, indexed by ``(period, scenario)``.
+
+    `supply_dry`, `local_demand` and `net_storage` are period-indexed frames
+    with one column per scenario, as the component CSVs supply them; capacity
+    is a Series, because a pipeline's rating is exogenous and does not vary
+    by weather or production case.
+
+    **This is the component's mechanism, and it only exists per scenario.**
+    Run one dispatch and repeat it across the nine, and a `high_production`
+    supply surprise shows up as more exports -- which is precisely what a
+    bound pipeline cannot deliver. Dispatched per scenario, the same surprise
+    lands in `constrained_volume` once capacity binds, and the balance's
+    `net_exports_discrepancy` stays honest instead of reporting a gap that is
+    an artifact of the repeat.
+    """
+    scenarios = [s for s in contract.SCENARIOS if s in supply_dry.columns]
+    missing = [s for s in contract.SCENARIOS if s not in supply_dry.columns]
+    if missing:
+        raise ValueError(
+            "dispatch_scenarios: supply_dry is missing scenario(s) "
+            f"{missing}; the dispatch has no view of its own and cannot "
+            "invent one -- supply it from the component's contract rows"
+        )
+    rows, index = [], []
+    for period in supply_dry.index:
+        for scenario in scenarios:
+            rows.append(dispatch(
+                supply_dry.at[period, scenario],
+                local_demand.at[period, scenario],
+                net_storage.at[period, scenario],
+                capacity[period],
+            ))
+            index.append((period, scenario))
+    return pd.DataFrame(
+        rows, index=pd.MultiIndex.from_tuples(index, names=["period", "scenario"])
+    )
+
+
+def to_contract(frame: pd.DataFrame, today, source_vintage) -> pd.DataFrame:
     """The dispatch on the shared nine-scenario contract, Bcf/d.
 
     `NetExports` is the only component emitted. Capacity and constrained
     volume are not components of the balance — adding them would double-count
     — so they go to `sidecar` instead.
 
+    `frame` must carry the `(period, scenario)` index `dispatch_scenarios`
+    produces. A period-only frame is **refused**, not quietly repeated across
+    the nine: the repeat is what turns a bound pipeline into one that exports
+    a supply surprise it cannot physically move.
+
+    `source_vintage` is the newest input observation date — the NAGF drop's
+    `as_of`, not the run date. `contract.require_fresh` reads this field, so
+    writing `today` into it reports a months-old manual drop as zero days
+    old, nullifying the one guarantee this component leads with.
+
     A month whose capacity binds says so in `method`, because a consumer
     reading the contract alone otherwise cannot tell a capped export from a
     freely dispatched one.
     """
-    horizon = contract.periods(today)
-    available = sorted(frame.index, key=lambda p: (p.year, p.month))
+    if not isinstance(frame.index, pd.MultiIndex) or "scenario" not in (
+        frame.index.names or ()
+    ):
+        raise ValueError(
+            "to_contract: the dispatch frame needs a (period, scenario) index "
+            "from dispatch_scenarios. A period-only frame would be repeated "
+            "across all nine scenarios, which reports a bound pipeline as "
+            "exporting a supply surprise it cannot move"
+        )
+    months = frame.index.get_level_values("period")
+    available = sorted(set(months), key=lambda p: (p.year, p.month))
     if not available:
         raise ValueError("to_contract: the dispatch frame has no periods")
-    issued = str(today)
+    issued, vintage = str(today), str(source_vintage)
 
+    horizon = contract.periods(today)
     rows = []
     for period, period_type in zip(horizon.period, horizon.period_type):
-        key = period[:7]
-        want = pd.Period(key, freq="M")
-        if want in frame.index:
-            row, fill = frame.loc[want], ""
+        want = pd.Period(period[:7], freq="M")
+        if want in available:
+            source, fill = want, ""
         else:
-            nearest = min(available, key=lambda p: abs((p - want).n))
-            row = frame.loc[nearest]
-            fill = f"; filled from the first forward month {nearest}"
-        note = (
-            "capacity binds: exports capped at "
-            f"{row.capacity:.3f} Bcf/d, {row.constrained_volume:.3f} constrained"
-            if row.binding
-            else "dispatched freely; capacity not binding"
-        )
+            source = min(available, key=lambda p: abs((p - want).n))
+            fill = (
+                f"; filled from {source}, the nearest month the dispatch covers"
+                if want < available[0] or want > available[-1]
+                else f"; filled from {source}"
+            )
         for scenario in contract.SCENARIOS:
+            row = frame.loc[(source, scenario)]
+            note = (
+                "capacity binds: exports capped at "
+                f"{row.capacity:.3f} Bcf/d, {row.constrained_volume:.3f} constrained"
+                if row.binding
+                else "dispatched freely; capacity not binding"
+            )
             rows.append({
                 "component": "NetExports",
                 "period": period,
@@ -138,12 +201,12 @@ def to_contract(frame: pd.DataFrame, today) -> pd.DataFrame:
                 "value": round(float(row.net_exports), 6),
                 "node": "permian",
                 "issued_at": issued,
-                "source_vintage": issued,
+                "source_vintage": vintage,
                 "method": (
                     f"min(capacity, supply_dry - local_demand - net_storage); {note}"
-                    + ("; repeats base -- net exports inherits its spread from the "
-                       "components it dispatches and has no independent view"
-                       if scenario != "base" else "")
+                    + f"; dispatched at the {scenario} case of supply, local "
+                      "demand and storage -- capacity is exogenous and does "
+                      "not vary by scenario"
                     + fill
                 ),
             })
@@ -178,6 +241,103 @@ def sidecar(frame: pd.DataFrame, daily_capacity: pd.Series) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def build(paths, today, capacity_series=None) -> pd.DataFrame:
+    """The dispatch, built from the other components' contract CSVs.
+
+    `paths` are the component files `balance.assemble` reads. Supply arrives
+    **dry** — `pricing/supply` emits `Supply` as dry gas and `SupplyMarketed`
+    beside it — which is what the balance identity needs, since marketed
+    production still carries the NGLs extracted before the gas reaches a
+    pipeline.
+
+    Capacity comes from `capacity.monthly`, pinned to `today` so the survey's
+    staleness guard applies to the one path the forecast actually takes.
+    """
+    import balance
+    import capacity as capacity_mod
+
+    wide = balance.assemble(list(paths))
+    rows = wide[wide.period_type == "month"].copy()
+    rows["month"] = [pd.Period(p[:7], freq="M") for p in rows.period]
+
+    def pivot(column):
+        return rows.pivot(index="month", columns="scenario", values=column)
+
+    supply_dry = pivot("Supply")
+    local_demand = pivot("local_demand")
+    net_storage = pivot("NetStorage")
+    months = supply_dry.index
+    if capacity_series is None:
+        capacity_series = capacity_mod.monthly(
+            str(months.min()), str(months.max()), today=today
+        )
+    return dispatch_scenarios(supply_dry, local_demand, net_storage, capacity_series)
+
+
+def run(paths, out, today, source_vintage, nagf=None, basis=None,
+        capacity_series=None) -> dict:
+    """One end-to-end run: dispatch, contract, sidecar, `summary.json`.
+
+    `nagf` is the measured balance the reconciliation gate compares against.
+    Without it the gate **does not run and says so** — `reconciliation` is
+    null with a note. A component that reported a pass it could not compute
+    would be worse than one that reports nothing.
+
+    `out=None` builds everything and writes nothing, which is what the tests
+    and a dry run want.
+    """
+    import reconcile
+
+    frame = build(paths, today=today, capacity_series=capacity_series)
+    base = frame.xs("base", level="scenario")
+    rows = to_contract(frame, today, source_vintage)
+
+    months = base.index
+    span = pd.date_range(months.min().start_time, months.max().end_time, freq="D")
+    daily_capacity = pd.Series(
+        [float(base.capacity[day.to_period("M")]) for day in span], index=span
+    )
+    side = sidecar(base, daily_capacity)
+
+    if nagf is None:
+        body = {
+            "component": "NetExports",
+            "validated": False,
+            "validated_reason": reconcile.VALIDATED_REASON,
+            "reconciliation": None,
+            "reconciliation_note": (
+                "the gate did not run: no NAGF drop was supplied. The drop is "
+                "a manual terminal export and there is no API, so a run "
+                "without one is normal -- but a pass it could not compute "
+                "would be a fabrication, so nothing is claimed here."
+            ),
+        }
+    else:
+        body = reconcile.summary(
+            base, nagf, base, pd.Series(dtype="float64") if basis is None else basis
+        )
+    body["issued_at"] = str(today)
+    body["source_vintage"] = str(source_vintage)
+    body["contract_rows"] = int(len(rows))
+    body["months"] = [str(m) for m in months]
+    body["capacity_bcf_d"] = round(float(base.capacity.iloc[0]), 4)
+    # Documented-but-excluded capacity, so a flat forward strip is not read
+    # as knowledge we do not have. See capacity.KNOWN_UNMODELLED.
+    import capacity as capacity_mod
+
+    body["unmodelled_additions_bcf_d"] = {
+        str(m): capacity_mod.unmodelled_additions(m) for m in months
+    }
+
+    if out is not None:
+        out = Path(out)
+        out.mkdir(parents=True, exist_ok=True)
+        rows.to_csv(out / "net_exports.csv", index=False)
+        side.to_csv(out / "net_exports_sidecar.csv", index=False)
+        (out / "summary.json").write_text(json.dumps(body, indent=2) + "\n")
+    return body
+
+
 def write_summary(path, dispatch_frame, nagf, indicator, basis) -> Path:
     """Write `summary.json` -- the component's own account of itself.
 
@@ -194,20 +354,60 @@ def write_summary(path, dispatch_frame, nagf, indicator, basis) -> Path:
 
 def _main() -> None:
     parser = argparse.ArgumentParser(
-        description="Write the NetExports forecast as a contract CSV."
+        description="Dispatch net exports and write the contract, sidecar and "
+                    "summary. Supply must be the DRY series."
     )
-    parser.add_argument("--out", required=True)
-    parser.add_argument("--sidecar", default=None)
+    parser.add_argument(
+        "--inputs", required=True,
+        help="directory of the other components' contract CSVs (Supply, the "
+             "five demand components, NetStorage)",
+    )
+    parser.add_argument("--out", required=True, help="output directory")
+    parser.add_argument(
+        "--source-vintage", required=True,
+        help="newest input observation date -- the NAGF drop's as_of. NOT the "
+             "run date: contract.require_fresh reads this field, so a run "
+             "date here reports a months-old manual drop as fresh.",
+    )
     parser.add_argument("--today", default=None)
+    parser.add_argument(
+        "--nagf-exports", type=float, default=None,
+        help="measured exports Bcf/d from the NAGF drop. Omit it and the "
+             "reconciliation gate does not run, and says so.",
+    )
     args = parser.parse_args()
     today = (
         datetime.date.fromisoformat(args.today) if args.today else datetime.date.today()
     )
-    raise SystemExit(
-        "net exports has no standalone CLI yet: the dispatch needs supply, "
-        "local demand and storage from their own component runs. Build it "
-        "from `dispatch_frame` once those are assembled."
+    inputs = Path(args.inputs)
+    wanted = ("Supply", "Residential", "Commercial", "Industrial", "FieldUse",
+              "PowerBurn", "NetStorage")
+    paths = [inputs / f"{name}.csv" for name in wanted]
+    missing = [p.name for p in paths if not p.exists()]
+    if missing:
+        raise SystemExit(
+            f"missing component file(s) in {inputs}: {', '.join(missing)}. "
+            f"Run those components first; net exports dispatches their output "
+            f"and has no view of its own."
+        )
+    body = run(
+        paths,
+        out=Path(args.out),
+        today=today,
+        source_vintage=datetime.date.fromisoformat(args.source_vintage),
+        nagf=(
+            None if args.nagf_exports is None
+            else {"exports_bcf_d": args.nagf_exports}
+        ),
     )
+    gate = body.get("reconciliation")
+    verdict = (
+        "gate did not run (no NAGF drop)" if gate is None
+        else f"gate {'PASSES' if gate['passes'] else 'FAILS'} "
+             f"at {gate['gap_share']:.1%} against a {gate['tolerance']:.1%} tolerance"
+    )
+    print(f"net exports: {body['contract_rows']} contract rows, {verdict}, "
+          f"validated={body['validated']}")
 
 
 if __name__ == "__main__":

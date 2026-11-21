@@ -60,6 +60,32 @@ IN_SERVICE: list[dict] = [
      "source": "PHP expansion +0.55 Bcf/d, Dec 2023"},
     {"leg": "Matterhorn to Gulf Coast", "month": "2024-10", "bcf_d_added": 2.50,
      "source": "Matterhorn Express in service Oct 2024, 2.5 Bcf/d (WhiteWater/EnLink)"},
+    {"leg": "Gulf Coast Express to Gulf Coast", "month": "2026-06", "bcf_d_added": 0.57,
+     "source": "GCX expansion, sources give 0.5-0.57 Bcf/d and May or 23 Jun "
+               "2026 (reference_capacity_balance/data/"
+               "permian_takeaway_additions.csv, medium confidence)"},
+]
+
+#: Additions the reference survey documents but this series deliberately does
+#: NOT apply, because every one is flagged "low" confidence: a date given as
+#: a year, or sources spanning two quarters.
+#:
+#: Excluding them is the conservative choice -- a lower capacity makes binding
+#: MORE likely, not less -- but a forward strip asserted flat without saying
+#: this reads as knowledge we do not have. `unmodelled_additions` quantifies
+#: what could be there, and `_check_survey` refuses to run once one of them
+#: has had time to commission without the anchor being re-measured.
+KNOWN_UNMODELLED: list[dict] = [
+    {"leg": "Blackcomb", "month": "2026-12", "bcf_d_added": 2.50,
+     "confidence": "low", "source": "sources range Q3 to Q4 2026"},
+    {"leg": "Hugh Brinson phase 1", "month": "2026-12", "bcf_d_added": 1.50,
+     "confidence": "low", "source": "end-2026 target"},
+    {"leg": "Hugh Brinson phase 2", "month": "2027-03", "bcf_d_added": 0.70,
+     "confidence": "low", "source": "one source says Q1 2027"},
+    {"leg": "Eiger Express", "month": "2028-06", "bcf_d_added": 3.70,
+     "confidence": "low", "source": "date given as 2028 only"},
+    {"leg": "Desert Southwest expansion", "month": "2029-06", "bcf_d_added": 2.30,
+     "confidence": "low", "source": "date given as 2029 only"},
 ]
 
 #: Legs whose operator is FERC-jurisdictional and therefore posts
@@ -98,18 +124,92 @@ def anchor_total() -> float:
     return NAMED_LEG_CAPACITY_BCF_D + OTHER_INTRASTATE_BCF_D
 
 
-def observable_share(total: float | None = None) -> float:
+def unmodelled_additions(period) -> float:
+    """Documented-but-excluded capacity, Bcf/d, that could exist by `period`.
+
+    Every row of `KNOWN_UNMODELLED` is low confidence, so none is applied to
+    the series. This reports how much the series could be understating, which
+    is the honest way to publish a flat forward strip.
+    """
+    want = pd.Period(period, freq="M") if not isinstance(period, pd.Period) else period
+    return float(sum(
+        row["bcf_d_added"] for row in KNOWN_UNMODELLED
+        if pd.Period(row["month"], freq="M") <= want
+    ))
+
+
+def _check_survey(today) -> None:
+    """Refuse to serve a capacity series whose in-service survey has expired.
+
+    `nagf`'s age check guards the flow drop, but the dispatch's capacity
+    bound never calls `load_balance` -- so before this, `monthly("2028-01",
+    "2028-06")` returned a 2026-measured anchor with no complaint from
+    anywhere, and the staleness guarantee this component leads with protected
+    a path the forecast does not take.
+
+    The trigger is not a day count. Capacity is wrong when a pipeline
+    commissions, and the reference survey says when the next ones are due, so
+    that date is the expiry: once an excluded addition has had time to come
+    online, the anchor has to be re-measured against a fresh drop.
+    """
+    import datetime as _dt
+
+    today = today or _dt.date.today()
+    now = pd.Period(f"{today:%Y-%m}", freq="M")
+    due = [r for r in KNOWN_UNMODELLED if pd.Period(r["month"], freq="M") <= now]
+    if due:
+        detail = "; ".join(
+            f"{r['leg']} +{r['bcf_d_added']} Bcf/d due {r['month']}" for r in due
+        )
+        raise ValueError(
+            f"the capacity survey is stale as of {today:%Y-%m-%d}: "
+            f"{len(due)} documented addition(s) have come due since the "
+            f"{ANCHOR_MONTH} anchor was measured -- {detail}. Re-measure the "
+            f"anchor from a fresh NAGF drop and move the commissioned rows "
+            f"from KNOWN_UNMODELLED into IN_SERVICE. Pass `today=` to pin a "
+            f"historical reconstruction to the date the survey was valid."
+        )
+
+
+def observable_share(total: float | None = None, period=None) -> float:
     """The fraction of total capacity an EBB outage could ever reduce.
 
     Stated so nobody reads an outage-aware series as fully outage-aware: the
     other three quarters is held constant because no public source reports
     it.
+
+    `period` measures the share against that month's capacity rather than the
+    anchor's. Without it the share was quoted against the anchor regardless of
+    the month asked about, so it was wrong for every month where the series
+    steps.
     """
-    total = anchor_total() if total is None else total
+    if total is None:
+        total = anchor_total() if period is None else float(
+            _level(pd.Period(period, freq="M") if not isinstance(period, pd.Period)
+                   else period)
+        )
     return sum(OBSERVABLE_LEG_CAPACITY_BCF_D.values()) / total
 
 
-def monthly(start, end, outages=None) -> pd.Series:
+def _level(period: pd.Period) -> float:
+    """One month's capacity: the measured anchor, walked by in-service dates.
+
+    Anchoring on the measurement and walking outward means a wrong in-service
+    date distorts history, while a wrong level would distort today -- and the
+    level is the part we measured.
+    """
+    anchor = pd.Period(ANCHOR_MONTH, freq="M")
+    steps = [(pd.Period(r["month"], freq="M"), r["bcf_d_added"]) for r in IN_SERVICE]
+    if period < anchor:
+        # remove every addition commissioned after this month
+        return anchor_total() - sum(add for month, add in steps if month > period)
+    # add every addition commissioned after the anchor
+    return anchor_total() + sum(
+        add for month, add in steps if anchor < month <= period
+    )
+
+
+def monthly(start, end, outages=None, today=None) -> pd.Series:
     """Total Permian takeaway capacity in Bcf/d, by month.
 
     Anchored on `ANCHOR_MONTH`'s measured total and walked outward by
@@ -117,29 +217,18 @@ def monthly(start, end, outages=None) -> pd.Series:
     result is a step function, flat between commissioning dates, because
     nothing else about nameplate capacity moves.
     """
+    _check_survey(today)
     index = pd.period_range(start=start, end=end, freq="M")
-    anchor = pd.Period(ANCHOR_MONTH, freq="M")
-    steps = [(pd.Period(row["month"], freq="M"), row["bcf_d_added"]) for row in IN_SERVICE]
-    total = anchor_total()
-
-    values = []
-    for period in index:
-        level = total
-        if period < anchor:
-            # remove every addition commissioned after this month
-            level -= sum(add for month, add in steps if month > period)
-        else:
-            # add every addition commissioned after the anchor
-            level += sum(add for month, add in steps if anchor < month <= period)
-        values.append(level)
-    series = pd.Series(values, index=index, name="capacity_bcf_d")
+    series = pd.Series(
+        [_level(period) for period in index], index=index, name="capacity_bcf_d"
+    )
     if outages is not None:
         reduction = _monthly_reduction(_validate_outages(outages), index)
         series = series.subtract(reduction, fill_value=0.0).reindex(index)
     return series
 
 
-def daily(start, end, outages=None) -> pd.Series:
+def daily(start, end, outages=None, today=None) -> pd.Series:
     """The same series, daily, with observed outages subtracted.
 
     Within a month capacity is flat, so the daily series inherits the month's
@@ -150,13 +239,16 @@ def daily(start, end, outages=None) -> pd.Series:
     by_month = monthly(
         index.min().to_period("M").strftime("%Y-%m"),
         index.max().to_period("M").strftime("%Y-%m"),
+        today=today,
     )
     values = pd.Series(
         [by_month[day.to_period("M")] for day in index], index=index, name="capacity_bcf_d"
     )
     if outages is not None:
         out = _validate_outages(outages)
-        reduction = out.groupby(level="date").sum()
+        # positional, as `_monthly_reduction` is: an unnamed MultiIndex
+        # passed validation and then died here on `level="date"`.
+        reduction = out.groupby(out.index.get_level_values(1)).sum()
         values = values.subtract(reduction, fill_value=0.0).reindex(index)
     return values
 
@@ -186,6 +278,20 @@ def _validate_outages(outages) -> pd.Series:
         )
     for (leg, date), reduction in outages.items():
         limit = OBSERVABLE_LEG_CAPACITY_BCF_D[leg]
+        if pd.isna(reduction):
+            raise ValueError(
+                f"outage on {leg} at {date:%Y-%m-%d} is not a number. A "
+                f"missing value would be summed to zero and read as 'no "
+                f"outage', which is the opposite of 'we do not know'."
+            )
+        if reduction < 0:
+            raise ValueError(
+                f"negative outage of {reduction} Bcf/d on {leg} at "
+                f"{date:%Y-%m-%d} would ADD capacity. That is the signature "
+                f"of an upstream sign error (operating - design, rather than "
+                f"design - operating), and inflated capacity suppresses "
+                f"binding -- which this component cannot detect downstream."
+            )
         if reduction > limit:
             raise ValueError(
                 f"outage of {reduction} Bcf/d on {leg} at {date:%Y-%m-%d} "
