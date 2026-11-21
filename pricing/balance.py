@@ -114,6 +114,16 @@ def assemble(paths: list[Path]) -> pd.DataFrame:
     wide["implied_exports"] = (
         wide["Supply"] - wide["local_demand"] - wide["NetStorage"]
     )
+    # `implied_exports` is a residual: it closes the identity by construction
+    # and so can never disagree with it. A `NetExports` component is a
+    # second, independently sourced number for the same quantity -- a
+    # capacity-constrained dispatch rather than a residual -- and the gap
+    # between them is the only thing that can catch a component being wrong.
+    # Neither is preferred here: both are reported, and so is the difference.
+    # The column is absent rather than NaN-filled when no NetExports file was
+    # supplied, so a missing component is never read as agreement.
+    if "NetExports" in wide.columns:
+        wide["net_exports_discrepancy"] = wide["implied_exports"] - wide["NetExports"]
     return wide.sort_values(["period_type", "period", "scenario"]).reset_index(drop=True)
 
 

@@ -58,6 +58,11 @@ MAGNITUDE: dict[str, tuple[float, float]] = {
     "FieldUse": (0.0, 5.0),
     "PowerBurn": (0.0, 3.0),
     "NetStorage": (-3.0, 3.0),
+    # Net exports is ~92% of the balance, so its band is wide -- but a band
+    # at all is the point: `validate` SKIPS a component it has no entry for,
+    # so before this a NetExports file 100x too large assembled with no
+    # error at all.
+    "NetExports": (0.0, 35.0),
 }
 
 
