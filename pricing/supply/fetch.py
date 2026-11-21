@@ -37,6 +37,22 @@ from openpyxl.workbook import Workbook
 
 MARKETED_GAS = "NGMPPM"
 
+#: Permian dry gas as a fraction of marketed. EIA, December 2025: dry 22.2
+#: Bcf/d against marketed 29.1. The balance closes on DRY gas because that
+#: is the physical quantity -- marketed still carries the NGLs that get
+#: extracted before the gas enters a pipeline.
+#:
+#: STEO publishes dry gas only at the US level (118.04 / 130.02 = 0.908 in
+#: nov26), and that national ratio is far too generous for the Permian: it
+#: averages wet Permian gas with dry Appalachian gas, and applying it here
+#: leaves 6.2 Bcf/d unexplained against measured pipeline receipts.
+#:
+#: CAVEAT, unresolved: EIA's 22.2 is "shale and tight formations within the
+#: Permian Basin" while 29.1 is "the geographic Permian region" -- different
+#: footprints, so this ratio may understate dry gas by excluding
+#: conventional production. One constant, one edit to correct.
+DRY_FACTOR = 0.763
+
 # The first archive release whose workbook carries the Permian breakout
 # (NGMPPM / COPRPM). Verified by scanning the archive: every release before
 # this one has only NGMPPUS/NGMPPAK/NGMPPGLF, no Permian row.
@@ -376,3 +392,12 @@ def steo_series(series_id: str, release: str | None = None) -> pd.Series:
     if release is None:
         release = current_release(date.today())
     return _extract(_workbook(release), series_id)
+
+
+def dry_series(release: str | None = None) -> pd.Series:
+    """Permian DRY gas production, Bcf/d, with a monthly ``PeriodIndex``.
+
+    ``DRY_FACTOR`` times the marketed series. See that constant for why the
+    factor is Permian-specific rather than STEO's US-level dry ratio.
+    """
+    return steo_series(MARKETED_GAS, release=release) * DRY_FACTOR

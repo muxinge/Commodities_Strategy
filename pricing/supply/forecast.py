@@ -236,17 +236,29 @@ def forecast(today: date) -> pd.DataFrame:
             ("warm", base_value, method_flat),
             ("cold", base_value, method_flat),
         ):
-            rows.append({
-                "component": "Supply",
-                "period": period,
-                "period_type": period_type,
-                "scenario": scenario,
-                "value": value,
-                "node": "permian",
-                "issued_at": issued_at,
-                "source_vintage": as_of,
-                "method": method,
-            })
+            # Two bases, same band. `Supply` is DRY gas, because the
+            # balance is a physical identity and marketed production still
+            # carries the NGLs that are extracted before the gas reaches a
+            # pipeline. `SupplyMarketed` ships the raw STEO projection
+            # alongside it, because that is what the source publishes and a
+            # consumer may want it. The revision-error band is a fraction of
+            # base, so it scales with the level and needs no rework.
+            for component, scaled, basis in (
+                ("Supply", value * fetch.DRY_FACTOR,
+                 f"; dry gas = marketed x DRY_FACTOR {fetch.DRY_FACTOR}"),
+                ("SupplyMarketed", value, "; marketed (wet) gas, as STEO publishes it"),
+            ):
+                rows.append({
+                    "component": component,
+                    "period": period,
+                    "period_type": period_type,
+                    "scenario": scenario,
+                    "value": scaled,
+                    "node": "permian",
+                    "issued_at": issued_at,
+                    "source_vintage": as_of,
+                    "method": method + basis,
+                })
 
     return pd.DataFrame(rows, columns=list(contract.CORE_COLUMNS))
 

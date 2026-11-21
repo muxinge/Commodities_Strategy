@@ -13,13 +13,16 @@ build its revision-error band; whichever of those aren't already cached get
 downloaded once and cached for next time. They are marked `slow` per the
 task's own allowance for network-touching tests.
 """
+import pathlib
 from datetime import date
 
 import pandas as pd
 import pytest
 
+import fetch
 import forecast as forecast_module
 from contract import SCENARIOS, validate
+from fetch import DRY_FACTOR, dry_series
 from forecast import forecast, revision_error
 
 # --- synthetic fixtures for test_revision_error_widens_with_horizon --------
@@ -166,3 +169,42 @@ def test_an_under_projecting_history_puts_the_band_above_base(monkeypatch):
     # q = -0.10 at p05 -> actual = base / 0.90 = 1.1111 * base
     assert (wide.p05 > wide.base).all()
     assert (wide.p95 > wide.p05).all(), "the mirror maps q_p05 onto value p95"
+
+
+# --- dry vs wet gas ------------------------------------------------------
+
+
+def test_dry_is_the_published_eia_ratio_of_marketed():
+    """EIA Dec-2025: Permian dry 22.2 Bcf/d against marketed 29.1. The
+    balance closes on dry gas because that is the physical quantity; STEO
+    publishes only marketed, and only at the US level does it publish dry."""
+    assert DRY_FACTOR == 0.763
+    marketed = fetch.steo_series(fetch.MARKETED_GAS, release="nov26")
+    dry = dry_series(release="nov26")
+    key = pd.Period("2026-11", freq="M")
+    assert dry[key] == pytest.approx(DRY_FACTOR * marketed[key], rel=1e-12)
+    assert dry.index.equals(marketed.index)
+
+
+@pytest.mark.slow
+def test_the_contract_carries_both_bases_and_names_which_is_which():
+    """Supply is dry. The wet series ships too, labelled, because STEO is
+    the wet source and a consumer may want the raw projection."""
+    frame = forecast(date(2026, 11, 21))
+    assert set(frame.component) == {"Supply", "SupplyMarketed"}
+    dry = frame[(frame.component == "Supply") & (frame.scenario == "base")]
+    wet = frame[(frame.component == "SupplyMarketed") & (frame.scenario == "base")]
+    merged = dry.merge(wet, on="period", suffixes=("_dry", "_wet"))
+    assert len(merged) == len(dry)
+    assert (merged.value_dry < merged.value_wet).all()
+    assert merged.value_dry.div(merged.value_wet).round(10).eq(DRY_FACTOR).all()
+    assert all("dry" in m for m in dry.method)
+
+
+def test_the_coverage_factor_is_absent_from_supply():
+    """NAGF_COVERAGE = 0.927 belongs to net exports' reconciliation. Baking
+    a vendor's pipeline sample into how much gas the basin produces would
+    make Supply move when a pipeline joins a dataset."""
+    assert not hasattr(fetch, "NAGF_COVERAGE")
+    source = pathlib.Path(fetch.__file__).read_text()
+    assert "0.927" not in source
