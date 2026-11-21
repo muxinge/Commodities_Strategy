@@ -36,11 +36,13 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
 from pathlib import Path
 
 import pandas as pd
 
 import contract
+import reconcile
 
 #: Excess beyond which curtailment begins, Bcf/d. Below it the market clears
 #: on price alone: producers pay to move gas rather than curtail oil, and the
@@ -174,6 +176,20 @@ def sidecar(frame: pd.DataFrame, daily_capacity: pd.Series) -> pd.DataFrame:
             "synthetic": False,
         })
     return pd.DataFrame(rows)
+
+
+def write_summary(path, dispatch_frame, nagf, indicator, basis) -> Path:
+    """Write `summary.json` -- the component's own account of itself.
+
+    A consumer reads the file, not the dict, so the negative finding has to
+    survive to disk: a mechanism that could not be demonstrated, published
+    beside a summary that is silent about it, reads as one that works.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = reconcile.summary(dispatch_frame, nagf, indicator, basis)
+    path.write_text(json.dumps(body, indent=2) + "\n")
+    return path
 
 
 def _main() -> None:
