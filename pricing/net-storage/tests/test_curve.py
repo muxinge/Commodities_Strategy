@@ -8,6 +8,7 @@ import pytest
 from curve import (
     BLOOMBERG_DROP,
     MONTH_CODES,
+    POSITIVE_BASIS_LIMIT,
     _parse_as_of,
     _read,
     load_curve,
@@ -225,6 +226,36 @@ def test_a_workbook_mixing_serial_and_datetime_dates_in_one_file_still_parses(tm
     series = _read(_workbook_with_mixed_date_shapes(tmp_path))
     assert series.as_of.min().year > 2000
     assert list(series.as_of) == sorted(pd.date_range("2025-01-28", periods=4, freq="D"))
+
+
+def _directory_with_a_winter_basis_premium(tmp_path, premium=0.3625,
+                                           security="BWAHM G24 AMRX Index"):
+    """The 2024 pull's real shape: Waha *above* Henry Hub for Feb-2024
+    delivery, quoted in late 2023. Permian cold spikes local heating and
+    power demand, gas stays in basin, and the basis goes positive."""
+    dates = pd.date_range("2023-11-24", periods=4, freq="D")[::-1]
+    values = [premium, premium - 0.08, -0.15, -0.31]  # newest first
+    rows = list(zip((_excel_serial(d) for d in dates), values))
+    _write_workbook(tmp_path / "BWAHM_G24.xlsx", security, rows)
+    return tmp_path
+
+
+def test_a_winter_basis_premium_loads(tmp_path):
+    """Waha traded above Henry Hub for Jan/Feb-2024 delivery: 59 near-dated
+    prints in the 2024 pull are positive, max +0.36. The old rule called
+    every one of them a defect and refused the whole panel."""
+    tidy = load_curve(_directory_with_a_winter_basis_premium(tmp_path))
+    assert (tidy.last > 0).sum() == 2
+
+
+def test_a_basis_premium_beyond_the_limit_is_still_rejected(tmp_path):
+    """POSITIVE_BASIS_LIMIT is what separates a winter premium from a
+    flipped sign. Just past it is still a defect."""
+    directory = _directory_with_a_winter_basis_premium(
+        tmp_path, premium=POSITIVE_BASIS_LIMIT + 0.01
+    )
+    with pytest.raises(ValueError, match="implausible Waha basis"):
+        load_curve(directory)
 
 
 def test_a_positive_waha_basis_is_rejected(tmp_path):

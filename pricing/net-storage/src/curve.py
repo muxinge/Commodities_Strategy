@@ -28,6 +28,16 @@ import pandas as pd
 #: LP solves. Resolved from this file so it survives moves.
 BLOOMBERG_DROP = Path(__file__).resolve().parents[3] / "data"
 
+#: A Waha basis print above this is treated as a defect rather than weather,
+#: in $/MMBtu. The loader used to reject *any* positive basis on the grounds
+#: that gas must pay to leave the basin -- an invariant the 2024 delivery
+#: months falsified: 59 near-dated prints are positive, peaking at +0.36,
+#: because Permian winter cold spikes local demand and keeps gas in basin.
+#: What the old rule was really catching is a flipped sign, and the real
+#: instance of that (BWAHM J26, 2026-03-30/31) printed +6.32 -- far outside
+#: any plausible premium. A dollar separates the two.
+POSITIVE_BASIS_LIMIT = 1.00
+
 MONTH_CODES = {
     "F": 1, "G": 2, "H": 3, "J": 4, "K": 5, "M": 6,
     "N": 7, "Q": 8, "U": 9, "V": 10, "X": 11, "Z": 12,
@@ -127,15 +137,19 @@ def load_curve(directory):
         series["stale"] = series.last.diff().fillna(1) == 0
         frames.append(series)
     tidy = pd.concat(frames, ignore_index=True)
-    positive_basis = tidy[(tidy.leg == "waha_basis") & (tidy.last > 0)]
-    if not positive_basis.empty:
-        by_security = positive_basis.groupby("security").as_of.apply(
+    implausible = tidy[
+        (tidy.leg == "waha_basis") & (tidy.last > POSITIVE_BASIS_LIMIT)
+    ]
+    if not implausible.empty:
+        by_security = implausible.groupby("security").as_of.apply(
             lambda dates: ", ".join(d.strftime("%Y-%m-%d") for d in sorted(dates))
         )
         detail = "; ".join(
             f"{security} on {dates}" for security, dates in by_security.items()
         )
-        raise ValueError(f"positive Waha basis print(s) -- {detail}")
+        raise ValueError(
+            f"implausible Waha basis above {POSITIVE_BASIS_LIMIT:+.2f} -- {detail}"
+        )
     return tidy.sort_values(["leg", "delivery_month", "as_of"]).reset_index(drop=True)
 
 
