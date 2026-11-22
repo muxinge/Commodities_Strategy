@@ -29,7 +29,7 @@ Every number here was measured on 2026-11-21. Carry them into tests as anchors; 
 **Waha spot** (`pricing/net_exports/reference_capacity_balance/data/waha_oilpriceapi_2024_2026.csv`): 500 daily prints, 2024-10-17 … 2026-10-26, mean +$0.16, max +$14.47, min **−$9.52**, **181 negative**. 25 months with ≥10 prints.
 - Daily pools: 319 non-binding (mean **+$1.63**, min +$0.03); 181 binding (mean **−$2.43**, min −$9.52).
 
-**Congestion frequency.** Weighted logit of negative-day share on utilisation, non-summer months only: **50% of days bind at 78.6% utilisation**, pseudo-R² **0.578** on the logit scale, ~26pp of binding days per 1pp of utilisation at the midpoint. Summer months average **13.4%** negative days against **64.4%** for the rest — so season must be *inside* `q`.
+**Congestion frequency.** Weighted logit of negative-day share on utilisation, non-summer months only: **50% of days bind at 78.6% utilisation**, pseudo-R² **0.578** on the logit scale, ~26pp of binding days per 1pp of utilisation at the midpoint. Summer months average **17.4%** negative days (31/178, day-weighted; 20.0% as a month-mean) against **46.6%** (150/322) for the rest — so season must be *inside* `q`. *(Corrected during execution: an earlier draft said 13.4%/64.4%, measured on the 108-row origin-horizon panel — 18 delivery months duplicated across 6 horizons — which is the wrong basis for a claim about this 25-month panel.)*
 
 **Persistence.** Binding-day indicator lag-1 autocorrelation **+0.844**, lag-5 **+0.672**; mean consecutive binding run **10.1 days**, max **90**. Under independent draws at q=0.36 the mean run would be 1.6 days. Monthly binding share has observed sd **0.379** against **0.108** if days were independent — **3.5× overdispersed**.
 
@@ -40,14 +40,14 @@ Every number here was measured on 2026-11-21. Carry them into tests as anchors; 
 
 **Regimes**, measured on non-summer realised spot: loose <75.8% utilisation (+$1.57, 11% negative days); tight 75.8–81.5% (+$0.65, 43%); binding >81.5% (−$3.15, 92%).
 
-**Utilisation today and forward.** Highest ever *observed* 82.2%. The live forecast runs 86.9% now, and 2026-12 → 2027-12 is **87.1% → 94.5%** if the next capacity lump slips, **75.2% → 79.7%** if it lands (`capacity.KNOWN_UNMODELLED`: +4.0 Bcf/d due 2026-12, +4.7 by 2027-03, all low confidence). **Every forecast is an extrapolation beyond observed utilisation.**
+**Utilisation today and forward.** Highest ever observed **off-summer** 82.2%; the panel reaches **86.6%** in summer, so "82.2% is the highest ever observed" is true only of the non-summer months the fit is anchored on. The live forecast runs 86.9% now, and 2026-12 → 2027-12 is **87.1% → 94.5%** if the next capacity lump slips, **75.2% → 79.7%** if it lands (`capacity.KNOWN_UNMODELLED`: +4.0 Bcf/d due 2026-12, +4.7 by 2027-03, all low confidence). **Every forecast is an extrapolation beyond observed utilisation.**
 
-**One unexplained outlier:** 2024-11 printed 44.4% negative days at only 73.4% utilisation, where the fitted `q` says 0.5%. Not understood; must not be smoothed away.
+**One unexplained outlier:** 2024-11 printed 44.4% negative days at only 73.4% utilisation, where the fitted `q` says **8.4%**. Not understood; must not be smoothed away. *(Corrected during execution: an earlier draft said 0.5%, which is the summer-flagged value — November is not summer.)*
 
 ## Design Decisions
 
-1. **Three stages, not one.** `u → q(u, summer) → s → basis`. Fitting price on utilisation directly gives R² 0.218; going through the binding share gives 0.780.
-2. **Season enters `q`, not the price map.** Applying a non-summer-fitted `q` to summer months predicted −$2.41 where +$1.97 realised, and drove whole-sample coverage to 16%. This is the single most expensive mistake available here.
+1. **Three stages, not one.** `u → q(u, summer) → s → basis`. Fitting price on utilisation directly gives R² **0.047** (0.172 with a summer term); going through the binding share gives 0.780. *(Corrected during execution: an earlier draft said 0.218. The gap is wider than the plan claimed, so the argument for three stages is stronger.)*
+2. **Season enters `q`, not the price map.** Summer runs 17.4% negative days against 46.6% otherwise. Applying a non-summer-fitted `q` to summer months predicted −$2.41 where +$1.97 realised, and drove whole-sample coverage to 16%. This is the single most expensive mistake available here.
 3. **The month, not the day, is the unit of variation.** Independent daily draws produced a fan 7× too narrow ($1.30 p05–p95 against an $8.92 realised span) and could never reach −$5.90. The share `s` is drawn from a Beta calibrated to the measured 3.5× overdispersion.
 4. **Henry Hub from the forward.** The modelled quantity is the basis; `WahaPrice = HH_forward + basis`. This also makes the trade signal `WahaPrice_model − (HH_fwd + Basis_fwd)` reduce to a pure Waha view, with HH cancelling.
 5. **No optimisation, and this is deliberate.** The LP whose dual we want — `max flow s.t. flow ≤ capacity` — has a dual that is 0 when slack and unbounded when binding, because supply is inelastic and there is no demand curve. The correct formulation is a stochastic daily dispatch whose *expected* dual is smooth, and it needs daily available capacity that 76.5% of the basin does not publish. `q` and the Beta draw are an empirical stand-in for that expectation. AMPL stays in `net-storage`; a solver here would add nothing.
@@ -160,7 +160,7 @@ def test_half_the_days_bind_near_the_measured_threshold():
     assert fit(monthly_panel()).half_bind_util == pytest.approx(0.786, abs=0.02)
 
 def test_summer_is_inside_q_and_lowers_the_binding_share():
-    """Summer averages 13.4% negative days against 64.4% otherwise. A q
+    """Summer averages 17.4% negative days against 46.6% otherwise. A q
     without this term predicted -$2.41 where +$1.97 realised."""
     f = fit(monthly_panel())
     assert f.summer_coef < 0
