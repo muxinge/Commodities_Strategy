@@ -50,9 +50,32 @@ mechanism by which must-run renewables drive power prices negative.
 Shut-in is therefore the **last** resort, and the price collapse is what
 avoids it. `curtailed_supply` stays zero until the excess passes
 `CURTAILMENT_THRESHOLD_BCF_D = 2.0`, a **stated assumption, not a
-measurement** — we have no shut-in cost curve. The component's real output is
-the **constrained volume**; turning that into a $/MMBtu basis needs oil
-economics and belongs to the pricing model.
+measurement**.
+
+**And the shut-in point is measurable, which matters more than the
+threshold.** Permian gas is associated, so to avoid flowing a marginal Mcf a
+producer must shut in the oil carrying it, forgoing `oil_netback / GOR` of oil
+revenue. STEO publishes both Permian crude and marketed gas, so GOR is
+observable: **4.49 Mcf/bbl on a trailing year, and rising from 3.84.** At a
+$60/bbl wellhead netback that puts the floor near **−$12.90/MMBtu** (−$8.60 at
+$40, −$17.19 at $80). Two consequences:
+
+- It explains why **−$9.52 happened without production stopping** — the market
+  was still above the floor, so no producer had reason to curtail.
+- It bounds any forecast into utilisation levels never observed. A slope
+  fitted on the measured range extrapolates to **−$18** at 94.5% utilisation,
+  which is below the floor and therefore impossible.
+
+Rising GOR also compresses the mechanism over time: more gas per barrel
+spreads the oil revenue thinner, so willingness-to-pay per Mcf falls and the
+floor rises toward zero. The gassier the basin gets, the sooner curtailment
+becomes rational instead of ever-deeper negative prices.
+
+**What a downstream price map consumes is `utilisation`, not the constrained
+volume.** An earlier version of this file named the constrained volume as the
+component's real output; that was wrong, because it is zero in every month
+ever reconstructed. The signal is in how full the pipes are, not in an
+overflow that has never occurred.
 
 ## Dry gas, and the two factors
 

@@ -28,9 +28,25 @@ negative: inelastic supply that cannot back down.
 Shut-in is therefore the **last** resort, and the price collapse is what
 avoids it. `curtailed_supply` stays zero until the excess passes
 `CURTAILMENT_THRESHOLD_BCF_D`, past which somebody's marginal well finally
-cannot bear the price. The component's real output is the **constrained
-volume**; converting that into a $/MMBtu basis needs the shut-in cost curve,
-which is oil economics and belongs to the pricing model.
+cannot bear the price.
+
+**What the price map downstream actually consumes is `utilisation`, not
+`constrained_volume`.** This docstring used to name the constrained volume as
+this component's real output. That was wrong in a way worth recording: the
+constrained volume is zero in every month ever reconstructed, because
+utilisation has never reached nameplate -- so it carries no information at
+all. The price response is a convex ramp in utilisation that begins around
+76%, long before the constraint binds, which is why `sidecar` emits
+`utilisation` as the continuous feature.
+
+Converting utilisation into a $/MMBtu basis still needs the shut-in cost
+curve, which is oil economics and belongs to the pricing model. That curve is
+measurable: Permian gas is associated, so to avoid flowing a marginal Mcf a
+producer forgoes `oil_netback / GOR` of oil revenue, and STEO publishes both
+Permian crude and marketed gas -- GOR is 4.49 Mcf/bbl and rising, putting the
+floor near -$12.90/MMBtu at a $60/bbl netback. That floor is what bounds a
+forecast into utilisation levels never observed, where a fitted slope
+extrapolates to an impossible -$18.
 """
 from __future__ import annotations
 
