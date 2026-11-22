@@ -13,14 +13,40 @@ Both terms are in the repo already, so this is a measurement rather than a
 calibration: EIA's STEO publishes Permian crude and Permian marketed gas, and
 their ratio is the GOR. At a $60/bbl netback the floor is about -$12.89.
 
-**This floor does two jobs.** It explains the historical record -- -$9.52 is
-the worst Waha monthly print ever observed, and it sits *above* the floor, so
-no producer had reason to curtail and none did. And it bounds extrapolation:
-the basis slope fitted on the observed utilisation range reaches an
-impossible -$18 at 94.5% utilisation, a level never observed. Rising GOR
-compresses the mechanism over time -- the same oil revenue spread over more
-gas means lower willingness-to-pay per Mcf, so the floor rises *toward* zero
-and curtailment arrives sooner rather than prices going ever deeper.
+**This floor explains the historical record, and it is an UNEXERCISED GUARD
+on the forecast.** Both halves have been measured, and the second is weaker
+than this module used to claim.
+
+The record first. **-$9.52 is the worst DAILY print** in the 500-print spot
+history, and the worst monthly mean is **-$5.895** (2026-04) -- a distinction
+this module of all modules has to get right, since its whole purpose is an
+aggregation-and-units trap. Both sit *above* the floor, so no producer had
+reason to curtail and none did.
+
+The forecast second. The claim here used to be that a basis slope fitted on
+the observed utilisation range reaches an impossible **-$18.01** at 94.5%
+utilisation, below the floor, and that the simulation is therefore rescued by
+clipping. **That figure does not reproduce on this panel.** Regressing the
+monthly price on utilisation and reading it at 94.5% gives **-$1.48** on all
+25 months, **-$1.66** day-weighted, **-$8.64** on the non-summer months and
+**-$8.88** non-summer day-weighted -- the last being the steepest honest
+reading, and the one a winter forecast rides. Not one is below -$12.89, and
+at u = 1.00 the deepest of the four is still only -$11.79. (-$18.01 is
+probably a third figure inherited from the 108-row origin-horizon panel, 18
+delivery months duplicated across 6 horizons; two others were caught the same
+way.)
+
+So the floor bounds an extrapolation that **nothing currently reaches**. That
+is a real job -- without it there is no bound at all on utilisation the price
+history has never seen, and a model extrapolating a logit to 94% needs one --
+but it is a guard that has never been exercised, not the thing holding an
+impossible number up. The simulation's own deepest draw is a basis of
+-$8.8952, which needs a forward below -$4.00 before the clip can fire at all.
+
+Rising GOR compresses the mechanism over time -- the same oil revenue spread
+over more gas means lower willingness-to-pay per Mcf, so the floor rises
+*toward* zero and curtailment arrives sooner rather than prices going ever
+deeper.
 
 THE UNITS TRAP, which is the whole reason this module has tests
 ---------------------------------------------------------------
@@ -170,7 +196,8 @@ def shut_in_floor(
     came up with, so the cost of avoiding a marginal Mcf is `oil_netback /
     GOR` dollars, converted from per-Mcf to per-MMBtu. Below that, shutting
     in pays; above it, eating the negative price pays, which is why -$9.52
-    printed without production stopping.
+    printed on a day, and -$5.895 as a monthly mean, without production
+    stopping.
 
     **Outright, not basis.** The producer weighs what the gas actually
     fetches at the wellhead against the oil revenue forgone, and what it

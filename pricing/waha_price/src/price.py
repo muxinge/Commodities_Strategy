@@ -59,14 +59,21 @@ which at a $60/bbl netback is -$12.89 and implies a basis floor of
 the model $3 too tight and would make the bound move with the forward, which
 is not how the shut-in decision works.
 
-At the current netback the clip never fires. The deepest path this model can
-draw at a $3.00 forward is **-$5.90** -- intercept, the full slope at a share
-of 1.00, and the worst residual -- which is, to the cent, the worst month the
-panel actually realised, and it sits $7 above the floor. So the floor is a
-bound on extrapolation that nothing currently reaches, and a missing clip
-would pass every test run at a $60 netback. That is why
+At the current netback the clip never fires, and it cannot fire at any
+forward anyone quotes. The bound is on the BASIS and is forward-independent:
+`intercept + slope + min(residual)` = **-$8.8952** -- the full slope at a
+share of 1.00 and the worst of 25 residuals, with no Henry Hub in it. The
+OUTRIGHT bound is that plus the forward, so the -$5.90 this component is
+known for is only its value at the $3.00 reference the panel's basis was
+taken against; the shipped run prints -$6.429 in 2027-04, where the forward
+is $2.466. The clip needs `hh_forward + (-8.8952) < -12.8944`, i.e. a
+forward below **-$4.00**, so a missing clip would pass every test run at a
+$60 netback. That is why
 `test_the_floor_actually_clips_when_it_is_reachable` drops the netback to
-$20 instead of asserting the vacuous case twice.
+$20 instead of asserting the vacuous case twice, and why the floor is best
+described as an unexercised economic guard rather than as the thing holding
+an impossible extrapolation up -- see `floor.py`, where the -$18.01 that
+argument rested on turned out not to reproduce.
 
 WHAT THE FAN DOES AT THE UTILISATIONS THE FORECAST ACTUALLY RUNS AT
 --------------------------------------------------------------------
@@ -93,14 +100,16 @@ distribution's mass sits on 25 atoms. Both edges of the band land inside an
 atom and stay there as q moves. Specifically:
 
 - the **p05 is a residual order statistic** at a fully bound month and
-  nothing else -- -$4.169 is exactly the bootstrap's own p05 shifted by
-  intercept + slope + forward;
-- the **p95 is lifted $1.60** above the residuals' own p95 by the 3.8% of
+  nothing else -- -$4.1688, which is the bootstrap's own p05 shifted by
+  intercept + slope + forward to within 7c (-$4.0967). Not to the cent: the
+  bootstrap percentile interpolates between two of 25 atoms while the fan's
+  lands on one, and quoting the two as identical overstates how tidy this is;
+- the **p95 is lifted $1.5997** above the residuals' own p95 by the 3.8% of
   paths that draw a low share, which is the only place the share
-  distribution still does any work.
+  distribution still does any work. That one IS exact to the cent.
 
 So the Q_MAX cap buys width in the tails rather than in the central band: the
-p02-p98 width is $5.55 at 90% against $7.20 at 80%, a 23% narrowing instead
+p02-p98 width is $5.55 at 90% against $7.156 at 80%, a 22% narrowing instead
 of 39%. That is the cap doing its job, but doing it outside the interval the
 forecast is quoted on. If coverage at high utilisation comes in below its
 band, the fix is a larger `Q_MAX` or a larger residual set, not anything
@@ -111,11 +120,14 @@ falls from +$1.81 to -$0.77, and the band widens from $3.99 to $6.21. The
 flat spot is off-summer only, which is what shows it is the saturation and
 not the code.
 
-One more tail limit, for the same reason. **The deepest draw is the deepest
-month observed**: -$5.90 at a $3.00 forward, reached at every utilisation
-because it needs only a share of 1.00 and the worst of 25 residuals, and
-matching the realised 2026-04 to the cent. A 25-residual bootstrap cannot
-print worse than the worst month it was built from.
+One more tail limit, for the same reason. **The deepest BASIS this fan can
+draw is -$8.8952**, reached at every utilisation because it needs only a
+share of 1.00 and the worst of 25 residuals: a 25-residual bootstrap cannot
+print worse than the worst month it was built from. At the $3.00 reference
+that is an outright of -$5.90, matching the realised 2026-04 to the cent,
+which is where the memorable number comes from -- but it is the BASIS bound
+that a risk model should hold, because the outright one moves dollar for
+dollar with the forward.
 """
 from __future__ import annotations
 
@@ -249,6 +261,7 @@ def simulate(
     days: int | None = None,
     floor: float | None = None,
     overdispersion: float = OVERDISPERSION,
+    label: str = "",
 ) -> np.ndarray:
     """`paths` draws of one month's Waha price, in $/MMBtu.
 
@@ -268,6 +281,13 @@ def simulate(
     `dispersion` serves the maximum-variance case instead. Leave it `None` to
     price an average month.
 
+    **That substitution is live, not hypothetical.** `3.5*sqrt(20/11)` is
+    4.719 against a 4.472 ceiling, so the panel's 11-print 2024-10 is drawn
+    as a Bernoulli inside the shipped coverage gate. It warns
+    (`dispersion.ConcentrationClamped`), and `label` is what puts the month's
+    name in that warning: one of 25 months swapping its distribution is
+    useless to a reader who cannot tell which one.
+
     `floor` overrides the shut-in floor, which is the right knob for sweeping
     the oil netback -- the floor is linear in it (-$8.60 at $40/bbl, -$12.89
     at $60, -$17.19 at $80) and the netback is an assumption, not a
@@ -286,6 +306,7 @@ def simulate(
 
     if days is None:
         spread = overdispersion
+        context = label
     else:
         if days <= 0:
             raise ValueError(
@@ -295,11 +316,14 @@ def simulate(
             )
         # `draw_shares` measures its width against DAYS_REF prints, so asking
         # for `days` instead is a rescaling of the same measured 3.5x rather
-        # than a second dispersion parameter.
+        # than a second dispersion parameter. It is also the step that makes
+        # the concentration clamp reachable at the shipped 3.5, which is why
+        # the print count travels with the month's name into the warning.
         spread = overdispersion * np.sqrt(DAYS_REF / float(days))
+        context = f"{label + ', ' if label else ''}{days} prints"
 
     q = qfit.q(util, summer)
-    shares = draw_shares(q, paths, rng, overdispersion=spread)
+    shares = draw_shares(q, paths, rng, overdispersion=spread, context=context)
 
     # Resampled with replacement from the 25 residuals the panel produced --
     # not a Gaussian. The worst of them is -$2.94 and a Gaussian with the

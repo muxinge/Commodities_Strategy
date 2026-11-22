@@ -134,6 +134,8 @@ def paths(qfit, basisfit):
         basisfit,
         paths=TEST_PATHS,
         rng=np.random.default_rng(SEED),
+        issued_at=TODAY,
+        source_vintage=VINTAGE,
     )
 
 
@@ -389,6 +391,51 @@ def test_the_paths_file_names_its_columns_the_way_the_consumer_fixture_does(path
     } <= set(paths.columns)
 
 
+def test_the_paths_file_the_risk_model_consumes_carries_a_vintage(paths):
+    """The file this component's docs argue hardest about, and the one field
+    those docs say is the field that matters.
+
+    `source_vintage` is the input observation date; `contract.require_fresh`
+    reads that field and nothing else. The contract CSV carries it, the
+    summary carries it, the consumer fixture
+    (`pricing_output_paths.csv`) carries it -- and the per-path file the risk
+    model actually loads shipped with no vintage at all, so a consumer had no
+    way to tell a fresh fan from a six-month-old one. There is no defaulting
+    it: a run date in that field makes stale input report as same-day fresh,
+    which is why both dates are required arguments here."""
+    assert {"issued_at", "source_vintage", "synthetic"} <= set(paths.columns)
+    assert set(paths.issued_at) == {TODAY.isoformat()}
+    assert set(paths.source_vintage) == {VINTAGE.isoformat()}
+    # Not the fixture: this file is a model output, and a consumer filtering
+    # the synthetic stand-in out must not filter this out with it.
+    assert set(paths.synthetic) == {False}
+
+
+def test_the_paths_file_refuses_a_vintage_later_than_the_run_date(
+    qfit, basisfit
+):
+    """The realistic failure is the two dates arriving the wrong way round,
+    exactly as in `to_contract` and `write_summary`. Caught here too, because
+    this is the file the risk model reads."""
+    with pytest.raises(ValueError, match="wrong way round"):
+        paths_frame(
+            BASE_UTIL, HH_FORWARD, qfit, basisfit,
+            paths=100, rng=np.random.default_rng(SEED),
+            issued_at=VINTAGE, source_vintage=TODAY,
+        )
+
+
+def test_the_paths_file_node_is_the_hub_not_the_basin(paths):
+    """`node = "waha"`, against the quantity components' "permian". A
+    consumer filtering `node == "permian"` gets zero rows from this file, and
+    that is deliberate: labelling a hub settle as a basin-wide number invites
+    a join that treats the two as the same thing. The README's consumer
+    section says so, because a consumer who does not read it sees an empty
+    frame and no error."""
+    assert set(paths.node) == {"waha"}
+    assert publish.NODE == "waha"
+
+
 def test_the_charted_fan_is_the_fan_the_contract_publishes(frame, paths):
     """One seed, one fan. The chart is drawn from `paths_frame` and the
     contract band is read off the base draw inside `scenario_frame`; if
@@ -478,7 +525,12 @@ def test_the_band_rows_declare_the_frozen_width_where_q_is_capped(
 ):
     """The p05-p95 width is $3.82 for every off-summer utilisation from 87%
     up. The band rows are the ones a reader reads as uncertainty, so they
-    are the ones that have to say the uncertainty stopped moving."""
+    are the ones that have to say the uncertainty stopped moving.
+
+    This is the TRIVIAL side of the freeze: at 92% `q` is pinned at its cap,
+    so the band's equality with the capped band is input identity. The test
+    below covers the side that is a finding, and the side the live run
+    actually ships in."""
     util = {"base": {"2027-01": 0.92}} | {
         name: {"2027-01": 0.92 + shift} for name, shift in SHIFTS.items()
     }
@@ -490,6 +542,62 @@ def test_the_band_rows_declare_the_frozen_width_where_q_is_capped(
         assert "FROZEN" in rows.loc[scenario, "method"]
         assert "off-summer" in rows.loc[scenario, "method"]
     assert "FROZEN" not in rows.loc["base", "method"]
+
+
+@pytest.mark.parametrize("base_util", (0.870, 0.880, 0.885))
+def test_the_frozen_note_fires_in_the_granularity_band_not_only_at_the_cap(
+    qfit, basisfit, base_util
+):
+    """The regime the caveat exists FOR, and the regime it used to miss.
+
+    The note was triggered on `base_q >= Q_MAX`. But equality above 88.8%
+    utilisation is input identity -- `q` has returned exactly `Q_MAX` and
+    nothing has been learned -- while the genuine granularity freeze is
+    87.0-88.5%, where `q` still moves (0.959 -> 0.977) and the measured band
+    does not. Triggering on the cap therefore fired in the inverse of the
+    regime it was written for, and the live run showed what that costs: five
+    of seven published months shipped a p05-p95 of exactly $3.822488 with no
+    note at all (base q = 0.961, 0.962, 0.970, 0.976), and only 2027-05 --
+    the one month at the cap -- carried it.
+
+    So the trigger is the MEASURED band width against the measured width of a
+    fully bound month, which is the same lesson `_collapsed_note` already
+    learned: measure the thing the sentence claims."""
+    assert qfit.q(base_util, False) < Q_MAX
+    util = {"base": {"2027-01": base_util}} | {
+        name: {"2027-01": base_util + shift} for name, shift in SHIFTS.items()
+    }
+    rows = scenario_frame(
+        util, {"2027-01": 4.60}, qfit, basisfit,
+        paths=TEST_PATHS, rng=np.random.default_rng(SEED),
+    ).set_index("scenario")
+    for scenario in ("p05", "p25", "p75", "p95"):
+        method = rows.loc[scenario, "method"]
+        assert "FROZEN" in method, (base_util, method)
+        # The measured width is quoted rather than a hard-coded "$3.82": the
+        # width is a property of the residual pool, so a string carrying it
+        # would go stale the moment the panel grows a month.
+        assert "$3.8225" in method
+        assert "3.82 " not in method
+
+
+def test_a_fan_below_the_granularity_band_carries_no_frozen_note(
+    qfit, basisfit
+):
+    """The discriminating twin. A note that fired everywhere would pass the
+    test above and tell a reader nothing, so a utilisation where the band
+    genuinely still reads utilisation must NOT carry it: at 84% `q` is 0.77
+    and the measured width is well clear of the fully-bound one."""
+    assert qfit.q(0.84, False) < 0.90
+    util = {"base": {"2027-01": 0.84}} | {
+        name: {"2027-01": 0.84 + shift} for name, shift in SHIFTS.items()
+    }
+    rows = scenario_frame(
+        util, {"2027-01": 4.60}, qfit, basisfit,
+        paths=TEST_PATHS, rng=np.random.default_rng(SEED),
+    ).set_index("scenario")
+    for scenario in ("p05", "p25", "p75", "p95"):
+        assert "FROZEN" not in rows.loc[scenario, "method"]
 
 
 def test_the_frozen_band_note_does_not_call_a_summer_month_off_summer(
@@ -600,6 +708,35 @@ def test_validated_is_false_because_the_gate_does_not_discriminate(summary_body)
     reason = summary_body["validated_reason"]
     assert "21/25" in reason and "18/25" in reason
     assert "seasonless" in reason.lower()
+    # The narrowed-fan control is the one number in this string that makes the
+    # rest mean anything -- it is the floor the gate IS good for. Measured
+    # 8/25 = 0.32, not the 13/25 = 0.52 that shipped here for two commits;
+    # `test_backtest.py` reproduces it from the same construction.
+    assert "8/25" in reason
+    assert "13/25" not in reason
+
+
+def test_the_chosen_constants_include_the_ones_that_move_the_output(
+    summary_body
+):
+    """`chosen_not_fitted` exists so the seven-parameter budget cannot be met
+    by relabelling, which only works if it is complete.
+
+    Three were missing, and all three move the published number more than a
+    fitted parameter does. `congestion.SHARE_CLIP` sets the utilisation slope
+    outright -- 29.4 at 1e-2, the shipped 40.9 at 1e-3, 52.4 at 1e-4, 75.4 at
+    1e-6 -- while leaving the half-binding point at 79.3%, so it is invisible
+    in every diagnostic the fit reports. `congestion.SUMMER_MONTHS` decides
+    which months carry the season term at all: dropping October takes the
+    slope to 46.3 and the summer shift from -5.91 to -7.13. And
+    `backtest.COVERAGE_BAND` is the band the gate is scored on: 13/25 at 50,
+    18/25 at 80 and 90, 24/25 at 95 -- so the one number the component reports
+    as evidence can be moved from a fail to a 0.96 by changing a constant that
+    was not previously listed."""
+    names = {entry["name"] for entry in summary_body["chosen_not_fitted"]}
+    assert "congestion.SHARE_CLIP" in names
+    assert "congestion.SUMMER_MONTHS" in names
+    assert "backtest.COVERAGE_BAND" in names
 
 
 def test_the_summary_records_the_extrapolation(summary_body):
@@ -619,8 +756,54 @@ def test_the_summary_carries_the_limits_the_risk_model_has_to_know(summary_body)
     it cannot print worse than the worst month ever observed."""
     limits = " ".join(summary_body["known_limits"])
     assert "3.82" in limits
-    assert "-$5.90" in limits
     assert "-0.905" in limits
+
+
+def test_the_published_tail_bound_is_the_basis_one_not_the_dollar_at_three(
+    summary_body, basisfit
+):
+    """The one claim in this file a risk model would provision against.
+
+    It used to read "THE TAIL CANNOT PRINT WORSE THAN -$5.90 ... to the cent",
+    unconditionally. That is false in the shipped run: `waha_price_paths.csv`
+    prints -$6.429 in 2027-04, because -$5.90 is the bound at a $3.00 forward
+    and that month's forward is $2.466. The forward-independent invariant is
+    the BASIS bound, `intercept + slope + min(residual)` = -$8.8952, and the
+    outright bound is that plus whatever Henry Hub is quoted at.
+
+    So the file must publish the basis bound and must not publish a bare
+    outright one. `price.py` has always stated this correctly; this test is
+    here because the two consumer-facing copies did not."""
+    bound = float(
+        basisfit.intercept + basisfit.slope + basisfit.residuals.min()
+    )
+    assert bound == pytest.approx(-8.8952, abs=1e-4)
+    tail = next(
+        limit for limit in summary_body["known_limits"] if "TAIL" in limit
+    )
+    assert "-$8.89" in tail or "-$8.90" in tail
+    assert "basis" in tail.lower()
+    # -$5.90 may only appear WITH the forward it was measured at.
+    if "-$5.90" in tail:
+        assert "$3.00" in tail
+
+
+def test_the_published_collapse_limit_is_not_the_pre_fix_monte_carlo_residue(
+    summary_body
+):
+    """Common random numbers made the capped spread exactly $0.0000. The
+    README was updated and this string was not, so `summary.json` still told a
+    consumer that "the $0.14 that remains is Monte Carlo noise" -- a number
+    that stopped existing when the scenarios started sharing a generator
+    state, quoted in the one channel a risk model reads. $0.14 may be named
+    as the thing that WAS there before common random numbers; it may not be
+    published as what remains."""
+    collapse = next(
+        limit for limit in summary_body["known_limits"] if "COLLAPSE" in limit
+    )
+    assert "that remains" not in collapse
+    assert "$0.0000" in collapse
+    assert "common random numbers" in collapse.lower()
 
 
 def test_the_summary_runs_the_gate_itself_rather_than_being_told_the_answer(

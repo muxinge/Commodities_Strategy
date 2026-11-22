@@ -8,7 +8,9 @@ findings that are not flattering.
 that makes the rest mean anything. A coverage function that returned 1.0
 unconditionally would pass every other assertion in this file; that test
 narrows the fan to the $1.30 p05-p95 the first attempt quoted and demands the
-gate report the collapse. It scores 13/25.
+gate report the collapse. It scores 8/25 = 0.32, and the assertion PINS that
+number rather than merely checking it is under the threshold -- the loose
+version was satisfied for two commits while three places published 13/25.
 
 `test_coverage_cannot_tell_the_seasoned_curve_from_the_seasonless_one` pins
 the opposite finding, and it is the important one. The seasonless `q` — the
@@ -34,7 +36,7 @@ import pytest
 
 from backtest import COVERAGE_BAND, COVERAGE_THRESHOLD, coverage, sign_accuracy
 from congestion import fit, monthly_panel
-from price import fit_basis
+from price import fit_basis, simulate
 
 #: The scalar Henry Hub the panel's basis is taken against, as in
 #: `test_price.py`. The gate recovers it back out of the fit so that the
@@ -126,12 +128,12 @@ def test_a_fan_narrowed_to_the_first_attempts_width_fails_the_gate(
     realised span. Reproducing that width takes both halves of the error --
     independent days AND a residual spread a quarter of the measured one,
     since the 25-residual bootstrap alone is already $2.15 wide. At a mean
-    band width of $1.33 the gate reports 13/25 = 0.52 and fails.
+    band width of $1.3344 the gate reports **8/25 = 0.32** and fails.
 
     It does not reach the 16% the first attempt scored, and that gap is the
     honest limit of an in-sample gate: each month's fan is centred on its own
     fitted value and resamples its own residual, so even a fan this narrow
-    catches half the panel."""
+    catches a third of the panel."""
     narrow = dataclasses.replace(basisfit, residuals=basisfit.residuals * 0.25)
     # Shrinking the residuals makes this a hypothetical fan rather than a fit
     # of this panel, so the reference can no longer be recovered from it and
@@ -146,7 +148,13 @@ def test_a_fan_narrowed_to_the_first_attempts_width_fails_the_gate(
         hh_reference=HH,
     )
     width = np.mean([r["p_high"] - r["p_low"] for r in c["per_month"]])
-    assert width == pytest.approx(1.30, abs=0.25)
+    assert width == pytest.approx(1.3344, abs=0.01)
+    # PINNED, not merely below the threshold. `share < COVERAGE_THRESHOLD` can
+    # never catch a wrong figure quoted elsewhere -- it was satisfied for two
+    # commits while this module, `summary.json` and the README all published
+    # 13/25 = 0.52 for a construction that measures 8/25 = 0.32.
+    assert c["inside"] == 8
+    assert c["share"] == pytest.approx(0.32, abs=1e-9)
     assert c["share"] < COVERAGE_THRESHOLD
     assert c["passes"] is False
 
@@ -214,6 +222,78 @@ def test_a_month_that_cannot_bind_is_scored_against_a_residual_it_belongs_to(
     assert row["p_low"] == pytest.approx(
         HH + basisfit.intercept + second_lowest, abs=0.05
     )
+
+
+def test_the_two_knife_edge_misses_are_structural_not_near_misses(
+    panel, qfit, basisfit, gate
+):
+    """"By cents" was wrong by ten orders of magnitude, and the correction
+    STRENGTHENS the refusal to call the gate validation.
+
+    2025-01 sits 9e-12 ABOVE its p95 and 2025-08 sits ON its p05 to the last
+    representable bit. Neither is a near miss: in a month where q is
+    essentially zero the fan IS the 25-residual pool shifted by the intercept
+    and the Henry Hub leg, so a month whose own residual is an extreme order
+    statistic of that pool is guaranteed to land on the edge. 2025-01's
+    residual is the 24th of 25 -- the largest of the ten months that printed
+    no negative day at all -- and 2025-08's is the 2nd, the smallest of those
+    ten. Both months land exactly on their own atom.
+
+    Counting an at-the-edge atom as contained gives 20/25 = 0.80. That is the
+    point: the gate's headline 18/25 is a floating-point tie-break away from
+    0.80, which is wider than the 18-versus-21 ordering the component already
+    refuses to read as evidence. A statistic whose own value moves by two
+    months on a rounding rule cannot rank two models three months apart."""
+    rng = np.random.default_rng(7)
+    edges = {}
+    for i in range(len(panel)):
+        draws = simulate(
+            float(panel["util"].iat[i]),
+            bool(panel["summer"].iat[i]),
+            HH,
+            qfit,
+            basisfit,
+            paths=20_000,
+            rng=rng,
+            days=int(panel["days"].iat[i]),
+        )
+        low, high = (float(x) for x in np.percentile(draws, [5.0, 95.0]))
+        realised = float(panel["price"].iat[i])
+        edges[str(pd.Period(panel["month"].iat[i], freq="M"))] = (
+            realised - low, realised - high
+        )
+
+    assert edges["2025-01"][1] == pytest.approx(0.0, abs=1e-9)
+    assert 0.0 < edges["2025-01"][1] < 1e-9
+    assert edges["2025-08"][0] == pytest.approx(0.0, abs=1e-12)
+
+    at_edge = [
+        month for month, (lo, hi) in edges.items()
+        if not (lo >= 0.0 and hi <= 0.0) and (abs(lo) < 1e-9 or abs(hi) < 1e-9)
+    ]
+    assert sorted(at_edge) == ["2025-01", "2025-08"]
+    assert gate["inside"] + len(at_edge) == 20
+
+    # The structural half: each month's own residual is an extreme order
+    # statistic of the pool its own fan resamples.
+    order = list(np.argsort(basisfit.residuals))
+    months = [str(pd.Period(m, freq="M")) for m in panel["month"]]
+    assert order.index(months.index("2025-01")) == 23
+    assert order.index(months.index("2025-08")) == 1
+    zero_share = [m for m, s in zip(months, panel["share"]) if s == 0.0]
+    assert len(zero_share) == 10
+    pool = {m: basisfit.residuals[months.index(m)] for m in zero_share}
+    assert max(pool, key=pool.get) == "2025-01"
+    assert min(pool, key=pool.get) == "2025-08"
+
+
+def test_the_gate_note_says_the_headline_is_a_tie_break_from_20_of_25(gate):
+    """A consumer reads `summary.json`, not this test. The note already says
+    the gate cannot tell a good fan from an over-wide one; it has to also say
+    that its own headline moves by two months on a rounding rule, because
+    that is the sharpest available statement of the same limitation."""
+    assert "20/25" in gate["note"]
+    assert "tie-break" in gate["note"]
 
 
 def test_the_gate_is_deterministic_under_a_fixed_seed(panel, qfit, basisfit):

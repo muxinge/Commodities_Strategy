@@ -23,11 +23,13 @@ central interval stops reading utilisation at 87%. Those two tests exist so
 that the limitation is a documented, failing-on-change fact rather than
 something the next person rediscovers from a coverage backtest.
 """
+import warnings
+
 import numpy as np
 import pytest
 
 from congestion import QFit, fit, monthly_panel
-from dispersion import OVERDISPERSION
+from dispersion import OVERDISPERSION, ConcentrationClamped
 from floor import shut_in_floor
 from price import fit_basis, simulate
 
@@ -110,9 +112,19 @@ def test_a_per_month_henry_hub_reference_is_accepted(panel, basisfit):
 
 
 def test_no_simulated_path_prints_below_the_shut_in_floor(qfit, basisfit):
-    """The floor is economic, not statistical. A slope fitted on the observed
-    range extrapolates to -$18.01 at 94.5% utilisation; the floor at a $60
-    netback is -$12.89, so -$18.01 is impossible."""
+    """The floor is an UNEXERCISED economic guard, not the thing that rescues
+    an impossible extrapolation.
+
+    The claim this test used to carry -- that the slope fitted on the observed
+    range reaches an impossible -$18.01 at 94.5% utilisation, below the
+    -$12.89 floor -- does not reproduce on this panel. Regressing the
+    monthly price on utilisation directly and reading it at 94.5% gives
+    -$1.48 (all 25 months), -$1.66 (day-weighted), -$8.64 (non-summer) and
+    -$8.88 (non-summer day-weighted); at u = 1.00 the deepest of those is
+    -$11.79. Not one of them is below the floor, so nothing in the
+    extrapolation is impossible and the floor is not currently holding
+    anything up. `test_the_floor_actually_clips_when_it_is_reachable` is what
+    keeps the clip honest instead."""
     out = simulate(
         util=1.00,
         summer=False,
@@ -125,11 +137,52 @@ def test_no_simulated_path_prints_below_the_shut_in_floor(qfit, basisfit):
     assert out.min() >= shut_in_floor() - 1e-9
 
 
+def test_the_utilisation_extrapolation_does_not_reach_the_floor(panel):
+    """The honest version of the -$18.01 claim, measured four ways.
+
+    A price-on-utilisation line read at 94.5% gives -$1.48 unweighted and
+    -$8.64 on the non-summer months -- the steepest honest reading, and the
+    one the winter forecast rides. The floor is -$12.89. The gap is more than
+    $4 even at u = 1.00, so the floor bounds an extrapolation that nothing
+    reaches: an unexercised guard, which is a different and weaker claim than
+    the one this component used to publish."""
+    util = panel["util"].to_numpy(float)
+    price = panel["price"].to_numpy(float)
+    days = panel["days"].to_numpy(float)
+    non_summer = ~panel["summer"].to_numpy(bool)
+
+    def at(u, mask, weights=None):
+        x, y = util[mask], price[mask]
+        design = np.column_stack([np.ones(len(x)), x])
+        if weights is None:
+            beta, *_ = np.linalg.lstsq(design, y, rcond=None)
+        else:
+            root = np.sqrt(weights[mask])
+            beta, *_ = np.linalg.lstsq(design * root[:, None], y * root, rcond=None)
+        return float(beta[0] + beta[1] * u)
+
+    everything = slice(None)
+    assert at(0.945, everything) == pytest.approx(-1.48, abs=0.01)
+    assert at(0.945, everything, days) == pytest.approx(-1.66, abs=0.01)
+    assert at(0.945, non_summer) == pytest.approx(-8.64, abs=0.01)
+    assert at(0.945, non_summer, days) == pytest.approx(-8.88, abs=0.01)
+
+    floor = shut_in_floor()
+    assert floor == pytest.approx(-12.89, abs=0.01)
+    for u in (0.945, 1.00):
+        for mask, weights in (
+            (everything, None), (everything, days),
+            (non_summer, None), (non_summer, days),
+        ):
+            assert at(u, mask, weights) > floor + 1.0
+
+
 def test_the_floor_actually_clips_when_it_is_reachable(qfit, basisfit):
     """The test above passes vacuously at a $60 netback and a $3 forward: the
-    deepest path is about -$5.90 and the floor is -$12.89, so nothing is
-    clipped and a missing clip would not be noticed. At a $20 netback the
-    floor is -$4.30 and the clip has to fire."""
+    deepest path there is -$5.8952 (the -$8.8952 basis bound plus the $3.00
+    forward) against a -$12.89 floor, so nothing is clipped and a missing
+    clip would not be noticed. At a $20 netback the floor is -$4.30 and the
+    clip has to fire."""
     shallow = shut_in_floor(oil_netback=20.0)
     out = simulate(
         util=1.00,
@@ -282,6 +335,31 @@ def test_off_summer_the_band_stops_reading_utilisation_at_87_percent(
     summer = [_width(qfit, basisfit, u, summer=True) for u in (0.87, 0.90, 0.94)]
     assert len({round(w, 6) for w in summer}) == 3
 
+    # BOTH edges on an atom at the bottom of the band, which is the mechanism
+    # the published caveat names. The *share of draws* sitting on an atom is
+    # NOT two thirds down here -- it is 46% at 87% utilisation, rising to 67%
+    # only at the cap -- so the caveat quotes both figures rather than the
+    # capped one alone.
+    atoms = HH + basisfit.intercept + basisfit.slope + basisfit.residuals
+    on_atom = []
+    for util in (0.87, 0.90):
+        out = simulate(
+            util=util, summer=False, hh_forward=HH, qfit=qfit,
+            basisfit=basisfit, paths=20_000, rng=np.random.default_rng(7),
+        )
+        low, high = np.percentile(out, [5, 95])
+        # To the published six decimals rather than to the bit: at 87% the
+        # p95 interpolates between an atom draw and a share-0.99999999 one,
+        # landing 2.6e-9 off. That is still inside an atom as far as anything
+        # downstream can tell, and it is why the width agrees to 1e-8.
+        assert np.abs(low - atoms).min() < 1e-6, util
+        assert np.abs(high - atoms).min() < 1e-6, util
+        on_atom.append(
+            float((np.abs(out[:, None] - atoms[None, :]).min(axis=1) < 1e-12).mean())
+        )
+    assert on_atom[0] == pytest.approx(0.46, abs=0.02)
+    assert on_atom[1] == pytest.approx(0.67, abs=0.02)
+
 
 def test_the_lower_edge_of_the_live_band_is_one_of_the_panel_residuals(
     qfit, basisfit
@@ -315,6 +393,51 @@ def test_the_lower_edge_of_the_live_band_is_one_of_the_panel_residuals(
     assert np.abs(lo - atoms).min() < 1e-9
     lift = hi - (bound + np.percentile(basisfit.residuals, 95))
     assert lift == pytest.approx(1.60, abs=0.2)
+
+
+def test_the_tail_bound_is_on_the_basis_and_moves_with_the_forward(
+    qfit, basisfit
+):
+    """The deepest print this fan can draw is bounded on the BASIS, not on the
+    outright, and the difference is the whole of the risk model's tail.
+
+    The invariant is `basis >= intercept + slope + min(residual)` = -$8.8952:
+    a share of 1.00 and the worst of 25 residuals, with no Henry Hub in it at
+    all. The OUTRIGHT bound is that number plus the forward, so the famous
+    -$5.90 is only its value at a $3.00 forward. The live run's own
+    `waha_price_paths.csv` prints -$6.429 in 2027-04 against a $2.466 forward,
+    which is $0.53 worse than a consumer told "-$5.90, to the cent" would
+    provision for.
+
+    Pinned across four forwards because a bound quoted without the forward it
+    was measured at is the one thing the risk model must not be handed."""
+    bound = float(
+        basisfit.intercept + basisfit.slope + basisfit.residuals.min()
+    )
+    assert bound == pytest.approx(-8.8952, abs=1e-4)
+
+    for hh in (0.00, 2.466, HH, 5.50):
+        out = simulate(
+            util=1.00,
+            summer=False,
+            hh_forward=hh,
+            qfit=qfit,
+            basisfit=basisfit,
+            paths=20_000,
+            rng=np.random.default_rng(7),
+        )
+        basis = out - hh
+        # The bound holds...
+        assert basis.min() >= bound - 1e-9
+        # ...and is REACHED, so it is the bound rather than merely an
+        # inequality nothing tests.
+        assert basis.min() == pytest.approx(bound, abs=1e-9)
+        # The outright bound is forward-dependent, which is the correction.
+        assert out.min() == pytest.approx(hh + bound, abs=1e-9)
+
+    # And the one case the clip changes the answer: the floor can only bite
+    # below a -$4.00 forward, since -8.8952 + hh < -12.8944 needs hh < -4.00.
+    assert shut_in_floor() - bound == pytest.approx(-4.00, abs=0.01)
 
 
 def test_the_simulation_is_finite_beyond_the_observed_range(qfit, basisfit):
@@ -398,6 +521,40 @@ def test_a_shorter_month_is_drawn_wider(qfit, basisfit):
         return float(hi - lo)
 
     assert width(11) > width(22)
+
+
+def test_a_month_short_enough_to_trip_the_dispersion_clamp_says_so(
+    qfit, basisfit
+):
+    """The clamp lives in `dispersion`, but `days` is what reaches it and
+    `simulate` is what rescales by it: `overdispersion * sqrt(DAYS_REF/days)`
+    is 4.719 at 11 prints against a 4.472 ceiling, so the panel's 2024-10 is
+    drawn as a Bernoulli rather than the documented Beta. It fires inside the
+    shipped coverage gate, which is why the signal has to name the month and
+    the print count rather than leaving a reader to work out which of 25
+    months substituted its distribution."""
+    with pytest.warns(ConcentrationClamped, match="2024-10") as caught:
+        simulate(
+            util=0.7396,
+            summer=True,
+            hh_forward=HH,
+            qfit=qfit,
+            basisfit=basisfit,
+            paths=2_000,
+            rng=np.random.default_rng(7),
+            days=11,
+            label="2024-10",
+        )
+    assert "11" in str(caught[0].message)
+
+    # 21 prints asks for 3.416 and stays inside the ceiling.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ConcentrationClamped)
+        simulate(
+            util=0.7396, summer=True, hh_forward=HH, qfit=qfit,
+            basisfit=basisfit, paths=2_000, rng=np.random.default_rng(7),
+            days=21, label="2024-12",
+        )
 
 
 def test_the_same_seed_gives_the_same_paths(qfit, basisfit):

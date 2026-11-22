@@ -14,6 +14,7 @@ what proves the first test discriminates between the right answer and the
 wrong one that shipped.
 """
 import ast
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -119,6 +120,51 @@ def test_the_concentration_is_clamped_rather_than_going_negative():
     assert np.isfinite(s).all()
     assert s.min() >= 0.0 and s.max() <= 1.0
     assert s.std() == pytest.approx(np.sqrt(0.37 * 0.63), abs=0.02)
+
+
+def test_the_clamp_is_reachable_at_the_shipped_overdispersion_and_warns():
+    """The clamp was recorded as unreachable at the shipped 3.5 against a
+    sqrt(DAYS_REF) = 4.47 threshold. That premise was false.
+
+    `price.simulate` rescales the width by `overdispersion *
+    sqrt(DAYS_REF/days)`, so a SHORT month asks for more spread than the
+    constant states. The panel's 2024-10 has 11 prints, giving
+    3.5*sqrt(20/11) = 4.719 > 4.472 -- the concentration goes negative, the
+    clamp engages, and the month is drawn as a Bernoulli on {0, 1} rather
+    than the sqrt-rescaled Beta this module documents. The impact on that
+    month is near-nil because its q is 0.0003, but the substitution was
+    silent, and a distribution quietly swapped for a different one inside the
+    shipped gate is the kind of thing that has to announce itself."""
+    short = OVERDISPERSION * np.sqrt(DAYS_REF / 11.0)
+    assert short > np.sqrt(DAYS_REF)
+    assert short == pytest.approx(4.7194, abs=1e-4)
+    assert DAYS_REF / short**2 - 1.0 < 0.0
+
+    with pytest.warns(dispersion.ConcentrationClamped, match="11"):
+        beta_params(0.0003, overdispersion=short, context="2024-10, 11 prints")
+
+    rng = np.random.default_rng(7)
+    with pytest.warns(dispersion.ConcentrationClamped):
+        drawn = draw_shares(0.37, 50_000, rng, overdispersion=short)
+    # Numerically the coin flip: all but a handful of draws in 50,000 sit
+    # within a denormal of 0 or 1, which is the maximum-variance case and not
+    # the Beta that was asked for.
+    assert (np.minimum(drawn, 1.0 - drawn) < 1e-30).mean() > 0.999
+    assert drawn.mean() == pytest.approx(0.37, abs=0.01)
+    assert drawn.std() == pytest.approx(np.sqrt(0.37 * 0.63), abs=0.01)
+
+
+def test_a_full_length_month_does_not_trip_the_clamp():
+    """The discriminating twin: a warning that fired on every month would be
+    filtered out and tell nobody anything. 2024-10's 11 prints is the ONLY
+    month in the 25 that trips it -- the next shortest is 17, which asks for
+    3.796 against the 4.472 threshold."""
+    for days in (17, 18, 19, 20, 21, 22):
+        spread = OVERDISPERSION * np.sqrt(DAYS_REF / float(days))
+        assert spread < np.sqrt(DAYS_REF)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", dispersion.ConcentrationClamped)
+            beta_params(0.37, overdispersion=spread)
 
 
 def test_the_constants_carry_their_measured_provenance():

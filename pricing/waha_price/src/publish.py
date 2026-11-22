@@ -42,13 +42,25 @@ WHAT THAT FAN LOOKS LIKE WHERE THE FORECAST ACTUALLY RUNS
 Flat, and knowingly so. Off-summer `q` reaches its 0.98 cap at about 88.8%
 utilisation and the live forecast runs 87-94%, so up there every scenario --
 base, warm, cold, both production cases -- draws from the identical
-distribution, and the p05-p95 width is $3.82 to the eighth decimal at 87%,
-90%, 94% and 100% alike. `price.py` explains the mechanism (two thirds of the
-draws land on 25 residual atoms, and both edges of the band sit inside one).
-It is accepted: the fix is a larger `Q_MAX` or more residuals, and this
-25-month panel supports neither. What is NOT accepted is it being a surprise,
-so the rows it affects say so in `method` -- the band rows carry the frozen
-width, and a named scenario that has collapsed onto base says that it has.
+distribution, and the p05-p95 width is $3.822488 at 87%, 90%, 94% and 100%
+alike. `price.py` explains the mechanism (two thirds of the draws land on 25
+residual atoms, and both edges of the band sit inside one). It is accepted:
+the fix is a larger `Q_MAX` or more residuals, and this 25-month panel
+supports neither. What is NOT accepted is it being a surprise, so the rows it
+affects say so in `method` -- the band rows carry the frozen width, and a
+named scenario that has collapsed onto base says that it has.
+
+**Both of those notes are triggered on a MEASURED quantity, never on
+`q >= Q_MAX`**, and both had to learn it separately. The cap is not the
+effect: at 89.8% base's `q` is capped while the low-production path's is not
+and the two still price $0.20 apart, so a collapse note on the cap would have
+been false; and between 87.0% and 88.5% `q` moves through 0.959-0.977 while
+the band width does not move at all, so a frozen-band note on the cap fires
+in the INVERSE of the regime it exists for. The live run showed the cost of
+the second: five of seven published months shipped a p05-p95 of exactly
+$3.822488 with no note, and only the one month at the cap carried it. The
+frozen note now compares each month's measured width against the measured
+width of a fully bound month and quotes the number it found.
 
 THE REGIME IS A BUCKETING OF THIS MODEL'S OWN OUTPUT
 -----------------------------------------------------
@@ -81,6 +93,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import math
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -102,11 +115,11 @@ for _dir in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[2
 
 import contract  # noqa: E402
 
-from backtest import COVERAGE_THRESHOLD, sign_accuracy  # noqa: E402
+from backtest import COVERAGE_BAND, COVERAGE_THRESHOLD, sign_accuracy  # noqa: E402
 from backtest import coverage as coverage_gate  # noqa: E402
 from congestion import (  # noqa: E402
     CAPACITY_SURVEY_DATE, LOCAL_DEMAND_BCF_D, MIN_PRINTS_PER_MONTH, Q_MAX,
-    STEO_RELEASE, SUMMER_MONTHS, WAHA_SPOT_CSV, QFit, capacity,
+    SHARE_CLIP, STEO_RELEASE, SUMMER_MONTHS, WAHA_SPOT_CSV, QFit, capacity,
     _load_sibling_component, fit, monthly_panel, supply_fetch,
 )
 from dispersion import DAYS_REF, OVERDISPERSION  # noqa: E402
@@ -152,35 +165,83 @@ NODE = "waha"
 #: same numbers rather than the same numbers to within rounding.
 PRECISION = 6
 
-#: How close two scenarios must price before one is declared
-#: indistinguishable from the other, $/MMBtu. Half a cent is below any
-#: resolution the market quotes, so the claim is literally true at this
-#: tolerance; with common random numbers the capped case actually lands on
-#: exactly $0.00. The note is triggered on this MEASURED gap rather than on
-#: `q >= Q_MAX`, because the two are not the same question: at 89.8%
-#: utilisation base's q is capped while the low-production path's is not,
-#: the scenarios still price $0.20 apart, and calling that
-#: indistinguishable would be false in the one channel a reader reaches for
-#: when a number already looks wrong.
+#: How close two scenarios must price, or two band widths must agree, before
+#: one is declared indistinguishable from the other, $/MMBtu. Half a cent is
+#: below any resolution the market quotes, so the claim is literally true at
+#: this tolerance; with common random numbers the capped case actually lands
+#: on exactly $0.00. Both notes are triggered on this MEASURED gap rather
+#: than on `q >= Q_MAX`, because the cap is not the same question as the
+#: effect: at 89.8% utilisation base's q is capped while the low-production
+#: path's is not and the scenarios still price $0.20 apart, while at 87-88.5%
+#: q moves through 0.959-0.977 and the band width does not move at all. Both
+#: errors put a false sentence in the one channel a reader reaches for when a
+#: number already looks wrong.
 COLLAPSE_TOL_USD = 0.005
 
 
-def _frozen_band_note(summer: bool) -> str:
-    """Carried on the band rows wherever `q` sits on its cap.
+def _saturated_util(qfit: QFit, summer: bool) -> float:
+    """A utilisation at which `q` has reached `Q_MAX`, this season.
+
+    Solved from the logit rather than guessed, because the answer is a
+    different number in each season -- about 88.8% off-summer and about 103%
+    in summer -- and a single hard-coded utilisation would build the
+    reference fan at an unsaturated `q` for one of the two.
+
+    Nudged up by a millionth: the solve is exact in real arithmetic and the
+    logistic is monotone, so a float landing one ulp below the crossing would
+    return a `q` a hair under the cap and make this a *nearly* saturated fan
+    rather than the saturated one the comparison is against.
+    """
+    z = math.log(Q_MAX / (1.0 - Q_MAX))
+    util = (z - qfit.intercept - qfit.summer_coef * float(summer)) / qfit.slope
+    return util + 1e-6
+
+
+def _band_width(draws: np.ndarray) -> float:
+    """The measured p05-p95 width of a fan, in $/MMBtu."""
+    low, high = np.percentile(np.round(draws, PRECISION), [5.0, 95.0])
+    return float(high - low)
+
+
+def _frozen_band_note(summer: bool, width: float, q: float) -> str:
+    """Carried on the band rows wherever the MEASURED band has stopped moving.
 
     The band rows are the ones a reader reads as uncertainty, so they are the
     ones that have to say the uncertainty stopped moving. See the module
     docstring and `price.py` for why this is granularity rather than a bug.
 
-    The season is a parameter and not a word baked into the string: summer
-    `q` reaches the cap too -- `q(1.05, summer) = 0.98` -- so a hardcoded
-    "off-summer" would state the wrong season in a caveat, which is the
-    worst place to be wrong about anything.
+    Triggered on the measured width against the measured width of a fully
+    bound month, NOT on `q >= Q_MAX`, and the difference is the whole point.
+    Above about 88.8% utilisation `q` returns exactly `Q_MAX`, so equality up
+    there is input identity and says nothing; the regime worth warning about
+    is 87.0-88.5%, where `q` still moves (0.959 -> 0.977) and the band does
+    not. Triggering on the cap therefore fired in the INVERSE of the regime
+    the caveat exists for: in the live run five of seven published months
+    shipped a p05-p95 of exactly $3.822488 with no note, and only the single
+    month at the cap carried it. `_collapsed_note` had already learned this
+    lesson one field over.
+
+    The width is quoted from the measurement rather than written into the
+    string. $3.82 is a property of this residual pool -- the gap between its
+    largest atom and its second-smallest -- so a literal would go stale the
+    moment the panel grows a month, in the one channel a reader reaches for
+    when a number already looks wrong. The season is a parameter for the same
+    reason: summer `q` reaches the cap too, `q(1.05, summer) = 0.98`.
     """
+    season = "summer" if summer else "off-summer"
+    because = (
+        f"q is ON its {Q_MAX} cap, so this much of the identity is input "
+        f"identity"
+        if q >= Q_MAX else
+        f"q is {q:.3f}, still BELOW its {Q_MAX} cap -- this is granularity "
+        f"rather than the cap"
+    )
     return (
-        f"; the p05-p95 width is FROZEN at $3.82 here -- "
-        f"{'summer' if summer else 'off-summer'} q sits on its {Q_MAX} cap "
-        f"and two thirds of the draws land on the 25 residual atoms, so the "
+        f"; the p05-p95 width is FROZEN at ${width:.4f} here, which is the "
+        f"measured width of a FULLY BOUND {season} month: {because}. BOTH "
+        f"EDGES of the band land on one of the 25 residual atoms, to the "
+        f"published six decimals, and stay there as q moves -- 46% of draws "
+        f"sit on an atom at 87% utilisation and 67% at the cap -- so the "
         f"central band has stopped reading utilisation"
     )
 
@@ -253,7 +314,7 @@ def _fan_note(basisfit: BasisFit) -> str:
     )
 
 
-def paths_frame(
+def _draw_by_month(
     util_by_month: Mapping[str, float],
     hh_forward_by_month: Mapping[str, float],
     qfit: QFit,
@@ -262,26 +323,16 @@ def paths_frame(
     paths: int = PATHS,
     rng: np.random.Generator,
     days_by_month: Mapping[str, int] | None = None,
-) -> pd.DataFrame:
-    """One row per simulated path per delivery month.
+) -> list[dict]:
+    """The draws themselves, one entry per delivery month, in month order.
 
-    This is the primitive. `scenario_frame` calls it for the base utilisation
-    path before it does anything else, so a caller who hands both functions a
-    freshly seeded generator gets the same base draws in both -- which is what
-    makes the published band and the charted fan the same fan rather than two
-    fans that agree to Monte Carlo error.
-
-    Column names follow `pricing/pricing-output-fixture`, the synthetic
-    stand-in the risk model was built against: matching them is the
-    difference between dropping this file in and rewriting the consumer.
-    There is no `path_id` continuity across months -- each month is drawn
-    independently, because the month is this model's unit of variation and
-    nothing here claims a month-to-month correlation it has not measured.
-    Path 7 in December and path 7 in January are two unrelated draws.
-
-    `days_by_month` is each month's expected print count, which widens the
-    share draw for a short month; leaving it `None` prices every month as an
-    average 20-print one.
+    The primitive under both `paths_frame` and `scenario_frame`. It exists so
+    that `scenario_frame` -- which reads nothing but the prices -- does not
+    have to be handed the two dates `paths_frame` needs for the file it
+    writes, and so that both consume the generator identically: a freshly
+    seeded generator gives `paths_frame` and `scenario_frame`'s base pass the
+    same draws, which is what makes the charted fan and the published band
+    the same fan rather than two fans that agree to Monte Carlo error.
     """
     months = sorted(hh_forward_by_month, key=_month_key)
     missing = [month for month in months if month not in util_by_month]
@@ -301,38 +352,121 @@ def paths_frame(
             f"to say about it, so those months cannot be priced."
         )
 
-    blocks = []
+    drawn = []
     for month in months:
         util = float(util_by_month[month])
         summer = _is_summer(month)
         hh = float(hh_forward_by_month[month])
-        drawn = simulate(
-            util,
-            summer,
-            hh,
-            qfit,
-            basisfit,
-            paths=paths,
-            rng=rng,
-            days=None if days_by_month is None else int(days_by_month[month]),
+        drawn.append(
+            {
+                "month": month,
+                "util": util,
+                "summer": summer,
+                "hh": hh,
+                "price": np.round(
+                    simulate(
+                        util,
+                        summer,
+                        hh,
+                        qfit,
+                        basisfit,
+                        paths=paths,
+                        rng=rng,
+                        days=(
+                            None if days_by_month is None
+                            else int(days_by_month[month])
+                        ),
+                        label=month,
+                    ),
+                    PRECISION,
+                ),
+            }
         )
-        price = np.round(drawn, PRECISION)
+    return drawn
+
+
+def paths_frame(
+    util_by_month: Mapping[str, float],
+    hh_forward_by_month: Mapping[str, float],
+    qfit: QFit,
+    basisfit: BasisFit,
+    *,
+    paths: int = PATHS,
+    rng: np.random.Generator,
+    days_by_month: Mapping[str, int] | None = None,
+    issued_at: datetime.date,
+    source_vintage: datetime.date,
+) -> pd.DataFrame:
+    """One row per simulated path per delivery month -- the risk model's input.
+
+    Column names follow `pricing/pricing-output-fixture`, the synthetic
+    stand-in the risk model was built against: matching them is the
+    difference between dropping this file in and rewriting the consumer.
+    There is no `path_id` continuity across months -- each month is drawn
+    independently, because the month is this model's unit of variation and
+    nothing here claims a month-to-month correlation it has not measured.
+    Path 7 in December and path 7 in January are two unrelated draws.
+
+    `days_by_month` is each month's expected print count, which widens the
+    share draw for a short month; leaving it `None` prices every month as an
+    average 20-print one.
+
+    `issued_at` AND `source_vintage` ARE REQUIRED, AND THAT IS THE FIX
+    ------------------------------------------------------------------
+    This file shipped without either, so the one artefact the risk model
+    actually loads carried no vintage at all -- in a component whose docs
+    argue at length that `source_vintage` is the field that matters, and
+    beside a contract CSV and a `summary.json` that both carry it. A consumer
+    had no way to tell a fresh fan from a six-month-old one. Neither date
+    defaults, for the reason stated everywhere else here: `source_vintage` is
+    the date the INPUTS were observed and `contract.require_fresh` reads that
+    field and nothing else, so a run date landing in it makes stale input
+    report as same-day fresh. A vintage after `issued_at` is refused, because
+    the realistic failure is the two arguments arriving the wrong way round.
+
+    `synthetic` is False: the consumer fixture carries True, and a consumer
+    filtering the synthetic stand-in out must not filter a model output out
+    with it. The fixture's `method` column is deliberately NOT reproduced --
+    it would repeat one sentence on every one of 120,000 rows, and the
+    contract CSV and `summary.json` are where the method belongs.
+    """
+    if source_vintage > issued_at:
+        raise ValueError(
+            f"source_vintage {source_vintage.isoformat()} is after the issue "
+            f"date {issued_at.isoformat()}: an input cannot have been observed "
+            f"after the run that read it, so these two arguments are the wrong "
+            f"way round. The cost of leaving it is that "
+            f"`contract.require_fresh` reads source_vintage, so the run date "
+            f"landing there makes every stale input report as fresh."
+        )
+
+    blocks = []
+    for block in _draw_by_month(
+        util_by_month, hh_forward_by_month, qfit, basisfit,
+        paths=paths, rng=rng, days_by_month=days_by_month,
+    ):
+        price, hh = block["price"], block["hh"]
         blocks.append(
             pd.DataFrame(
                 {
                     "path_id": np.arange(paths),
-                    "period": month,
+                    "period": block["month"],
                     "period_type": "month",
                     "node": NODE,
-                    "takeaway_utilisation": round(util, 6),
-                    "binding_frequency_q": round(qfit.q(util, summer), 6),
-                    "summer": summer,
+                    "takeaway_utilisation": round(block["util"], 6),
+                    "binding_frequency_q": round(
+                        qfit.q(block["util"], block["summer"]), 6
+                    ),
+                    "summer": block["summer"],
                     "hh_usd_mmbtu": hh,
                     # Basis is the outright less the forward, so it carries
                     # no Henry Hub view -- which is what makes the trade
                     # signal reduce to a pure Waha one.
                     "waha_basis_usd_mmbtu": np.round(price - hh, PRECISION),
                     "waha_usd_mmbtu": price,
+                    "issued_at": issued_at.isoformat(),
+                    "source_vintage": source_vintage.isoformat(),
+                    "synthetic": False,
                 }
             )
         )
@@ -406,11 +540,13 @@ def scenario_frame(
     between two scenarios is now signal rather than part signal and part
     sampling error.
 
-    The base fan is drawn FIRST and in one call to `paths_frame`, so the same
-    generator seed reproduces it there exactly -- the chart and the published
-    band are then the same numbers, not two samples of the same distribution.
-    The caller's generator is left advanced exactly as if only the base fan
-    had been drawn, so `rng` carries no trace of how many scenarios ran.
+    The base fan is drawn FIRST and through the same `_draw_by_month` that
+    `paths_frame` uses, so the same generator seed reproduces it there
+    exactly -- the chart and the published band are then the same numbers,
+    not two samples of the same distribution. The caller's generator is left
+    advanced exactly as if only the base fan had been drawn, so `rng` carries
+    no trace of how many scenarios ran, nor of the fully-bound reference fans
+    the frozen-band note is measured against.
 
     Columns: `period, scenario, value, basis, util, q, summer, hh_forward,
     paths, method`. `value` is the outright price in $/MMBtu and `basis` is
@@ -430,27 +566,51 @@ def scenario_frame(
     # identical.
     common = rng.bit_generator.state
 
-    base_paths = paths_frame(
-        util_by_scenario["base"], hh_forward_by_month, qfit, basisfit,
-        paths=paths, rng=rng, days_by_month=days_by_month,
-    )
-    after_base = rng.bit_generator.state
     base_draws = {
-        month: block["waha_usd_mmbtu"].to_numpy()
-        for month, block in base_paths.groupby("period")
+        block["month"]: block["price"]
+        for block in _draw_by_month(
+            util_by_scenario["base"], hh_forward_by_month, qfit, basisfit,
+            paths=paths, rng=rng, days_by_month=days_by_month,
+        )
     }
+    after_base = rng.bit_generator.state
 
     named_draws = {}
     for name in NAMED_SCENARIOS:
         rng.bit_generator.state = common
-        block = paths_frame(
-            util_by_scenario[name], hh_forward_by_month, qfit, basisfit,
-            paths=paths, rng=rng, days_by_month=days_by_month,
-        )
         named_draws[name] = {
-            month: rows["waha_usd_mmbtu"].to_numpy()
-            for month, rows in block.groupby("period")
+            block["month"]: block["price"]
+            for block in _draw_by_month(
+                util_by_scenario[name], hh_forward_by_month, qfit, basisfit,
+                paths=paths, rng=rng, days_by_month=days_by_month,
+            )
         }
+
+    # The fully bound reference fan, month by month and from the same common
+    # state: the narrowest the p05-p95 band can get, measured rather than
+    # asserted. A month whose own band already equals it has a band that has
+    # stopped reading utilisation, whether or not `q` has reached its cap --
+    # which is what `_frozen_band_note` is about and what triggering on the
+    # cap got backwards. Drawn per month rather than once because a low
+    # enough forward puts the shut-in clip inside the fan, and a clipped
+    # reference is genuinely narrower.
+    rng.bit_generator.state = common
+    frozen_widths = {
+        month: _band_width(
+            simulate(
+                _saturated_util(qfit, _is_summer(month)),
+                _is_summer(month),
+                float(hh_forward_by_month[month]),
+                qfit,
+                basisfit,
+                paths=paths,
+                rng=rng,
+                days=None if days_by_month is None else int(days_by_month[month]),
+                label=month,
+            )
+        )
+        for month in months
+    }
     rng.bit_generator.state = after_base
 
     rows = []
@@ -461,7 +621,14 @@ def scenario_frame(
         base_util = float(util_by_scenario["base"][month])
         base_q = qfit.q(base_util, summer)
         drawn = base_draws[month]
-        frozen = _frozen_band_note(summer) if base_q >= Q_MAX else ""
+        # Triggered on the MEASURED width against the measured fully-bound
+        # width, not on `base_q >= Q_MAX`: the cap fires in the inverse of
+        # the regime the caveat exists for. See `_frozen_band_note`.
+        width = _band_width(drawn)
+        frozen = (
+            _frozen_band_note(summer, width, base_q)
+            if abs(width - frozen_widths[month]) <= COLLAPSE_TOL_USD else ""
+        )
 
         values = {"base": float(np.percentile(drawn, 50.0))}
         methods = {
@@ -862,7 +1029,8 @@ VALIDATED_REASON = (
     "scores best, and a gate that ranks a rejected model ABOVE the shipped "
     "one cannot validate the shipped one. What the gate does establish is a "
     "floor against a catastrophically narrow fan: the first attempt's "
-    "$1.30-wide band does fail it, at 13/25. Sign accuracy is 15/23 against "
+    "$1.30-wide band does fail it, at 8/25 = 0.32. Sign accuracy is 15/23 "
+    "against "
     "persistence's 12/23 -- three months on 23 paired observations, about one "
     "standard error -- which is ahead, not a demonstration. Both numbers are "
     "IN SAMPLE on the 25 months the curve and the basis line were fitted on, "
@@ -1011,6 +1179,37 @@ def _chosen_not_fitted() -> list[dict]:
             "why": "the month-inclusion rule. 25 months clear it out of 25.",
         },
         {
+            "name": "congestion.SHARE_CLIP",
+            "value": SHARE_CLIP,
+            "why": (
+                "13 of the 25 months sit exactly at a share of 0 or 1, where "
+                "the logit is undefined, so they are clipped to +-6.9 "
+                "log-odds. That clip SETS THE SLOPE and is invisible in every "
+                "diagnostic the fit reports: measured on this panel the "
+                "utilisation slope is 29.4 at 1e-2, the shipped 40.9 at 1e-3, "
+                "52.4 at 1e-4 and 75.4 at 1e-6, while the half-binding point "
+                "stays at 79.3% throughout. A number that moves the extrapo"
+                "lation to 94% by a factor of two and leaves no trace in the "
+                "reported fit is the clearest case in this list for why the "
+                "list exists."
+            ),
+        },
+        {
+            "name": "congestion.SUMMER_MONTHS",
+            "value": list(SUMMER_MONTHS),
+            "why": (
+                "which months carry the season term at all, and therefore "
+                "which months the most expensive term in the model applies "
+                "to. July-October: the two Octobers in the panel are the "
+                "shoulder rather than the peak, and three of the gate's seven "
+                "misses are September and October months the curve says "
+                "essentially cannot bind. Dropping October takes the "
+                "utilisation slope from 40.9 to 46.3, the summer shift from "
+                "-5.91 to -7.13 and the half-binding point from 79.3% to "
+                "79.9%. A calendar convention, not an estimate."
+            ),
+        },
+        {
             "name": "publish.LOOSE_FLOOR / publish.BINDING_CEILING",
             "value": [LOOSE_FLOOR, BINDING_CEILING],
             "why": (
@@ -1025,6 +1224,22 @@ def _chosen_not_fitted() -> list[dict]:
             "why": (
                 "the bar the gate is scored against. See `validated_reason`: "
                 "clearing it is not evidence, and `validated` stays false."
+            ),
+        },
+        {
+            "name": "backtest.COVERAGE_BAND",
+            "value": COVERAGE_BAND,
+            "why": (
+                "the interval the gate scores containment on, and it moves "
+                "the only number this component reports as evidence more than "
+                "the threshold beside it does. Measured on this panel at seed "
+                "7: 13/25 on a 50% band, 18/25 on 80% and on the shipped 90%, "
+                "24/25 = 0.96 on 95%. So the headline can be taken from a "
+                "fail to a near-perfect pass by editing a constant, which is "
+                "the second reason -- after `validated_reason` -- that the "
+                "share is not a certificate. 90 rather than 95 because the "
+                "p02 and p98 of a 25-atom bootstrap are the two worst "
+                "measured numbers the fan produces."
             ),
         },
         {
@@ -1046,7 +1261,29 @@ def _chosen_not_fitted() -> list[dict]:
     ]
 
 
-def _known_limits(floor_usd: float, gor_mcf_bbl: float) -> list[str]:
+def tail_bound(basisfit: BasisFit) -> float:
+    """The worst BASIS any path can print, $/MMBtu.
+
+    `intercept + slope + min(residual)`: a share of 1.00, and the worst of
+    the residual atoms. Henry Hub does not appear, which is the whole point --
+    the bound a risk model should hold is on the basis, and the outright
+    bound is this plus the forward. The component published the outright one
+    unconditionally for two commits ("the tail cannot print worse than
+    -$5.90, to the cent") and the shipped run falsified it at -$6.429 in
+    2027-04, where the forward is $2.466 rather than the $3.00 reference the
+    panel's basis was taken against.
+
+    The shut-in clip can only make this shallower, and only below a -$4.00
+    forward, so it is not part of the bound at any forward anyone quotes.
+    """
+    return float(
+        basisfit.intercept + basisfit.slope + basisfit.residuals.min()
+    )
+
+
+def _known_limits(
+    floor_usd: float, gor_mcf_bbl: float, basis_bound: float
+) -> list[str]:
     """Nine limits, each measured. A consumer who reads only this list should
     still know what the fan cannot do."""
     return [
@@ -1063,15 +1300,27 @@ def _known_limits(floor_usd: float, gor_mcf_bbl: float) -> list[str]:
         "THE NAMED SCENARIOS COLLAPSE IN THE LIVE REGIME. Measured spread "
         "between warm, cold, high_production and low_production at 20,000 "
         "paths, seed 7: $0.52 at 86.9% utilisation, $0.20 at 89.8%, and "
-        "nothing at 94% -- up there all five utilisation paths return the "
-        "identical q, so the $0.14 that remains is Monte Carlo noise on a "
-        "discrete distribution and not a weather view. The slip-versus-land "
-        "distinction survives only because the LAND case sits at 73-80%, "
-        "below the cap.",
-        "THE TAIL CANNOT PRINT WORSE THAN -$5.90, the worst month ever "
-        "observed, to the cent: the residual pool has 25 atoms and 25 atoms "
-        "cannot produce a 26th. The risk model consumes this fan for tail "
-        "metrics, so it is being told rather than left to find out.",
+        "exactly $0.0000 at 94% -- up there all five utilisation paths return "
+        "the identical q, so the five fans are one distribution and the five "
+        "published numbers are one number. That zero is exact because every "
+        "scenario's fan is drawn from the same generator state (common random "
+        "numbers), so two scenarios differ by their utilisation and by "
+        "nothing else; before that, the capped case printed a $0.14 spread "
+        "that was 100% sampling noise. The slip-versus-land distinction "
+        "survives only because the LAND case sits at 73-80%, below the cap.",
+        "THE TAIL BOUND IS ON THE BASIS, AND THE OUTRIGHT ONE MOVES WITH "
+        f"HENRY HUB. No path's BASIS can print worse than "
+        f"-${abs(basis_bound):.4f} "
+        "= intercept + slope at a share of 1.00 + the worst of the 25 "
+        "residuals, because 25 atoms cannot produce a 26th. That is the "
+        "forward-independent invariant and it is what a tail metric should be "
+        "provisioned against. The OUTRIGHT bound is that number PLUS whatever "
+        "Henry Hub is quoted at, so the -$5.90 this component used to publish "
+        "unconditionally is only its value at a $3.00 reference: the shipped "
+        "run prints -$6.429 in 2027-04, where the forward is $2.466. "
+        "`tail_bound_usd_mmbtu` carries the outright bound per month of this "
+        "run. The shut-in clip is not what holds any of this up -- it could "
+        f"only bite below a -${abs(floor_usd - basis_bound):.2f} forward.",
         "THE SETTLEMENT REFERENCE IS WRONG AND WE KNOW IT. Anchors use the "
         "arithmetic mean of daily spot prints; `BWAHM ... AMRX Index` settles "
         "against a monthly index (Inside FERC first-of-month). The "
@@ -1204,6 +1453,7 @@ def write_summary(
 
     floor_usd = shut_in_floor()
     gor_mcf_bbl = gor()
+    basis_bound = tail_bound(basisfit)
 
     body = {
         "component": "WahaPrice",
@@ -1245,7 +1495,11 @@ def write_summary(
         "paths_per_month": paths,
         "coverage": gate,
         "sign_accuracy": direction,
-        "known_limits": _known_limits(floor_usd, gor_mcf_bbl),
+        # The bound a tail metric should hold, and the one the component got
+        # wrong: it is on the BASIS and is forward-independent. The outright
+        # bound is this plus the month's own forward -- see `tail_bound`.
+        "tail_bound_basis_usd_mmbtu": round(basis_bound, 4),
+        "known_limits": _known_limits(floor_usd, gor_mcf_bbl, basis_bound),
     }
 
     path = Path(path)
@@ -1489,6 +1743,7 @@ def run(
     drawn = paths_frame(
         util_by_scenario["base"], hh_forward, qfit, basisfit,
         paths=paths, rng=np.random.default_rng(seed),
+        issued_at=today, source_vintage=source_vintage,
     )
 
     out.mkdir(parents=True, exist_ok=True)
@@ -1508,6 +1763,14 @@ def run(
     body["steo_release"] = release
     body["hh_reference_usd_mmbtu"] = hh_reference
     body["hh_forward_usd_mmbtu"] = hh_forward
+    # The OUTRIGHT tail bound per delivery month: the basis bound plus that
+    # month's own forward. Published per month because it is not one number
+    # -- the component spent two commits telling a risk model it was -$5.90
+    # everywhere, and this run's 2027-04 reaches -$6.429 on a $2.466 forward.
+    body["tail_bound_usd_mmbtu"] = {
+        month: round(tail_bound(basisfit) + value, 6)
+        for month, value in sorted(hh_forward.items())
+    }
     # Reported BESIDE source_vintage, never instead of it: the vintage has to
     # be the oldest input's observation date, and the strip is the newest.
     body["hh_quote_date"] = quote_date.isoformat()

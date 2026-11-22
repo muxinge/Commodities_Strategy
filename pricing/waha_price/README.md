@@ -72,6 +72,18 @@ path 7 in January are two unrelated draws, and the chart plots a jittered
 scatter per month rather than lines, so nobody can read a month-to-month
 correlation this model does not claim.
 
+One mechanical caveat, found by re-checking a deferral whose premise was
+false. `simulate` rescales the spread to the month's own print count,
+`3.5·√(20/days)`, so a short month asks for more variance than any
+distribution on [0, 1] can have — the ceiling is `√20 = 4.47`. The panel's
+**2024-10 has 11 prints** and asks for **4.72**, so the Beta's concentration
+is clamped and that month is drawn as a **Bernoulli** rather than the
+rescaled Beta `dispersion` documents. It fires inside the shipped coverage
+gate. The impact there is near-nil — that month's `q` is 0.0003 and both
+distributions put essentially all their mass on a share of zero — but the
+substitution was silent, so it now raises a `ConcentrationClamped` warning
+naming the month and the print count.
+
 **Stage 3 — the basis line** (`src/price.py`). Least squares of the monthly
 basis on the share: `price = +1.984 − 4.935·s` on the outright, R² 0.780,
 residual sd **$1.01**, worst residual **−$2.94** (2026-04, realised −$5.90).
@@ -106,12 +118,43 @@ months, rising from 3.84.
 | **$60/bbl** (the stated assumption) | **−12.89** |
 | $80/bbl | −17.19 |
 
-Two consequences. The worst print ever observed, **−$9.52**, sits *above* the
-floor — which is why it happened with no production stopping. And a basis
-slope fitted on the observed range extrapolates to **−$18.01** at 94.5%
-utilisation, which is below the floor and therefore impossible; the
-simulation clips there, and a test checks that no path at any utilisation
-including u = 1.00 prints below it.
+Two consequences, and the second is weaker than this component used to claim.
+
+The worst **daily** print ever observed, **−$9.52**, sits *above* the floor —
+which is why it happened with no production stopping. (The worst **monthly
+mean** is **−$5.895**, 2026-04. The two are different numbers and `floor.py`
+is the one module whose entire subject is that kind of trap.)
+
+And the floor is an **unexercised guard** on the extrapolation rather than
+the thing that rescues an impossible number. The claim here used to be that
+a slope fitted on the observed range reaches **−$18.01** at 94.5%
+utilisation, below the floor and therefore impossible. That figure does not
+reproduce. Measured four ways on this panel, a price-on-utilisation line read
+at 94.5% gives:
+
+| fitted on | at 94.5% | at u = 1.00 |
+|---|---:|---:|
+| all 25 months | −$1.48 | −$2.08 |
+| all 25, day-weighted | −$1.66 | −$2.34 |
+| non-summer months | **−$8.64** | −$11.48 |
+| non-summer, day-weighted | **−$8.88** | −$11.79 |
+
+The non-summer readings are the steepest honest ones, and the range a winter
+forecast actually rides. **None is below −$12.89**, and none reaches it even
+at u = 1.00. So nothing in the extrapolation is impossible and nothing is
+currently being clipped. −$18.01 is probably a third figure inherited from
+the 108-row origin-horizon panel — 18 delivery months duplicated across 6
+horizons — after two others were caught the same way.
+
+The floor still does a job: a logit extrapolated to 94% needs *a* bound and
+price history cannot supply one past its own support. It is just a bound
+nothing has reached. A test checks that no path at any utilisation including
+u = 1.00 prints below it, and a second drops the netback to $20 so the clip
+has to fire somewhere — because at $60 the assertion is vacuous and a missing
+clip would pass. Given the −$8.8952 basis bound below, the clip can only fire
+for a Henry Hub forward below **−$4.00**, which is why `src/price.py` says
+"at the current netback the clip never fires" and why nothing in the shipped
+run is clipped.
 
 **The trap:** `eia_permian_steo.csv`'s `crude_mbd` column holds **millions**
 of barrels per day (values ~7.3), as its own `unit` string says and its name
@@ -154,7 +197,7 @@ against a 0.70 threshold, a pass with half a month to spare. Then:
 | the shipped model | 18/25 = 0.72 |
 | an **independent-day** fan — the error this model was rebuilt to fix | **18/25** |
 | the **seasonless `q`** — known wrong, predicted −$2.41 where +$1.97 realised | **21/25** |
-| the first attempt's $1.30-wide fan | 13/25 — fails |
+| the first attempt's $1.30-wide fan | 8/25 = 0.32 — fails |
 
 A statistic that ranks a rejected model *above* the shipped one cannot
 validate the shipped one. **Coverage rewards vagueness**: the seasonless
@@ -162,7 +205,20 @@ curve is flat (half-binding at 105% utilisation), which puts every month at a
 middling `q` where the U-shaped share draw opens the band at both ends, and a
 model that says anything could happen is never caught out. What the gate does
 establish is a floor against a catastrophically narrow fan — the $1.30 band
-does fail it — and that is the only thing it should ever be read as.
+does fail it, at 8/25 — and that is the only thing it should ever be read as.
+
+**And the headline 18/25 is a floating-point tie-break away from 20/25.** Two
+of the seven misses do not miss by cents: 2025-01 sits **9e-12** above its
+p95 and 2025-08 sits on its p05 to the last representable bit. Both are
+structural rather than near — where `q` is essentially zero the fan *is* the
+25-residual pool shifted, so a month whose own residual is an extreme order
+statistic of that pool has to land on the edge of the band it is scored
+against; 2025-01 carries the 24th of the 25 residuals and 2025-08 the 2nd.
+Counting an at-the-edge atom as contained gives **20/25 = 0.80**. That slop
+is two months wide, which is most of the 18-versus-21 ordering the gate was
+being asked to rank two models with — so this makes `validated: false`
+*better* evidenced, not worse. It is written into the gate's own `note` in
+`summary.json`.
 
 Sign accuracy is the other half, and it is not a demonstration either. The
 model calls **15 of 23** month-on-month directions correctly against
@@ -175,10 +231,15 @@ by this, never by coverage.
 Both numbers are **in sample**. The 25 months scored are the 25 the curve and
 the basis line were fitted on, and each month's own residual is one of the 25
 atoms the fan resamples — so each month is partly being asked to contain
-itself. For the ten months where `q` is essentially zero that is literal: the
-fan collapses to the residual sample shifted by the intercept, and
-containment reduces to whether that month's residual is an extreme order
-statistic of the sample it belongs to. There is no holdout, and on 25 months
+itself. For the **five** months where `q` is essentially zero — below 1%:
+2024-10, 2025-07, 2025-08, 2025-09, 2025-10 — that is literal: over 91% of
+paths draw a numerically zero share, the fan collapses to the residual sample
+shifted by the intercept, and containment reduces to whether that month's
+residual is an extreme order statistic of the sample it belongs to. (Ten
+months printed *no negative day at all*, which is a different count and the
+one the `congestion` fit's clip discussion refers to; five is the number of
+months the fitted `q` says essentially cannot bind.) There is no holdout, and
+on 25 months
 there is no honest way to build one: a 5-month holdout scores the band on
 five draws, where binomial noise alone is ±20 points.
 
@@ -192,6 +253,25 @@ were *chosen* beside them so the budget cannot be met by relabelling:
 | basis: intercept, slope | 2 |
 | the 25-atom residual pool, counted as one by convention | 1 |
 | **total, on 25 observations** | **7** |
+
+The chosen list only works if it is complete, and three entries were missing
+— each of which moves the published number more than a fitted parameter does:
+
+- **`congestion.SHARE_CLIP`** sets the slope. Thirteen of the 25 months sit
+  exactly at a share of 0 or 1 where the logit is undefined, and the clip
+  decides how hard they pull: measured, the utilisation slope is **29.4** at
+  1e-2, the shipped **40.9** at 1e-3, **52.4** at 1e-4 and **75.4** at 1e-6,
+  while the half-binding point stays at 79.3% throughout. A number that
+  doubles the extrapolation to 94% and leaves no trace in any reported fit
+  statistic is the clearest case in this list for why the list exists.
+- **`congestion.SUMMER_MONTHS`** decides which months carry the most
+  expensive term in the model. Dropping October takes the slope to **46.3**,
+  the summer shift from −5.91 to **−7.13**, and half-binding from 79.3% to
+  79.9%.
+- **`backtest.COVERAGE_BAND`** is the interval the gate scores on, and it
+  moves the gate more than the threshold beside it: **13/25** on a 50% band,
+  18/25 on 80% and on the shipped 90%, **24/25 = 0.96** on 95%. The headline
+  can be taken from a fail to a near-perfect pass by editing a constant.
 
 ## Known limits
 
@@ -207,6 +287,18 @@ than a finding — the genuine granularity freeze is **87.0–88.5%**, where `q`
 still moves (0.959 → 0.977) and the band does not. The real fix is
 propagating regression-coefficient uncertainty into the draw, which this
 25-month panel does not support and which is out of scope.
+
+The caveat on the band rows is therefore triggered on the **measured band
+width** against the measured width of a fully bound month, never on
+`q >= Q_MAX`. Triggering on the cap fired in the inverse of the regime the
+caveat exists for, and the live run showed the cost: 2026-11, 2026-12,
+2027-02, 2027-03 and 2027-04 all shipped a p05–p95 of exactly **$3.822488**
+with no note (base `q` = 0.961, 0.962, 0.970, 0.976), and only 2027-05 — the
+single month at the cap — carried it. Five of seven published months hid the
+caveat. The note also quotes the width it measured instead of a hard-coded
+"$3.82", because that width is a property of this residual pool (the gap
+between its largest atom and its second-smallest) and would go stale the
+moment the panel grows a month.
 
 **2. The named scenarios collapse in the live regime.** Measured spread
 between `warm`, `cold`, `high_production` and `low_production` at 20,000
@@ -227,10 +319,22 @@ then said `cold` was 14 cents from `base` while `method` said the two were
 indistinguishable, and a consumer trusting numbers over prose read a
 weather view that did not exist.
 
-**3. The tail cannot print worse than −$5.90**, the worst month ever
-observed, to the cent. Twenty-five residual atoms cannot produce a
-twenty-sixth. The risk model consumes this fan for tail metrics, so it is
-being told rather than left to find out.
+**3. The tail bound is on the BASIS, and the outright one moves with Henry
+Hub.** No path's basis can print worse than **−$8.8952** — `intercept +
+slope` at a share of 1.00, plus the worst of the 25 residuals — because
+twenty-five residual atoms cannot produce a twenty-sixth. That is the
+forward-independent invariant, and it is what a tail metric should be
+provisioned against.
+
+The **outright** bound is that number plus whatever Henry Hub is quoted at.
+So the famous **−$5.90** is only its value at the $3.00 reference the panel's
+basis was taken against: the shipped run prints **−$6.429 in 2027-04**, where
+the forward is **$2.466**. This component published "the tail cannot print
+worse than −$5.90, to the cent" unconditionally, in the README and inside
+`summary.json`, while its own `waha_price_paths.csv` falsified it by 53 cents.
+`summary.json` now carries `tail_bound_basis_usd_mmbtu` and a
+`tail_bound_usd_mmbtu` per delivery month. The shut-in clip holds none of
+this up — it could only bite below a −$4.00 forward.
 
 **4. The settlement reference is wrong and we know it.** The anchors here use
 the arithmetic mean of daily spot prints; `BWAHM … AMRX Index` settles
@@ -313,6 +417,30 @@ It writes `waha_price.csv` (the contract rows, validated on the way out),
 `summary.json`, and prints the coverage result beside `validated=False`.
 `--paths` and `--seed` default to 20,000 and 7.
 
+### Two things a consumer of `waha_price_paths.csv` has to know
+
+**`node` is `"waha"`, not `"permian"`.** The quantity components in this
+contract are basin aggregates and carry `node = "permian"`; this one is a
+price at a specific hub, and labelling it "permian" would invite a join that
+treats a hub settle as a basin-wide number. The consequence is blunt: a
+consumer filtering `node == "permian"` — which is what
+`pricing/pricing-output-fixture/fixture/pricing_output_paths.csv` carries —
+gets **zero rows** and no error. `publish.NODE` is the single place it is set.
+
+**Every row carries `issued_at`, `source_vintage` and `synthetic`.** It did
+not, for two commits, which left the one artefact the risk model actually
+loads with no vintage at all — beside a contract CSV and a `summary.json`
+that both carry one, in a component whose docs argue at length that
+`source_vintage` is the field that matters. Neither date defaults in
+`paths_frame`, and a vintage after the issue date is refused, for the same
+reason as everywhere else here: `contract.require_fresh` reads
+`source_vintage` and nothing else, so a run date landing in it makes a
+six-month-old input report as same-day fresh. `synthetic` is `False` — the
+fixture's is `True`, and a consumer filtering the synthetic stand-in out must
+not filter a model output out with it. The fixture's `method` column is
+deliberately not reproduced: it would repeat one sentence on every one of
+120,000 rows, and the method belongs in the contract CSV and `summary.json`.
+
 Both forecast inputs come from outside this component and are resolved by
 the run rather than typed in. **Utilisation** is rebuilt from STEO marketed
 gas and the net_exports capacity survey — the same two series
@@ -336,6 +464,9 @@ qfit, basisfit = fit(panel), fit_basis(panel, hh_reference=3.00)
 frame = scenario_frame(util_by_scenario, hh_forward, qfit, basisfit,
                        rng=np.random.default_rng(7))
 rows = to_contract(frame, today, source_vintage)       # nine scenarios, 21 periods
+drawn = paths_frame(util_by_scenario["base"], hh_forward, qfit, basisfit,
+                    rng=np.random.default_rng(7),      # same seed, same fan
+                    issued_at=today, source_vintage=source_vintage)
 write_summary("runs/summary.json", panel, qfit, basisfit, util_by_scenario,
               rng=np.random.default_rng(7), today=today,
               source_vintage=source_vintage)
@@ -347,10 +478,10 @@ write_summary("runs/summary.json", panel, qfit, basisfit, util_by_scenario,
 
 `source_vintage` is the date the **inputs** were observed, never the run
 date: `contract.require_fresh` reads that field and nothing else, so a run
-date there makes a six-month-old input report as same-day fresh. Both
-`to_contract` and `write_summary` refuse a vintage later than the run date,
-because the way this goes wrong is the two arguments arriving in the wrong
-order.
+date there makes a six-month-old input report as same-day fresh.
+`to_contract`, `paths_frame` and `write_summary` all refuse a vintage later
+than the run date, because the way this goes wrong is the two arguments
+arriving in the wrong order — and none of the three defaults it.
 
 `write_summary` runs the gate itself rather than accepting a coverage dict,
 so a summary cannot publish a result measured on months the model was never

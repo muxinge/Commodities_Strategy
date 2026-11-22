@@ -61,6 +61,21 @@ Two cases need care, and the first of them is the live one:
   outright. The concentration is clamped to stay strictly positive instead,
   which serves the maximum-variance case rather than a crash.
 
+  **That clamp is reachable at the shipped `OVERDISPERSION = 3.5`, and it
+  fires in the shipped coverage gate.** It was once recorded as unreachable,
+  on the grounds that 3.5 is well under 4.47; the premise was false, because
+  the constant is not what reaches this function. `price.simulate` rescales
+  it to the month's own print count, `overdispersion * sqrt(DAYS_REF/days)`,
+  so a SHORT month asks for more spread than the constant states. The
+  panel's 2024-10 has **11 prints** and asks for `3.5*sqrt(20/11) = 4.719`,
+  past the ceiling -- so that one month of the 25 is drawn as a Bernoulli on
+  {0, 1} rather than the sqrt-rescaled Beta described above. Its practical
+  impact is near-nil, since its `q` is 0.0003 and both distributions put
+  essentially all their mass on a share of zero. But a distribution silently
+  substituted for a different one inside the component's own gate is not
+  something to find out from the source, so the clamp emits a
+  `ConcentrationClamped` warning naming the month and the print count.
+
 This module deliberately does NOT import `congestion`. `q` arrives as a bare
 float. The expected frequency and the spread around it are separate claims
 measured from separate things, and either should be replaceable without
@@ -68,7 +83,20 @@ touching the other.
 """
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
+
+
+class ConcentrationClamped(UserWarning):
+    """The Beta concentration hit its floor, so the draw is a Bernoulli.
+
+    Its own class rather than a bare `UserWarning` so a caller can promote it
+    to an error (`warnings.simplefilter("error", ConcentrationClamped)`) or
+    silence it deliberately. It is raised rather than merely documented
+    because the substitution is otherwise invisible: the draw still has the
+    requested mean, still lies in [0, 1] and still looks like a share.
+    """
 
 #: Days per month the dispersion is referenced to. The panel's mean number of
 #: Waha prints per month is 20 -- business days, not calendar days, because a
@@ -127,7 +155,12 @@ def _is_saturated(q: float) -> bool:
     return q <= DEGENERATE_TOL or q >= 1.0 - DEGENERATE_TOL
 
 
-def beta_params(q: float, overdispersion: float = OVERDISPERSION) -> tuple[float, float]:
+def beta_params(
+    q: float,
+    overdispersion: float = OVERDISPERSION,
+    *,
+    context: str = "",
+) -> tuple[float, float]:
     """Beta shape parameters with mean `q` and the overdispersed variance.
 
     Solved from the first two moments: Beta(a, b) has mean `a/(a+b)` and
@@ -142,7 +175,12 @@ def beta_params(q: float, overdispersion: float = OVERDISPERSION) -> tuple[float
     overdispersion of `sqrt(DAYS_REF)` ~ 4.47 the requested variance exceeds
     `q*(1-q)`, the most a distribution on [0, 1] with this mean can have, and
     `nu` goes negative -- which numpy's `beta` rejects. The clamp serves that
-    maximum-variance case instead.
+    maximum-variance case instead, and **warns**: it is reachable at the
+    shipped constant once `simulate` rescales for a short month, it fires on
+    the panel's 11-print 2024-10 inside the coverage gate, and the Bernoulli
+    it degrades to is not the distribution this module documents. `context`
+    is whatever the caller can say about which month that was -- it is
+    appended to the warning and used for nothing else.
 
     Raises on a saturated `q`, because no Beta has mean exactly 0 or 1. That
     is a real case rather than a malformed input -- see `draw_shares`, which
@@ -168,7 +206,21 @@ def beta_params(q: float, overdispersion: float = OVERDISPERSION) -> tuple[float
     concentration = DAYS_REF / overdispersion**2 - 1.0
     # The requested variance has exceeded q*(1-q) -- the coin flip on {0, 1}
     # is already the widest this mean allows, so take it rather than raise.
-    concentration = max(concentration, MIN_CONCENTRATION)
+    # Announced, because the caller asked for a Beta and is getting a
+    # Bernoulli: same mean, same support, different distribution.
+    if concentration <= MIN_CONCENTRATION:
+        warnings.warn(
+            f"concentration clamped to {MIN_CONCENTRATION:g}: an "
+            f"overdispersion of {overdispersion:.4f} is past the "
+            f"sqrt(DAYS_REF) = {np.sqrt(DAYS_REF):.4f} ceiling, so the "
+            f"requested variance exceeds q*(1-q) = {q * (1.0 - q):.3e} and "
+            f"this draw is the Bernoulli on {{0, 1}} with P(1) = {q:g}, NOT "
+            f"the sqrt-rescaled Beta this module documents"
+            + (f" [{context}]" if context else ""),
+            ConcentrationClamped,
+            stacklevel=2,
+        )
+        concentration = MIN_CONCENTRATION
     return q * concentration, (1.0 - q) * concentration
 
 
@@ -177,6 +229,8 @@ def draw_shares(
     size: int,
     rng: np.random.Generator,
     overdispersion: float = OVERDISPERSION,
+    *,
+    context: str = "",
 ) -> np.ndarray:
     """Draw `size` realised monthly binding shares around an expected `q`.
 
@@ -190,9 +244,13 @@ def draw_shares(
     82% utilisation and the forecast runs 87-94%. A fully congested month has
     share 1.0 with no uncertainty left to draw, and NaN here would propagate
     into the basis and silently take the whole path with it.
+
+    `context` names the month this draw is for, if the caller knows it. It
+    reaches `beta_params` and appears only in the `ConcentrationClamped`
+    warning, which the shipped gate does raise -- see that function.
     """
     q = _check_q(q)
     if _is_saturated(q):
         return np.full(size, q, dtype=float)
-    a, b = beta_params(q, overdispersion=overdispersion)
+    a, b = beta_params(q, overdispersion=overdispersion, context=context)
     return rng.beta(a, b, size=size)

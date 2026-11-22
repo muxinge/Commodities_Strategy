@@ -22,8 +22,9 @@ An earlier version drew the month's binding days independently, which gave a
 p05-p95 of $1.30 against a realised span of $8.92, and scored **4/25 = 16%**
 against a 90% band -- a fan seven times too narrow, quoted with a straight
 face. A gate that cannot report that number is decoration, so a test narrows
-the fan back to that width and demands the collapse: it reports 13/25 = 0.52
-and fails. That is what this statistic is for.
+the fan back to that width and demands the collapse: at a mean band width of
+$1.3344 it reports **8/25 = 0.32** and fails. That is what this statistic is
+for.
 
 WHAT IT MEASURES: 18/25 = 0.72, WHICH PASSES BY HALF A MONTH
 --------------------------------------------------------------
@@ -39,7 +40,23 @@ curve says the pipe essentially cannot bind and 41-73% of days printed
 negative anyway; SUMMER_MONTHS runs July to October and the Octobers are the
 shoulder, not the peak. Two (2026-03 at -$3.81, 2026-04 at -$5.90) are the
 deepest months in the panel sitting below a p05 that a 25-residual bootstrap
-cannot reach past its own worst draw. Two (2025-01, 2025-08) miss by cents.
+cannot reach past its own worst draw.
+
+The last two, 2025-01 and 2025-08, miss by a FLOATING-POINT TIE-BREAK rather
+than by cents, and the difference matters because it bounds the headline.
+2025-01 sits 9e-12 above its p95; 2025-08 sits on its p05 to the last
+representable bit. Both are structural: where `q` is essentially zero every
+path draws a share of zero, the fan IS the 25-residual pool shifted by the
+intercept and the Henry Hub leg, and a month whose own residual is an extreme
+order statistic of that pool must land on the edge of the band it is being
+scored against. 2025-01 carries the 24th of the 25 residuals -- the largest
+of the ten months that printed no negative day at all -- and 2025-08 the
+2nd, the smallest of those ten. **Counting an at-the-edge atom as contained
+gives 20/25 = 0.80**, and that is the sharpest thing in this file: the
+statistic's own value moves by two months on a rounding rule, which is most
+of the 18-versus-21 ordering it was being asked to rank two models with. It
+is written into the result's `note` because it makes `validated: false`
+better evidenced, not worse.
 
 WHAT THIS GATE CANNOT DISTINGUISH, MEASURED
 -------------------------------------------
@@ -357,6 +374,13 @@ def coverage(
             rng=rng,
             days=days,
             overdispersion=overdispersion,
+            # So that `dispersion`'s concentration clamp names the month it
+            # fired on. It DOES fire here: 2024-10 has 11 prints, which asks
+            # for 3.5*sqrt(20/11) = 4.72 against a 4.47 ceiling, and that
+            # month is therefore drawn as a Bernoulli rather than the
+            # sqrt-rescaled Beta. Near-nil at its q of 0.0003, and still a
+            # different distribution from the documented one.
+            label=label,
         )
         low, high = (float(x) for x in np.percentile(draws, [tail, 100.0 - tail]))
         rows.append(
@@ -368,7 +392,7 @@ def coverage(
                 # The model's expected binding frequency beside the share the
                 # month actually printed. This pair is the diagnosis: a month
                 # inside the band for the wrong reason, or 2024-11's 0.444
-                # against a q of 0.005, is invisible without it.
+                # against a q of 0.084, is invisible without it.
                 "q": round(qfit.q(util, summer), 4),
                 "realised_share": round(float(panel["share"].iat[i]), 4),
                 "realised_price": round(realised, 4),
@@ -413,10 +437,20 @@ def coverage(
             "as the shipped one, and the SEASONLESS q -- this component's "
             "documented expensive error -- scores HIGHER, 21/25, because a "
             "vaguer model is harder to catch out. Coverage rewards vagueness; "
-            "it is not evidence for any term in the fit. No magnitude error "
-            "is reported: 25 months, a regressor extrapolated past its "
-            "support and a settlement reference we do not have cannot "
-            "validate a level."
+            "it is not evidence for any term in the fit. And the headline "
+            "itself sits a floating-point tie-break away from a different "
+            "answer: 2025-01 is 9e-12 ABOVE its p95 and 2025-08 sits ON its "
+            "p05 to the last representable bit, so counting an at-the-edge "
+            "atom as contained gives 20/25 = 0.80 rather than 18/25 = 0.72. "
+            "Both are structural, not near misses -- where q is essentially "
+            "zero the fan IS the 25-residual pool shifted, and a month whose "
+            "own residual is an extreme order statistic of that pool must "
+            "land on the edge. This STRENGTHENS the refusal to read the gate "
+            "as validation: its own value moves by two months on a rounding "
+            "rule, which is most of the 18-versus-21 ordering it was being "
+            "asked to certify a model with. No magnitude error is reported: "
+            "25 months, a regressor extrapolated past its support and a "
+            "settlement reference we do not have cannot validate a level."
         ),
     }
 
