@@ -35,9 +35,11 @@ Components may append their own columns after these.
 
 Verified on real output: all six quantity components emit the identical
 21-period set. The two Waha price components take the same horizon from
-`contract.periods` and are verified in tests rather than on a live run —
-`waha_price` has no CLI, because its utilisation paths and Henry Hub strip
-come from outside it.
+`contract.periods`, and now also on a live run — `pricing/waha_price/src/publish.py`
+is a CLI (`--out`, `--source-vintage`, `--today`, `--paths`, `--seed`) that
+writes `waha_price.csv`, `waha_price_paths.csv`, `monte_carlo.png` and
+`summary.json`, and a run has produced 378 contract rows over the same
+21 periods (2 components × 21 periods × 9 scenarios).
 
 ## Components
 
@@ -48,7 +50,7 @@ come from outside it.
 | `demand/power/` | `PowerBurn` | 22 Far West counties + NM Eddy/Lea; keyless load 2019–2026 |
 | `net-storage/` | `NetStorage` | AMPL rolling-intrinsic, 93 tests, **unvalidated** pending the Bloomberg strip |
 | `net_exports/` | `NetExports` | Capacity-constrained dispatch, 109 tests, **`validated: false` permanently** — 23 days of measured truth, and the congestion mechanism could not be demonstrated |
-| `waha_price/` | `WahaPrice`, `WahaBasis` (**$/MMBtu**) | Layer 2. Utilisation → congestion frequency → realised binding share → basis, Henry Hub from the forward. 103 tests, **`validated: false`** — the coverage gate was measured not to discriminate |
+| `waha_price/` | `WahaPrice`, `WahaBasis` (**$/MMBtu**) | Layer 2. Utilisation → congestion frequency → realised binding share → basis; Henry Hub is never modelled, only taken from the forward curve. 113 tests, **`validated: false`** — the coverage gate passes 18/25, but was measured not to discriminate: an independent-day fan also scores 18/25, and a seasonless variant scores 21/25 |
 
 ## Data policy
 

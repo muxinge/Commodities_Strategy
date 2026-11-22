@@ -91,6 +91,16 @@ def test_validate_rejects_monthly_magnitude_in_a_daily_field():
         validate(frame_with_value(900.0), "Supply")
 
 
+def test_out_of_band_message_does_not_claim_bcf_per_day_for_a_price_component():
+    """WahaPrice and WahaBasis are $/MMBtu, not Bcf/d. The out-of-band
+    message's "are these Bcf/month instead of Bcf/d?" hint is only sound for
+    the nine volume components; sending a price-series consumer off to check
+    a gas-volume unit is wrong for these two of the eleven MAGNITUDE entries."""
+    with pytest.raises(ContractError) as excinfo:
+        validate(_valid_frame("WahaPrice", value=-25.0), "WahaPrice")
+    assert "Bcf/d" not in str(excinfo.value)
+
+
 def test_require_fresh_raises_with_source_and_age():
     with pytest.raises(StaleInputError, match="RRC G-3.*47 days"):
         require_fresh("RRC G-3", date(2026, 9, 27), 30, date(2026, 11, 13))

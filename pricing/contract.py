@@ -82,6 +82,16 @@ MAGNITUDE: dict[str, tuple[float, float]] = {
     "WahaBasis": (-20.0, 5.0),
 }
 
+# Unit per component, for the out-of-band message. Every entry not listed
+# here is Bcf/d; WahaPrice and WahaBasis are the only two in $/MMBtu, so a
+# message that hard-coded "Bcf/d" told a price-series consumer to go check
+# a gas-volume unit.
+UNITS: dict[str, str] = {
+    "WahaPrice": "$/MMBtu",
+    "WahaBasis": "$/MMBtu",
+}
+_DEFAULT_UNIT = "Bcf/d"
+
 
 def _add_months(start: date, months: int) -> date:
     """Return the first of the month `months` after `start`'s month."""
@@ -175,10 +185,16 @@ def validate(frame: pd.DataFrame, component: str) -> None:
         low, high = band
         out_of_band = rows[(rows["value"] < low) | (rows["value"] > high)]
         if not out_of_band.empty:
+            unit = UNITS.get(name, _DEFAULT_UNIT)
+            hint = (
+                " (are these Bcf/month instead of Bcf/d?)"
+                if unit == _DEFAULT_UNIT
+                else ""
+            )
             raise ContractError(
                 f"{name}: base scenario value(s) {list(out_of_band['value'])} "
-                f"fall outside the plausible magnitude band {band} Bcf/d "
-                f"(are these Bcf/month instead of Bcf/d?)"
+                f"fall outside the plausible magnitude band {band} {unit}"
+                f"{hint}"
             )
 
 
