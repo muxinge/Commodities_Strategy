@@ -69,6 +69,17 @@ MAGNITUDE: dict[str, tuple[float, float]] = {
     # so before this a NetExports file 100x too large assembled with no
     # error at all.
     "NetExports": (0.0, 35.0),
+    # The two layer-2 price series, in $/MMBtu rather than Bcf/d -- the first
+    # entries here that are not a quantity. The same argument applies: with
+    # no band `validate` skips the rows, and a basis emitted in cents, or an
+    # outright emitted where a basis was meant, assembles in silence.
+    # WahaPrice is the outright, bounded below by the -$12.89 shut-in floor
+    # at a $60/bbl netback and above by any Henry Hub the forward has ever
+    # carried; WahaBasis is the outright less Henry Hub, which is negative
+    # in every month this component was fitted on, so its ceiling is tight
+    # on purpose -- a basis above +$5 is a sign error, not a strong Waha.
+    "WahaPrice": (-20.0, 20.0),
+    "WahaBasis": (-20.0, 5.0),
 }
 
 

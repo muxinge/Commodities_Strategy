@@ -1,0 +1,455 @@
+"""Tests for the scenario fan, the contract rows, the paths file and the chart.
+
+This is the module that ships, so most of these tests are about the shape of
+what leaves the component rather than about the physics, which the four
+modules below it already pin.
+
+Four groups are load-bearing.
+
+The **scenario mapping**: `p05`-`p95` have to be percentiles of the base fan
+and not four more assumptions, and `warm`/`cold`/`high_production`/
+`low_production` have to dispatch at their own utilisation rather than
+repeating `base` -- the bug net exports shipped. The fixture path for those
+tests deliberately sits INSIDE the panel's own 72.7-86.6% utilisation range,
+because above about 88.8% off-summer `q` is pinned at its cap and every
+scenario collapses onto `base`: a fan drawn up there cannot tell "used its
+own utilisation" from "repeated base", so a test drawn up there would pass
+against the very bug it is written to catch.
+
+The **regime**: it buckets this model's own predicted price, so the model has
+one set of errors rather than a price model plus a separately-fitted regime
+classifier. `test_the_regime_boundaries_are_price_thresholds_not_utilisation`
+pins the signature itself, because the tempting shortcut -- classify on
+utilisation -- reintroduces the cliff `congestion` exists to smooth.
+
+The **vintage**: `contract.require_fresh` reads `source_vintage`, so writing
+the run date there makes every stale input report as fresh.
+
+The **magnitude bands**: `contract.validate` SKIPS a component it has no band
+for, so without the two entries added here a $/MMBtu series emitted in the
+wrong units assembles into the balance in silence.
+"""
+import datetime
+import inspect
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import contract
+import publish
+from congestion import Q_MAX, fit, monthly_panel
+from price import fit_basis
+from publish import chart, paths_frame, regime, scenario_frame, to_contract
+
+#: The run date the contract horizon in these tests is built from. Fixed, not
+#: `date.today()`: the horizon is seven months wide and a floating run date
+#: would silently change which months the fixture frame has to cover.
+TODAY = datetime.date(2026, 11, 21)
+
+#: The date the inputs were observed, deliberately NOT `TODAY`. Every test
+#: that touches `source_vintage` needs the two to differ, or a run date
+#: written into the vintage field would read as correct.
+VINTAGE = datetime.date(2026, 11, 20)
+
+#: The contract's own month horizon as of `TODAY`: balance-of-month plus six.
+MONTHS = (
+    "2026-11", "2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05",
+)
+
+#: Base takeaway utilisation per delivery month. These sit inside the panel's
+#: measured 72.7-86.6% range rather than at the live forecast's 87-94%, and
+#: that is the point: off-summer `q` reaches its 0.98 cap at about 88.8%, and
+#: above it the whole scenario fan is bit-identical from one utilisation to
+#: the next. A scenario test run up there would pass whether or not each
+#: scenario actually dispatched at its own utilisation.
+#: `test_the_scenarios_collapse_where_q_is_capped` covers the live regime.
+BASE_UTIL = dict(zip(MONTHS, (0.818, 0.826, 0.834, 0.830, 0.838, 0.842, 0.846)))
+
+#: Utilisation shifts per named scenario, in utilisation points. Warm is a
+#: HIGHER utilisation than base and cold a lower one: a warm winter burns
+#: less gas inside the basin, so more of it has to leave against a fixed
+#: takeaway. Production moves the numerator directly and by more.
+SHIFTS = {
+    "warm": +0.012,
+    "cold": -0.016,
+    "high_production": +0.026,
+    "low_production": -0.038,
+}
+
+UTIL_BY_SCENARIO = {"base": BASE_UTIL} | {
+    name: {month: util + shift for month, util in BASE_UTIL.items()}
+    for name, shift in SHIFTS.items()
+}
+
+#: A winter-peaking Henry Hub strip, $/MMBtu. Henry Hub enters every path
+#: additively and untouched, so its only job here is to keep the published
+#: price on a realistic level; nothing in these tests depends on its shape.
+HH_FORWARD = dict(zip(MONTHS, (3.90, 4.30, 4.60, 4.30, 3.80, 3.40, 3.45)))
+
+#: Paths per month in these tests. Far below the 20,000 the forecast runs at,
+#: because every assertion here is about structure rather than about the
+#: third decimal of a percentile.
+TEST_PATHS = 8_000
+
+SEED = 7
+
+
+@pytest.fixture(scope="module")
+def panel():
+    return monthly_panel()
+
+
+@pytest.fixture(scope="module")
+def qfit(panel):
+    return fit(panel)
+
+
+@pytest.fixture(scope="module")
+def basisfit(panel):
+    return fit_basis(panel, hh_reference=3.00)
+
+
+@pytest.fixture(scope="module")
+def frame(qfit, basisfit):
+    return scenario_frame(
+        UTIL_BY_SCENARIO,
+        HH_FORWARD,
+        qfit,
+        basisfit,
+        paths=TEST_PATHS,
+        rng=np.random.default_rng(SEED),
+    )
+
+
+@pytest.fixture(scope="module")
+def paths(qfit, basisfit):
+    return paths_frame(
+        BASE_UTIL,
+        HH_FORWARD,
+        qfit,
+        basisfit,
+        paths=TEST_PATHS,
+        rng=np.random.default_rng(SEED),
+    )
+
+
+@pytest.fixture(scope="module")
+def published(frame):
+    return to_contract(frame, TODAY, VINTAGE)
+
+
+def test_both_price_and_basis_have_magnitude_bands():
+    """`validate` SKIPS a component with no band, so a $/MMBtu series in the
+    wrong units would assemble silently."""
+    assert contract.MAGNITUDE["WahaPrice"] == (-20.0, 20.0)
+    assert contract.MAGNITUDE["WahaBasis"] == (-20.0, 5.0)
+
+
+def test_the_contract_validates_and_carries_both_series(published):
+    contract.validate(published, "WahaPrice")
+    assert set(published.component) == {"WahaPrice", "WahaBasis"}
+
+
+def test_every_period_carries_all_nine_scenarios_for_both_series(published):
+    """`write_forecast` refuses a component missing a scenario, and a
+    consumer pivoting on scenario gets a NaN rather than an error."""
+    for component, rows in published.groupby("component"):
+        for period, by_period in rows.groupby("period"):
+            assert set(by_period.scenario) == set(contract.SCENARIOS), (
+                f"{component} {period}"
+            )
+
+
+def test_the_inner_percentiles_come_from_the_simulation_not_an_assumption(frame):
+    """p05/p25/p75/p95 are percentiles of the base-utilisation fan."""
+    for month in MONTHS:
+        rows = frame[frame.period == month].set_index("scenario")["value"]
+        assert rows["p05"] < rows["p25"] <= rows["base"] <= rows["p75"] < rows["p95"]
+
+
+def test_the_inner_percentiles_are_the_base_fans_own_quantiles(frame, paths):
+    """Not merely ordered around base -- the same numbers the drawn fan has.
+
+    A band that is ordered but invented (base +/- a spread, say) passes the
+    ordering test above and is a second model nobody fitted.
+    """
+    for month in MONTHS:
+        drawn = paths[paths.period == month]["waha_usd_mmbtu"].to_numpy()
+        rows = frame[frame.period == month].set_index("scenario")["value"]
+        for scenario, probability in (
+            ("p05", 5), ("p25", 25), ("base", 50), ("p75", 75), ("p95", 95)
+        ):
+            assert rows[scenario] == pytest.approx(
+                float(np.percentile(drawn, probability)), abs=1e-6
+            ), f"{month} {scenario}"
+
+
+def test_the_named_scenarios_use_their_own_utilisation_path(frame):
+    """high_production must dispatch at high_production utilisation, not
+    repeat base -- the mistake net exports shipped and had to fix."""
+    for month in MONTHS:
+        rows = frame[frame.period == month].set_index("scenario")["value"]
+        assert rows["high_production"] != rows["base"], month
+        assert rows["low_production"] != rows["base"], month
+        assert rows["warm"] != rows["base"], month
+        assert rows["cold"] != rows["base"], month
+
+
+def test_more_production_prices_lower_than_less_production(frame):
+    """Direction, not just difference: a scenario frame that drew its named
+    scenarios from the right utilisation but wired the sign backwards would
+    pass the inequality test above.
+
+    More production at a fixed takeaway means more binding days, and the
+    basis slope is negative, so high_production is the CHEAPER scenario.
+    """
+    for month in MONTHS:
+        rows = frame[frame.period == month].set_index("scenario")["value"]
+        assert rows["high_production"] < rows["base"] < rows["low_production"], month
+        assert rows["warm"] < rows["base"] < rows["cold"], month
+
+
+def test_the_scenarios_collapse_where_q_is_capped(qfit, basisfit):
+    """The documented limit, pinned rather than left to be rediscovered.
+
+    Off-summer, `q` is at its 0.98 cap from about 88.8% utilisation up, and
+    the live forecast runs 87-94%. Up there every named scenario draws from
+    the identical distribution, so the nine-scenario fan degenerates to one
+    number plus simulation noise. This is accepted -- the fix would be a
+    larger `Q_MAX` or more than 25 residuals, neither of which this panel
+    supports -- but it is not allowed to be a surprise.
+    """
+    live = 0.94
+    util = {"base": {"2027-01": live}} | {
+        name: {"2027-01": live + shift} for name, shift in SHIFTS.items()
+    }
+    rows = scenario_frame(
+        util, {"2027-01": 4.60}, qfit, basisfit,
+        paths=TEST_PATHS, rng=np.random.default_rng(SEED),
+    ).set_index("scenario")
+
+    # Five different utilisations, one q -- so five draws from one and the
+    # same distribution. The collapse is structural, not a seed coincidence.
+    assert qfit.q(live, False) == Q_MAX
+    assert {qfit.q(live + shift, False) for shift in SHIFTS.values()} == {Q_MAX}
+    central = rows.loc[["base", *SHIFTS], "value"]
+    spread = float(central.max() - central.min())
+    assert spread < 0.25, (
+        f"base and the four named scenarios span ${spread:.2f} at a capped "
+        f"q, which is more than one residual atom -- either the cap moved or "
+        f"this is no longer the saturated regime"
+    )
+    # The band around them is the documented frozen one, to the cent.
+    assert float(rows.loc["p95", "value"] - rows.loc["p05", "value"]) == pytest.approx(
+        3.82, abs=0.01
+    )
+    assert "capped" in rows.loc["high_production", "method"]
+
+
+def test_a_percentile_scenario_cannot_be_supplied_as_a_utilisation_assumption(
+    qfit, basisfit
+):
+    """The whole decision of this module: p05 is a simulation percentile. A
+    caller handing one a utilisation path has a different model in mind, and
+    quietly ignoring it would publish the band under the wrong provenance."""
+    util = dict(UTIL_BY_SCENARIO) | {"p05": BASE_UTIL}
+    with pytest.raises(ValueError, match="percentile"):
+        scenario_frame(
+            util, HH_FORWARD, qfit, basisfit,
+            paths=200, rng=np.random.default_rng(SEED),
+        )
+
+
+def test_a_missing_named_scenario_is_refused_rather_than_repeating_base(
+    qfit, basisfit
+):
+    """Repeating base is exactly the failure this component is told not to
+    ship, so the absent path has to be an error and not a default."""
+    util = {k: v for k, v in UTIL_BY_SCENARIO.items() if k != "cold"}
+    with pytest.raises(ValueError, match="cold"):
+        scenario_frame(
+            util, HH_FORWARD, qfit, basisfit,
+            paths=200, rng=np.random.default_rng(SEED),
+        )
+
+
+def test_the_basis_is_the_price_less_the_henry_hub_forward(published):
+    """Both series ship, and they have to be the same statement twice."""
+    price = published[published.component == "WahaPrice"].set_index(
+        ["period", "scenario"]
+    )["value"]
+    basis = published[published.component == "WahaBasis"].set_index(
+        ["period", "scenario"]
+    )["value"]
+    for (period, scenario), value in price.items():
+        hh = HH_FORWARD[period[:7]] if period[:7] in HH_FORWARD else None
+        if hh is None:
+            continue
+        assert basis[(period, scenario)] == pytest.approx(value - hh, abs=1e-5)
+
+
+def test_source_vintage_is_the_input_observation_date_not_the_run_date(frame):
+    out = to_contract(frame, datetime.date(2027, 3, 1), datetime.date(2026, 11, 20))
+    assert set(out.source_vintage) == {"2026-11-20"}
+    assert set(out.issued_at) == {"2027-03-01"}
+
+
+def test_a_vintage_later_than_the_run_date_is_refused(frame):
+    """An input observed after the run that read it is not a late input, it
+    is a swapped pair of arguments -- and the swap writes the run date into
+    the field `require_fresh` reads."""
+    with pytest.raises(ValueError, match="vintage"):
+        to_contract(frame, datetime.date(2026, 11, 21), datetime.date(2026, 11, 22))
+
+
+def test_the_paths_file_carries_one_row_per_path_per_month(paths):
+    assert len(paths) == TEST_PATHS * len(MONTHS)
+    assert set(paths.period) == set(MONTHS)
+    assert paths.groupby("period")["path_id"].nunique().eq(TEST_PATHS).all()
+
+
+def test_the_paths_file_names_its_columns_the_way_the_consumer_fixture_does(paths):
+    """`pricing/pricing-output-fixture` is the synthetic stand-in the risk
+    model was built against. Matching its column names is the difference
+    between dropping this file in and rewriting the consumer."""
+    assert {
+        "path_id", "period", "node",
+        "hh_usd_mmbtu", "waha_basis_usd_mmbtu", "waha_usd_mmbtu",
+    } <= set(paths.columns)
+
+
+def test_the_charted_fan_is_the_fan_the_contract_publishes(frame, paths):
+    """One seed, one fan. The chart is drawn from `paths_frame` and the
+    contract band is read off the base draw inside `scenario_frame`; if
+    those were two different draws the picture and the CSV would disagree,
+    and the picture is what gets looked at."""
+    for month in MONTHS:
+        drawn = paths[paths.period == month]["waha_usd_mmbtu"].to_numpy()
+        base = frame[(frame.period == month) & (frame.scenario == "base")]
+        # 1e-6 rather than exact: both read the same draws, and the published
+        # value is rounded to the paths file's own six decimals.
+        assert float(np.median(drawn)) == pytest.approx(
+            float(base.value.iloc[0]), abs=1e-6
+        )
+
+
+def test_the_chart_is_written(paths, panel, tmp_path):
+    assert chart(paths, tmp_path / "monte_carlo.png").exists()
+    assert chart(paths, tmp_path / "with_history.png", history=panel).exists()
+
+
+def test_the_regime_is_classified_FROM_the_predicted_price():
+    """The regime is a bucketing of this model's output, not a second model
+    with its own fitted boundaries -- so there is one set of errors, not two.
+    Cut points are the measured non-summer regime means: loose +$1.57,
+    tight +$0.65, binding -$3.15."""
+    assert regime(1.60) == "loose"
+    assert regime(0.65) == "tight"
+    assert regime(-3.15) == "binding"
+
+
+def test_the_regime_cut_points_sit_midway_between_the_measured_means():
+    """+$1.10 is midway between +$1.57 and +$0.65; -$1.25 between +$0.65 and
+    -$3.15. Both boundaries are inclusive upward, so a price exactly on one
+    takes the looser label."""
+    assert regime(1.10) == "loose"
+    assert regime(1.09) == "tight"
+    assert regime(-1.25) == "tight"
+    assert regime(-1.26) == "binding"
+
+
+def test_every_contract_row_carries_its_regime(published):
+    price = published[published.component == "WahaPrice"]
+    assert set(published.regime) <= {"loose", "tight", "binding"}
+    assert (price.regime == [regime(v) for v in price.value]).all()
+
+
+def test_the_basis_row_carries_the_regime_of_its_months_price(published):
+    """DELIBERATE departure from `regime(row.value)` on every row.
+
+    The regime is a statement about the month, and the cut points were
+    measured on outright monthly means (+$1.57 / +$0.65 / -$3.15). A Waha
+    basis sits several dollars below its price, so bucketing a basis with
+    price cut points labels every basis row "binding" whatever the price
+    did -- the same units error the magnitude bands in this task exist to
+    catch. The basis row therefore carries its month's PRICE regime.
+    """
+    price = published[published.component == "WahaPrice"].set_index(
+        ["period", "scenario"]
+    )["regime"]
+    basis = published[published.component == "WahaBasis"].set_index(
+        ["period", "scenario"]
+    )
+    for key, label in price.items():
+        assert basis.loc[key, "regime"] == label
+    assert not (basis.regime == [regime(v) for v in basis.value]).all()
+
+
+def test_the_regime_boundaries_are_price_thresholds_not_utilisation():
+    """Classifying on utilisation would reintroduce the cliff: utilisation
+    saturates q above ~82% while the price keeps falling, so two months at
+    the same utilisation can sit in different regimes."""
+    assert "util" not in inspect.signature(publish.regime).parameters
+
+
+def test_the_method_records_the_utilisation_the_q_and_the_path_count(published):
+    """`method` is the only caveat channel the published CSV has, and a
+    reader cannot reproduce a price without knowing which utilisation drew
+    it."""
+    for _, row in published.iterrows():
+        assert "utilisation" in row.method
+        assert "q = " in row.method
+        assert str(TEST_PATHS) in row.method.replace(",", "")
+
+
+def test_the_band_rows_declare_the_frozen_width_where_q_is_capped(
+    qfit, basisfit
+):
+    """The p05-p95 width is $3.82 for every off-summer utilisation from 87%
+    up. The band rows are the ones a reader reads as uncertainty, so they
+    are the ones that have to say the uncertainty stopped moving."""
+    util = {"base": {"2027-01": 0.92}} | {
+        name: {"2027-01": 0.92 + shift} for name, shift in SHIFTS.items()
+    }
+    rows = scenario_frame(
+        util, {"2027-01": 4.60}, qfit, basisfit,
+        paths=TEST_PATHS, rng=np.random.default_rng(SEED),
+    ).set_index("scenario")
+    for scenario in ("p05", "p25", "p75", "p95"):
+        assert "FROZEN" in rows.loc[scenario, "method"]
+    assert "FROZEN" not in rows.loc["base", "method"]
+
+
+def test_a_daily_row_repeats_its_owning_month(published):
+    """There is no daily resolution in this model -- the month is the unit of
+    variation -- so a day takes its month's number and says so."""
+    days = published[published.period_type == "day"]
+    assert len(days) == 14 * len(contract.SCENARIOS) * 2
+    for _, row in days.iterrows():
+        owning = published[
+            (published.component == row.component)
+            & (published.period == row.period[:7])
+            & (published.scenario == row.scenario)
+        ]
+        assert float(owning.value.iloc[0]) == pytest.approx(float(row.value))
+        assert "repeats owning month" in row.method
+
+
+def test_a_horizon_month_the_frame_cannot_reach_is_filled_and_says_so(frame):
+    """The frame covers seven months; a run date far enough forward asks for
+    months past them. Carrying the nearest month silently would publish an
+    invented forecast under a real month's label."""
+    out = to_contract(frame, datetime.date(2027, 6, 1), VINTAGE)
+    filled = out[out.period == "2027-10"]
+    assert len(filled)
+    assert "filled from nearest available" in filled.method.iloc[0]
+
+
+def test_the_contract_frame_survives_a_round_trip_to_disk(published, tmp_path):
+    """`write_forecast` validates again on the way out and refuses a missing
+    scenario, so this is the real gate the file passes before a consumer
+    sees it."""
+    path = tmp_path / "waha_price_contract.csv"
+    contract.write_forecast(published, path)
+    assert pd.read_csv(path).shape[0] == published.shape[0]
