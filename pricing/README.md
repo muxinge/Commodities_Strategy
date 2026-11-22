@@ -50,7 +50,7 @@ writes `waha_price.csv`, `waha_price_paths.csv`, `monte_carlo.png` and
 | `demand/power/` | `PowerBurn` | 22 Far West counties + NM Eddy/Lea; keyless load 2019–2026 |
 | `net-storage/` | `NetStorage` | AMPL rolling-intrinsic, 93 tests, **unvalidated** pending the Bloomberg strip |
 | `net_exports/` | `NetExports` | Capacity-constrained dispatch, 109 tests, **`validated: false` permanently** — 23 days of measured truth, and the congestion mechanism could not be demonstrated |
-| `waha_price/` | `WahaPrice`, `WahaBasis` (**$/MMBtu**) | Layer 2. Utilisation → congestion frequency → realised binding share → basis; Henry Hub is never modelled, only taken from the forward curve. 113 tests, **`validated: false`** — the coverage gate passes 18/25, but was measured not to discriminate: an independent-day fan also scores 18/25, and a seasonless variant scores 21/25 |
+| `waha_price/` | `WahaPrice`, `WahaBasis` (**$/MMBtu**) | Layer 2, and the end of the pricing model. Utilisation → congestion frequency → realised binding share → basis; Henry Hub is never modelled, only taken from the forward curve. 162 tests, **`validated: false` — no demonstrated forecasting skill.** Out of sample, point-in-time over 51 origin-horizon pairs: correlation with realised price **+0.06**, **R² −0.41**, RMSE **$3.24** against the series' own sd of **$2.76**. A flat line at the model's own mean scores $2.26 and beats it. The MAE wins over persistence and a seasonal naive are an artefact of emitting a near-constant level (sd $1.25 against realised $2.76) against benchmarks that are poor at long horizons on a seasonal series. What the component does deliver is measurement: a capacity series, a GOR-derived shut-in floor, and an honest gate. |
 
 ## Data policy
 
