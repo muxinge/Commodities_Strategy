@@ -18,10 +18,22 @@ interval the model quoted, and whether the direction was right.
 rather than a retreat from it. What makes a bare MAE unreadable is having
 nothing to read it against; a MAE on months the model did not see, quoted
 beside the three baselines that cost nothing to compute, is a verdict
-whichever way it falls. Pooled it falls FOR the model -- **$2.34 against
-$3.23, $2.78 and $2.51** -- and per horizon it falls both ways, which is why
-it is reported per horizon. Three functions below, and the third is the one
-to read first.
+whichever way it falls.
+
+**AND A MAE QUOTED BESIDE THREE BASELINES AND NOTHING ELSE WAS STILL NOT
+ENOUGH, WHICH IS THIS FILE'S MOST EXPENSIVE LESSON.** For three commits the
+holdout reported four MAEs, pooled it came in under all three implementable
+baselines -- $2.34 against $3.23, $2.78 and $2.51 -- and that was published
+as the result. The predictions correlate with the outcomes at **+0.06**.
+R2 is **-0.41**. RMSE **$3.24** exceeds the realised series' own sd of
+$2.76. The model emits a near-constant level, sd(predicted) $1.25 against
+$2.76, and **a flat line is what beats persistence and a seasonal naive at
+5-6 months on a mean-reverting seasonal series** -- measured: a single
+constant at the model's own average scores $2.26 and beats the model. So
+`_diagnostics` ships the correlation, the R2, the RMSE and the predicted
+spread alongside every MAE this file reports, at every level it reports one,
+and the correlation sits directly beneath the MAE wherever the two appear
+together. Three functions below, and the third is the one to read first.
 
 WHY COVERAGE IS THE GATE
 ------------------------
@@ -138,20 +150,27 @@ worst case takes a fitted q from 0.025 to 0.919.
 2-6 months is the range that matters. Horizon 1 -- the only one the previous
 version measured -- is the single horizon where the free baseline wins.
 
-    h    n   cover   model   persist   seasonal   exp. mean   direction
-    1   11    0.73   $2.08     $1.76      $2.87       $2.44        0.45
-    2   10    0.70   $2.26     $2.62      $2.84       $2.56        0.60
-    3    9    0.56   $2.84     $3.54      $3.01       $2.78        0.56
-    4    8    0.62   $2.99     $4.40      $2.89       $2.83        0.62
-    5    7    0.71   $2.40     $4.46      $2.75       $2.51        0.71
-    6    6    0.83   $1.23     $3.52      $2.05       $1.68        0.83
+    h    n   cover    corr   model   persist   seasonal   exp. mean   dir
+    1   11    0.73   +0.35   $2.08     $1.76      $2.87       $2.44   0.45
+    2   10    0.70   +0.10   $2.26     $2.62      $2.84       $2.56   0.60
+    3    9    0.56   -0.11   $2.84     $3.54      $3.01       $2.78   0.56
+    4    8    0.62   -0.26   $2.99     $4.40      $2.89       $2.83   0.62
+    5    7    0.71   -0.18   $2.40     $4.46      $2.75       $2.51   0.71
+    6    6    0.83   -0.04   $1.23     $3.52      $2.05       $1.68   0.83
 
-Pooled: coverage 35/51 = **0.69**, failing the 0.70 bar the in-sample gate
-clears. Model **$2.34** against **$3.23** for last month's print repeated,
+The correlation column goes beside the MAE column and not in a separate
+table, because the MAE column alone is what produced an overstatement that
+stood for three commits. Pooled: correlation **+0.06**, R2 **-0.41**, RMSE
+**$3.24** against a realised sd of **$2.76**, sd(predicted) **$1.25**, and
+coverage 35/51 = **0.69**, failing the 0.70 bar the in-sample gate clears.
+The MAE is **$2.34** against **$3.23** for last month's print repeated,
 **$2.78** for the same calendar month a year earlier and **$2.51** for the
-expanding mean of the training months. **Pooled the model beats all three.
-Per horizon it loses to persistence at h=1, to the expanding mean at h=3 and
-h=4, and to the seasonal naive at h=4.**
+expanding mean -- under all three, and **that is what a near-constant
+forecast does to those benchmarks rather than an edge**: a single flat line
+at the model's own average of +$0.93 scores **$2.26**, beating the model and
+all three. On RMSE the model LOSES to the expanding mean, $3.24 against
+$3.05, at five of six horizons. Per horizon the MAE loses to persistence at
+h=1, to the expanding mean at h=3 and h=4, and to the seasonal naive at h=4.
 
 THREE THINGS THAT BOUND IT, ALL MEASURED
 ----------------------------------------
@@ -164,14 +183,17 @@ to -2.06, so the pooled block states its effective `n` as 11.
 **$2.34 is at the unconditional level, not beneath it.** Realised Waha over
 these 11 months has an sd of **$2.76**, so a forecast knowing only the
 window's own mean would score about 0.8 x sd = **$2.20**, and the realised
-mean absolute deviation about that mean is **$2.31**. The model beats the
-three naive rules a trader could have run and does not beat the one nobody
-could have run, which is the honest ceiling on the whole measurement.
+mean absolute deviation about that mean is **$2.31**. The model comes in
+under the three naive rules a trader could have run and does not come in
+under the one nobody could have run -- and the flat-line control says why,
+since a constant IS a forecast that knows only a level.
 
-**The margin lives at h=5-6, on 7 and 6 observations.** Those are the widest
-margins over persistence ($2.06 and $2.29) and they are also where a calendar
-spread trades, so the interesting part of this measurement and the thinnest
-part of it are the same part.
+**The MAE margin lives at h=5-6, on 7 and 6 observations, and the
+correlation is negative at both.** Those are the widest margins over
+persistence ($2.06 and $2.29) and they are also where a calendar spread
+trades, so the part of this measurement that looked interesting, the
+thinnest part of it, and the part where the prediction moves against the
+outcome are all the same part.
 
 WHERE IT MISSES, AND IT IS ONE STRETCH OF THE PANEL
 ---------------------------------------------------
@@ -341,6 +363,16 @@ MIN_CANDIDATE_TRAIN = 6
 #: version published alone, and it is the single horizon the free baseline
 #: wins.
 HORIZONS: tuple[int, ...] = (1, 2, 3, 4, 5, 6)
+
+#: The fewest past errors the expanding debias in `_debias` will correct
+#: from. A mean built on one or two errors is that pair's own noise moved onto
+#: the next forecast, which would be measuring the correction rather than the
+#: model; 5 is the first count at which the correction is a level rather than
+#: a draw, and it costs the first origin's h=1..5 pairs (n = 46 of 51).
+#:
+#: It is a choice, not a measurement, and the figure is not sensitive to it:
+#: MAE runs $2.61-$2.68 and RMSE $3.01-$3.08 for every minimum from 1 to 8.
+DEBIAS_MIN_HISTORY = 5
 
 #: Paths per fan in the holdout, against `price.PATHS` = 20,000 for a
 #: published month. 51 origin-horizon pairs draw 51 fans where the in-sample
@@ -832,6 +864,273 @@ def _mae(rows: list[dict], key: str) -> float:
     return round(float(np.mean([row[key] for row in rows])), 4)
 
 
+def _month_ordinal(label: str) -> int:
+    """`2026-04` to a month count, for ordering the debias history."""
+    year, month = label.split("-")
+    return int(year) * 12 + int(month)
+
+
+def _diagnostics(subset: list[dict]) -> dict:
+    """Everything the MAE does not say, on one subset of scored pairs.
+
+    **This function exists because MAE alone was the overstatement.** For
+    three commits `out_of_sample` reported four MAEs and nothing else, and on
+    that table the model beat all three implementable benchmarks pooled --
+    $2.34 against $3.23, $2.78 and $2.51 -- which was published as the
+    result. It is arithmetically true and it is materially misleading. The
+    predictions correlate with the outcomes at **+0.06** pooled, negatively
+    at four of the six horizons; R2 is **-0.41**, worse than a flat line at
+    the realised mean; the RMSE **$3.24** is above the realised series' own sd
+    of $2.76; and sd(predicted) is **$1.25** against sd(realised) $2.76. The
+    model emits a near-constant level and the benchmarks it beats are the ones
+    a near-constant level beats on a mean-reverting seasonal series.
+
+    So these ship ALONGSIDE the MAEs, permanently and at every level the MAEs
+    are reported at. MAE is the one error measure a constant forecast can win
+    on a series like this, and a result that reports only the statistic the
+    model happens to win is not a result.
+
+    THE TWO MEASURES DISAGREE, AND THE DISAGREEMENT IS THE FINDING
+    --------------------------------------------------------------
+    The model beats the expanding mean on MAE ($2.3374 against $2.5060) and
+    LOSES to it on RMSE ($3.2369 against $3.0515), at five of the six
+    horizons. MAE forgives the large errors RMSE does not, and this model's
+    errors are concentrated in the three deep months it priced $4-5 above
+    what printed. Both comparisons are reported from the same rows.
+
+    CONSTRUCTION
+    ------------
+    Computed from the per-pair rows' ROUNDED `predicted_price` and
+    `realised_price`, following `_mae`: every figure here is recomputable
+    from the rows in `summary.json` rather than resting on hidden digits.
+
+    `correlation`, `r2` and the skill scores are `None` rather than NaN where
+    they are undefined -- a single pair, a constant realised series, a
+    benchmark with zero RMSE -- because `summary.json` has to stay parseable
+    JSON and a NaN there is a consumer's crash rather than a missing value.
+
+    `sd_realised` is taken over the pairs in the subset, not over the distinct
+    delivery months, so it is the sd of exactly the numbers the RMSE above it
+    was computed against. Pooled that double-counts the overlapping months and
+    gives $2.7551 against the $2.7558 `realised_sd` takes over the 11 distinct
+    months -- a seven-ten-thousandth apart, both $2.76, and the distinction is
+    recorded rather than left to be noticed.
+    """
+    predicted = np.array([row["predicted_price"] for row in subset], dtype=float)
+    realised = np.array([row["realised_price"] for row in subset], dtype=float)
+    error = predicted - realised
+    n = len(subset)
+
+    model_rmse = float(np.sqrt(np.mean(error**2)))
+    sd_predicted = float(np.std(predicted, ddof=1)) if n > 1 else 0.0
+    sd_realised = float(np.std(realised, ddof=1)) if n > 1 else 0.0
+
+    correlation: float | None = None
+    if n > 1 and sd_predicted > 0.0 and sd_realised > 0.0:
+        correlation = round(float(np.corrcoef(predicted, realised)[0, 1]), 4)
+
+    # 1 - SSE/SST against the realised MEAN, which is what makes a negative
+    # figure mean "worse than a flat line at the mean of the thing being
+    # forecast" rather than merely "some error".
+    r2: float | None = None
+    total = float(((realised - realised.mean()) ** 2).sum())
+    if total > 0.0:
+        r2 = round(1.0 - float((error**2).sum()) / total, 4)
+
+    def rmse_of(key: str) -> float:
+        other = np.array([row[key] for row in subset], dtype=float)
+        return float(np.sqrt(np.mean((other - realised) ** 2)))
+
+    benchmarks = {
+        "persistence": rmse_of("persistence_price"),
+        "seasonal_naive": rmse_of("seasonal_naive_price"),
+        "expanding_mean": rmse_of("expanding_mean_price"),
+    }
+
+    out = {
+        "correlation": correlation,
+        "r2": r2,
+        "rmse": round(model_rmse, 4),
+        "mse": round(model_rmse**2, 4),
+        # Signed `predicted - realised`, so POSITIVE means the model priced
+        # the month above what printed. Stated in the field's own
+        # documentation because the opposite convention (`realised -
+        # predicted`) is equally common and the sign is the whole content:
+        # this model's bias is +$1.38, over-pricing, which is also the
+        # direction all 16 coverage misses point in.
+        "bias_me": round(float(error.mean()), 4),
+        "mean_predicted": round(float(predicted.mean()), 4),
+        "mean_realised": round(float(realised.mean()), 4),
+        "medae": round(float(np.median(np.abs(error))), 4),
+        "sd_predicted": round(sd_predicted, 4),
+        "sd_realised": round(sd_realised, 4),
+        # The negative R2 restated in dollars, which is the unit the MAE table
+        # is read in: an RMSE above the sd of the series being forecast is
+        # negative explanatory power by construction.
+        "rmse_above_realised_sd": bool(model_rmse > sd_realised),
+    }
+    for name, value in benchmarks.items():
+        out[f"{name}_rmse"] = round(value, 4)
+        # 1 - model/benchmark, so positive is better than the benchmark and
+        # the sign reads the same way the `beats_*` flags do.
+        out[f"rmse_skill_{name}"] = (
+            round(1.0 - model_rmse / value, 4) if value > 0.0 else None
+        )
+        out[f"beats_{name}_rmse"] = bool(model_rmse < value)
+    return out
+
+
+def _debias(rows: list[dict]) -> dict:
+    """Does removing the level bias rescue it? Measured three ways. No.
+
+    The model's errors average **+$1.3846** -- it prices these months above
+    what printed, at every horizon -- so the obvious repair is to subtract
+    that. Three versions, from the most generous to the only one a trader
+    could have run:
+
+    - **`in_sample`**: subtract the pooled bias from every prediction, using
+      the whole sample to compute it. Not a forecast; the best case by
+      construction. MAE **$2.4381**, RMSE **$2.9258**, R2 **-0.1503**.
+    - **`expanding`**: subtract the mean of the errors generated before this
+      pair, requiring `DEBIAS_MIN_HISTORY`. n=46, MAE **$2.6177**, RMSE
+      **$3.0238**, R2 **-0.2728**. This one STILL PEEKS and says so in
+      `uses_unresolved_errors`: at origin k it averages the errors of
+      forecasts for months that have not printed yet.
+    - **`point_in_time`**: subtract the mean of the errors whose delivery
+      month had already printed by the origin -- the same information set
+      `persistence_price` uses. n=45, MAE **$3.4060**, RMSE **$3.9028**, R2
+      **-1.1348**. Far worse than either, and the honest one.
+
+    WHY NONE OF THEM IS A RESCUE, AND THE BRIEF FOR THIS CHANGE HAD IT WRONG
+    ------------------------------------------------------------------------
+    The claim this function was written to check was that all three come out
+    "at or worse than the expanding mean". **That does not reproduce.** The
+    `in_sample` debias beats the expanding mean on both measures -- $2.4381
+    against $2.5060 and $2.9258 against $3.0515 -- and it is reported that
+    way rather than rounded into the argument. What disqualifies it is that
+    it is not a forecast: the correction is the mean of the errors being
+    corrected.
+
+    The reason debiasing cannot rescue this is structural and is stronger
+    than any of the six numbers above. **A debias is a location shift, so it
+    cannot change the correlation at all**: `in_sample` carries exactly the
+    +0.0613 the raw model does, to the last digit, and sd(predicted) is
+    unchanged at $1.2504. R2 improves because the bias was a pure level error
+    and **stays negative anyway, -0.1503** -- still worse than a flat line at
+    the realised mean. The two implementable variants are worse than simply
+    running the expanding mean on MAE ($2.62 and $3.41 against $2.51), and
+    the more honest the debias the worse it scores, which is the direction a
+    correction with real information in it would not go.
+
+    `expanding`'s correlation of +0.4504 is the one figure here that could be
+    mistaken for a finding. It is not the model's: the correction varies by
+    pair, so that number is the correlation of a model-plus-error-history
+    composite on a different sample of 46, and the composite is still at R2
+    -0.2728 and still loses to the expanding mean on MAE.
+    """
+    predicted = np.array([row["predicted_price"] for row in rows], dtype=float)
+    realised = np.array([row["realised_price"] for row in rows], dtype=float)
+    error = predicted - realised
+    origin = np.array([_month_ordinal(row["origin"]) for row in rows])
+    delivery = np.array([_month_ordinal(row["month"]) for row in rows])
+
+    def scored(adjusted: np.ndarray, kept: np.ndarray, peeks: bool) -> dict:
+        """One debias variant, with the R2 and the correlation beside the MAE.
+
+        The MAE and the RMSE alone would repeat the mistake this whole
+        function documents: a debias is a location shift, so the figures that
+        say whether it added information are the correlation (it cannot
+        change) and the R2 (it can, and which stays negative).
+        """
+        outcome = realised[kept]
+        # The debiased prediction, recovered from the adjusted error it was
+        # scored on: `adjusted = shifted - outcome` by construction.
+        shifted = outcome + adjusted
+        total = float(((outcome - outcome.mean()) ** 2).sum())
+        return {
+            "n": int(kept.size),
+            "mae": round(float(np.mean(np.abs(adjusted))), 4),
+            "rmse": round(float(np.sqrt(np.mean(adjusted**2))), 4),
+            "r2": (
+                round(1.0 - float((adjusted**2).sum()) / total, 4)
+                if total > 0.0
+                else None
+            ),
+            "correlation": (
+                round(float(np.corrcoef(shifted, outcome)[0, 1]), 4)
+                if shifted.std() > 0.0 and outcome.std() > 0.0
+                else None
+            ),
+            "uses_unresolved_errors": peeks,
+        }
+
+    def expanding(history) -> tuple[np.ndarray, np.ndarray]:
+        adjusted, kept = [], []
+        for i in range(len(rows)):
+            past = history(i)
+            if past.size < 1:
+                continue
+            kept.append(i)
+            adjusted.append(error[i] - float(error[past].mean()))
+        return np.array(adjusted, dtype=float), np.array(kept, dtype=int)
+
+    # Generation order -- origin, then horizon within origin -- with a floor
+    # on how many errors the correction may be built from.
+    def generated_before(i: int) -> np.ndarray:
+        past = np.arange(i)
+        return past if past.size >= DEBIAS_MIN_HISTORY else past[:0]
+
+    # The errors a forecaster AT THE ORIGIN actually had: a prior forecast is
+    # resolved once its delivery month has printed, and prices through the
+    # origin month are known (that is what `persistence_price` is).
+    def resolved_by_origin(i: int) -> np.ndarray:
+        return np.flatnonzero(delivery <= origin[i])
+
+    everything = np.arange(len(rows))
+    expanding_adjusted, expanding_kept = expanding(generated_before)
+    pit_adjusted, pit_kept = expanding(resolved_by_origin)
+    in_sample = scored(error - error.mean(), everything, True)
+    expanding_block = scored(expanding_adjusted, expanding_kept, True)
+    point_in_time = scored(pit_adjusted, pit_kept, False)
+    return {
+        "bias_removed": round(float(error.mean()), 4),
+        "min_history": DEBIAS_MIN_HISTORY,
+        "in_sample": in_sample,
+        "expanding": expanding_block,
+        "point_in_time": point_in_time,
+        "r2_stays_negative": bool(
+            in_sample["r2"] < 0.0
+            and expanding_block["r2"] < 0.0
+            and point_in_time["r2"] < 0.0
+        ),
+        "note": (
+            f"the model's errors average {error.mean():+.4f}, so removing the "
+            f"level bias is the obvious repair, and it cannot rescue this "
+            f"for a reason no single figure below carries: A DEBIAS IS A "
+            f"LOCATION SHIFT, so it cannot change the correlation at all. "
+            f"`in_sample` carries exactly the "
+            f"{in_sample['correlation']:+.4f} the raw model does and the "
+            f"same $1.25 sd(predicted). R2 improves, because the bias was a "
+            f"pure level error, and STAYS NEGATIVE in all three variants: "
+            f"{in_sample['r2']:+.4f} with hindsight, "
+            f"{expanding_block['r2']:+.4f} expanding, "
+            f"{point_in_time['r2']:+.4f} point-in-time. On MAE and RMSE the "
+            f"hindsight debias ({in_sample['mae']:.4f} / "
+            f"{in_sample['rmse']:.4f}) DOES beat the expanding mean's "
+            f"2.5060 / 3.0515 -- stated rather than rounded into the "
+            f"argument -- and it is not a forecast, since the correction is "
+            f"the mean of the errors being corrected. The two implementable "
+            f"variants are worse than just running the expanding mean on "
+            f"MAE: {expanding_block['mae']:.4f} over the errors generated so "
+            f"far (which still peeks at forecasts that have not resolved) "
+            f"and {point_in_time['mae']:.4f} over the errors whose delivery "
+            f"month had printed by the origin. The more honest the debias "
+            f"the worse it scores, which is the direction a correction with "
+            f"real information in it would not go."
+        ),
+    }
+
+
 def out_of_sample(
     panel: pd.DataFrame,
     *,
@@ -867,24 +1166,57 @@ def out_of_sample(
     the horizons that matter are 2-6 months, and horizon 1 turns out to be
     the single horizon where the free baseline wins.
 
-    WHAT IT MEASURES
-    ----------------
+    WHAT IT MEASURES: NO DEMONSTRATED FORECASTING SKILL
+    ---------------------------------------------------
     51 origin-horizon pairs over **11 distinct delivery months**, 2025-12 to
     2026-10, with no fit refusals. Per horizon, with each horizon's own `n`
-    because they are not one sample:
+    because they are not one sample, and with the correlation beside the MAE
+    because the two must not be read apart:
 
-        h    n   cover   model   persist   seasonal   exp. mean
-        1   11    0.73   $2.08     $1.76      $2.87       $2.44
-        2   10    0.70   $2.26     $2.62      $2.84       $2.56
-        3    9    0.56   $2.84     $3.54      $3.01       $2.78
-        4    8    0.62   $2.99     $4.40      $2.89       $2.83
-        5    7    0.71   $2.40     $4.46      $2.75       $2.51
-        6    6    0.83   $1.23     $3.52      $2.05       $1.68
+        h    n   cover    corr   model   persist   seasonal   exp. mean
+        1   11    0.73   +0.35   $2.08     $1.76      $2.87       $2.44
+        2   10    0.70   +0.10   $2.26     $2.62      $2.84       $2.56
+        3    9    0.56   -0.11   $2.84     $3.54      $3.01       $2.78
+        4    8    0.62   -0.26   $2.99     $4.40      $2.89       $2.83
+        5    7    0.71   -0.18   $2.40     $4.46      $2.75       $2.51
+        6    6    0.83   -0.04   $1.23     $3.52      $2.05       $1.68
 
-    Pooled: coverage 0.69, model **$2.34** against **$3.23** persistence,
-    **$2.78** seasonal naive and **$2.51** expanding mean. The model beats all
-    three pooled; it LOSES to persistence at h=1, to the expanding mean at
-    h=3 and h=4, and to the seasonal naive at h=4.
+    **The predictions carry no information about the outcomes.** Pooled
+    correlation **+0.061**, negative at four of the six horizons including
+    both horizons where the MAE margin is widest. R2 **-0.408**, worse than a
+    flat line at the realised mean. RMSE **$3.2369** against a realised sd of
+    **$2.7551**, which is negative explanatory power by construction.
+    sd(predicted) **$1.2504** against sd(realised) $2.7551, and **$0.2160**
+    at h=6, where the six forecasts span +$1.43 to +$1.94.
+
+    Pooled coverage is 0.69. The MAE is **$2.34** against **$3.23**
+    persistence, **$2.78** seasonal naive and **$2.51** expanding mean, so it
+    comes in under all three on that statistic, and per horizon it loses to
+    persistence at h=1, to the expanding mean at h=3 and h=4, and to the
+    seasonal naive at h=4.
+
+    AND THE MAE TABLE IS AN ARTEFACT OF THE NEAR-CONSTANT LEVEL
+    -----------------------------------------------------------
+    Measured, not argued: replace the model with a **single constant** equal
+    to its own mean prediction of +$0.9300 and score that on the same pairs.
+    MAE **$2.2571** -- better than the model's $2.3374 and better than all
+    three benchmarks, with no inputs, no fit and no correlation with
+    anything. `pooled.flat_line_mae` carries it.
+
+    Waha's monthly basis mean-reverts (lag-1 autocorrelation +0.69 over the
+    panel, -0.10 at lag 5), so persistence decays from $1.76 at h=1 to $4.46
+    at h=5 while a flat line does not decay at all. Beating persistence and a
+    seasonal naive at 5-6 months on a series like this is a property of those
+    benchmarks, not of the model. On RMSE -- which does not forgive the large
+    errors -- the model **LOSES to the expanding mean**, $3.2369 against
+    $3.0515, at five of the six horizons (skill -1.7%, -8.7%, -13.4%, -11.7%,
+    -4.8%, winning only h=1 at +4.5%).
+
+    It is also biased **+$1.3846**, pricing these months at +$0.9300 where
+    they averaged -$0.4546, which is the direction all 16 coverage misses
+    point in. `_debias` shows that removing it is not a repair: a location
+    shift cannot change the correlation at all, and R2 stays negative in all
+    three variants.
 
     AND THE CEILING ON READING ANY OF IT AS AN EDGE
     -----------------------------------------------
@@ -892,13 +1224,13 @@ def out_of_sample(
     **$2.76**, so a forecast knowing only the window's own mean would score
     about 0.8 x sd = **$2.20** in MAE, and the realised mean absolute
     deviation about that mean is **$2.31**. The model's $2.34 is AT that
-    level, not beneath it. It beats the three naive rules a trader could
-    actually have run and does not beat the unconditional one, on 11 delivery
-    months, which is the honest size of the claim.
+    level, not beneath it -- which is the same fact the flat-line control
+    states more sharply, since a constant is exactly a forecast that knows
+    only a level.
 
-    The apparent edge is concentrated at h=5-6 -- margins of $2.06 and $2.29
-    over persistence, where a calendar spread trades -- and those horizons
-    carry **7 and 6 pairs**.
+    The MAE margin is concentrated at h=5-6 -- $2.06 and $2.29 over
+    persistence, where a calendar spread trades -- and those horizons carry
+    **7 and 6 pairs** and correlations of **-0.18 and -0.04**.
 
     WHAT IS STILL OPTIMISTIC
     ------------------------
@@ -1161,7 +1493,14 @@ def out_of_sample(
         rng.bit_generator.state = after_first
 
     def block(subset: list[dict]) -> dict:
-        """The four MAEs, the coverage and the direction call on one subset."""
+        """The four MAEs, the diagnostics, the coverage and the direction call.
+
+        The diagnostics are not optional and are not a separate block. MAE
+        alone is what let "the model beats all three pooled" be published as
+        a result for three commits, so `_diagnostics` ships inside the same
+        dict at the same level -- a reader who reaches the MAE reaches the
+        correlation.
+        """
         inside = sum(row["inside"] for row in subset)
         mae = _mae(subset, "abs_error")
         persistence_mae = _mae(subset, "persistence_abs_error")
@@ -1175,6 +1514,11 @@ def out_of_sample(
             "coverage": round(inside / len(subset), 4),
             "passes": bool(round(inside / len(subset), 4) >= COVERAGE_THRESHOLD),
             "mae": mae,
+            # DIRECTLY BENEATH THE MAE, here and in the README table, because
+            # the two must never be read apart: the MAE is what a
+            # near-constant forecast wins and the correlation is what says it
+            # is one.
+            **_diagnostics(subset),
             "persistence_mae": persistence_mae,
             "seasonal_naive_mae": seasonal_mae,
             "seasonal_naive_n": len(subset),
@@ -1251,24 +1595,81 @@ def out_of_sample(
         f"pooled ones."
     )
     pooled["realised_sd"] = round(realised_sd, 4)
+    pooled["realised_sd_note"] = (
+        f"over the {len(delivered)} DISTINCT delivery months. `sd_realised` "
+        f"beside it is over the {len(rows)} pairs, which double-counts the "
+        f"overlapping months: ${pooled['sd_realised']:.4f} against "
+        f"${realised_sd:.4f}. Both are $2.76 and the RMSE comparison uses "
+        f"the pair-level one, so it is taken over exactly the numbers the "
+        f"RMSE was computed against."
+    )
     pooled["unconditional_mae"] = unconditional_mae
     pooled["mean_abs_deviation"] = mean_abs_deviation
     pooled["beats_unconditional"] = bool(pooled["mae"] < unconditional_mae)
+
+    # THE CONTROL THAT EXPLAINS THE MAE TABLE, and the reason it is computed
+    # here rather than described in prose: replace the model with a single
+    # constant equal to its own mean prediction and score that constant on
+    # the same pairs. It wins. A number that embarrasses the model has to be
+    # in the artefact, not only in the README.
+    flat_line = float(np.mean([row["predicted_price"] for row in rows]))
+    flat_line_mae = round(
+        float(
+            np.mean([abs(flat_line - row["realised_price"]) for row in rows])
+        ),
+        4,
+    )
+    pooled["flat_line_level"] = round(flat_line, 4)
+    pooled["flat_line_mae"] = flat_line_mae
+    pooled["flat_line_beats_model"] = bool(flat_line_mae < pooled["mae"])
+    pooled["debias"] = _debias(rows)
+    pooled["skill_note"] = (
+        f"NO DEMONSTRATED FORECASTING SKILL. The predictions carry no "
+        f"information about the outcomes: correlation with realised "
+        f"{pooled['correlation']:+.2f} over {len(rows)} pairs, NEGATIVE at "
+        f"four of the six horizons (+0.35, +0.10, -0.11, -0.26, -0.18, "
+        f"-0.04) including both horizons where the MAE margin is widest; R2 "
+        f"{pooled['r2']:+.2f}, worse than a flat line at the realised mean; "
+        f"RMSE ${pooled['rmse']:.2f} ABOVE the realised series' own sd of "
+        f"${pooled['sd_realised']:.2f}. The MAE wins over persistence and "
+        f"the seasonal naive are an artefact of the model emitting a "
+        f"NEAR-CONSTANT LEVEL -- sd(predicted) ${pooled['sd_predicted']:.2f} "
+        f"against sd(realised) ${pooled['sd_realised']:.2f}, and $0.22 at "
+        f"h=6 -- against benchmarks that are poor at long horizons on a "
+        f"mean-reverting seasonal series. Measured: a single constant at the "
+        f"model's own mean prediction of ${flat_line:+.2f} scores "
+        f"${flat_line_mae:.2f}, BETTER than the model's "
+        f"${pooled['mae']:.2f} and better than all three benchmarks, with no "
+        f"inputs and no fit. On RMSE the model LOSES to the expanding mean, "
+        f"${pooled['rmse']:.2f} against ${pooled['expanding_mean_rmse']:.2f} "
+        f"-- at five of six horizons -- which is the same rows read with the "
+        f"large errors no longer forgiven. It is also biased "
+        f"${pooled['bias_me']:+.2f}, pricing these months at "
+        f"${pooled['mean_predicted']:+.2f} where they averaged "
+        f"${pooled['mean_realised']:+.2f}, and removing that bias does not "
+        f"rescue it (see `debias`)."
+    )
     pooled["note"] = (
-        f"the model beats all three implementable naive rules POOLED -- "
-        f"${pooled['mae']:.2f} against ${pooled['persistence_mae']:.2f} for "
-        f"last month's print repeated, "
+        f"READ `skill_note` FIRST. Correlation with realised is "
+        f"{pooled['correlation']:+.2f}, R2 {pooled['r2']:+.2f} and RMSE "
+        f"${pooled['rmse']:.2f} against a realised sd of "
+        f"${pooled['sd_realised']:.2f}, so nothing below is evidence of "
+        f"skill. On MAE the model is beneath all three implementable naive "
+        f"rules POOLED -- ${pooled['mae']:.2f} against "
+        f"${pooled['persistence_mae']:.2f} for last month's print repeated, "
         f"${pooled['seasonal_naive_mae']:.2f} for the same calendar month "
         f"last year and ${pooled['expanding_mean_mae']:.2f} for the "
-        f"expanding mean of the training months -- and it does NOT beat an "
-        f"idealised unconditional forecast. Realised Waha over these "
+        f"expanding mean of the training months -- and that is a property of "
+        f"a near-constant forecast on a mean-reverting series rather than a "
+        f"verdict: the flat line at ${flat_line:+.2f} scores "
+        f"${flat_line_mae:.2f} and beats the model. It does not beat an "
+        f"idealised unconditional forecast either. Realised Waha over these "
         f"{len(delivered)} months has an sd of ${realised_sd:.2f}, so a "
         f"forecast knowing only the window's own mean would score about "
         f"0.8 x sd = ${unconditional_mae:.2f} in MAE, and the realised mean "
         f"absolute deviation about that mean is "
         f"${mean_abs_deviation:.2f}. ${pooled['mae']:.2f} is AT that level, "
-        f"not beneath it, which is the ceiling on how much this measurement "
-        f"says."
+        f"not beneath it."
     )
 
     diffs = np.array([row["vintage_diff"] for row in rows], dtype=float)
@@ -1347,36 +1748,53 @@ def out_of_sample(
         ],
         "per_pair": rows,
         "note": (
-            f"OUT OF SAMPLE AND POINT IN TIME. {len(rows)} origin-horizon "
-            f"pairs over {len(delivered)} DELIVERY MONTHS ({delivered[0]} to "
+            f"THE MODEL HAS NO DEMONSTRATED FORECASTING SKILL ON THIS "
+            f"HOLDOUT. Correlation between predicted and realised is "
+            f"{pooled['correlation']:+.2f} over {len(rows)} pairs and "
+            f"negative at four of the six horizons; R2 is "
+            f"{pooled['r2']:+.2f}, worse than a flat line at the realised "
+            f"mean; RMSE ${pooled['rmse']:.2f} is ABOVE the realised "
+            f"series' own sd of ${pooled['sd_realised']:.2f}; and "
+            f"sd(predicted) is ${pooled['sd_predicted']:.2f} against "
+            f"sd(realised) ${pooled['sd_realised']:.2f}, $0.22 at h=6. The "
+            f"model emits a near-constant level. See `pooled.skill_note`. "
+            f"ON MAE it is beneath all three implementable baselines pooled "
+            f"-- ${pooled['mae']:.2f} against "
+            f"${pooled['persistence_mae']:.2f} persistence, "
+            f"${pooled['seasonal_naive_mae']:.2f} seasonal naive and "
+            f"${pooled['expanding_mean_mae']:.2f} expanding mean -- and "
+            f"that is what a near-constant forecast does to those "
+            f"benchmarks on a mean-reverting seasonal series, not a "
+            f"verdict: a single constant at ${flat_line:+.2f} scores "
+            f"${flat_line_mae:.2f} and beats the model, and on RMSE the "
+            f"model LOSES to the expanding mean, ${pooled['rmse']:.2f} "
+            f"against ${pooled['expanding_mean_rmse']:.2f}, at five of six "
+            f"horizons. Per horizon the MAE also loses to persistence at "
+            f"h=1 ($2.08 against $1.76), to the expanding mean at h=3 and "
+            f"h=4, and to the seasonal naive at h=4. "
+            f"THE CONSTRUCTION: {len(rows)} origin-horizon pairs over "
+            f"{len(delivered)} DELIVERY MONTHS ({delivered[0]} to "
             f"{delivered[-1]}), horizons {wanted[0]}-{wanted[-1]}, "
-            f"{paths:,} paths. At each origin both fits are re-estimated on "
-            f"the months realised through it, and the utilisation the "
-            f"forecast is driven by is the STEO release published by then "
-            f"({releases[0]} through {releases[-1]}) rather than the panel's "
+            f"{paths:,} paths, out of sample and point in time. At each "
+            f"origin both fits are re-estimated on the months realised "
+            f"through it, and the utilisation the forecast is driven by is "
+            f"the STEO release published by then ({releases[0]} through "
+            f"{releases[-1]}) rather than the panel's "
             f"{congestion.STEO_RELEASE} -- the previous version of this "
             f"function used the final vintage for the month it was "
             f"forecasting, which was look-ahead, and it measured horizon 1 "
             f"alone. The point-in-time input differs from the final vintage "
             f"by {vintage['mean_abs_diff']} mean and "
-            f"{vintage['max_abs_diff']} max in utilisation. POOLED the model "
-            f"beats all three implementable baselines: MAE "
-            f"${pooled['mae']:.2f} against ${pooled['persistence_mae']:.2f} "
-            f"persistence, ${pooled['seasonal_naive_mae']:.2f} seasonal "
-            f"naive and ${pooled['expanding_mean_mae']:.2f} expanding mean. "
-            f"PER HORIZON it does not: it loses to persistence at h=1 "
-            f"($2.08 against $1.76), to the expanding mean at h=3 and h=4, "
-            f"and to the seasonal naive at h=4. The margin is concentrated "
-            f"at h=5-6, which is where a calendar spread trades, and those "
-            f"horizons carry 7 and 6 pairs. THREE BOUNDS ON READING THIS AS "
-            f"A VERDICT. The effective sample is {len(delivered)} delivery "
-            f"months, not {len(rows)} pairs, and they overlap heavily. The "
-            f"realised sd over the window is ${realised_sd:.2f}, so an "
-            f"idealised unconditional forecast scores about "
-            f"${unconditional_mae:.2f} and ${pooled['mae']:.2f} is at that "
-            f"level rather than beneath it. And the TRAINING utilisation is "
-            f"still the {congestion.STEO_RELEASE} view of the months before "
-            f"each origin -- an estimate of history, not a forecast, but a "
+            f"{vintage['max_abs_diff']} max in utilisation. THREE BOUNDS ON "
+            f"READING ANY OF IT AS A VERDICT. The effective sample is "
+            f"{len(delivered)} delivery months, not {len(rows)} pairs, and "
+            f"they overlap heavily. The realised sd over the window is "
+            f"${realised_sd:.2f}, so an idealised unconditional forecast "
+            f"scores about ${unconditional_mae:.2f} and "
+            f"${pooled['mae']:.2f} is at that level rather than beneath it. "
+            f"And the TRAINING utilisation is still the "
+            f"{congestion.STEO_RELEASE} view of the months before each "
+            f"origin -- an estimate of history, not a forecast, but a "
             f"residual optimism all the same. Coverage is "
             f"{pooled['inside']}/{len(rows)} = {pooled['coverage']:.2f} "
             f"against the {COVERAGE_THRESHOLD:.2f} bar the in-sample gate "

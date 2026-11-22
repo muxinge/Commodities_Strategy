@@ -874,6 +874,19 @@ def test_the_summary_carries_the_out_of_sample_block_beside_the_coverage_one(
     assert oos["refused_windows"] == []
     assert oos["vintage"]["mean_abs_diff"] == pytest.approx(0.0313, abs=1e-4)
     assert oos["vintage"]["training_is_point_in_time"] is False
+    # THE DIAGNOSTICS THAT MAKE THE MAE TABLE READABLE, in the file and not
+    # only in the README. Three commits published "beats all three pooled"
+    # from this block with no correlation beside it; a consumer reading the
+    # artefact has to get both or the MAE row reads as a verdict again.
+    assert pooled["correlation"] == pytest.approx(0.0613, abs=1e-4)
+    assert pooled["r2"] == pytest.approx(-0.4079, abs=1e-4)
+    assert pooled["rmse"] == pytest.approx(3.2369, abs=1e-4)
+    assert pooled["sd_predicted"] == pytest.approx(1.2504, abs=1e-4)
+    assert pooled["sd_realised"] == pytest.approx(2.7551, abs=1e-4)
+    assert pooled["rmse_above_realised_sd"] is True
+    assert pooled["beats_expanding_mean_rmse"] is False
+    for row in oos["per_horizon"]:
+        assert "correlation" in row and "r2" in row and "rmse" in row
 
 
 def test_the_validated_reason_says_the_headline_is_in_sample(summary_body):
@@ -901,6 +914,37 @@ def test_the_validated_reason_says_the_headline_is_in_sample(summary_body):
     assert "$2.34" in reason and "$2.78" in reason and "$2.51" in reason
     assert "11 DELIVERY MONTHS" in reason.upper()
     assert "$2.76" in reason and "$2.20" in reason
+
+
+def test_the_validated_reason_leads_with_no_forecasting_skill(summary_body):
+    """The second overstatement this field carried, and the more expensive one.
+
+    It published "the model beats ALL THREE pooled" as the out-of-sample
+    headline. That is arithmetically true and materially misleading: the
+    predictions correlate with the outcomes at **+0.06**, R2 is **-0.41**, and
+    the RMSE **$3.24** is above the realised series' own sd of $2.76. The MAE
+    wins are an artefact of emitting a near-constant level against benchmarks
+    that are poor at long horizons on a mean-reverting seasonal series.
+
+    So the correlation has to come FIRST in this string, and the MAE wins must
+    not be stated before it or without it. A consumer who stops reading after
+    one sentence must not come away thinking this forecasts anything."""
+    reason = summary_body["validated_reason"]
+    assert "NO DEMONSTRATED FORECASTING SKILL" in reason.upper()
+    assert "+0.06" in reason
+    assert "-0.41" in reason
+    assert "$3.24" in reason
+    assert "near-constant" in reason.lower()
+    # ORDER, which is the whole requirement: the correlation is stated before
+    # the MAE comparison, never after it, and the headline is the first thing
+    # in the field rather than a qualification three paragraphs down.
+    assert reason.upper().index("NO DEMONSTRATED FORECASTING SKILL") < 60
+    assert reason.index("+0.06") < reason.index("$3.23")
+    assert reason.index("+0.06") < reason.index("$2.34")
+    assert reason.index("+0.06") < reason.index("ARTEFACT")
+    # And the phrase that WAS the overstatement cannot come back.
+    assert "beats ALL THREE" not in reason
+    assert "beats all three" not in reason
 
 
 # --- the CLI ---------------------------------------------------------------

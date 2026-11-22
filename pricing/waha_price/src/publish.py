@@ -20,13 +20,19 @@ nothing. Both the pass and the refusal to count it are written to the file.
 That gate is also IN SAMPLE, so the file carries the holdout beside it:
 `out_of_sample` refits at each origin, drives each forecast with the STEO
 release that origin could actually read, and scores 1 to 6 months ahead --
-51 pairs over 11 delivery months, coverage 0.69 against the gate's 0.72, and
-a pooled MAE of $2.34 against $3.23 for last month's print repeated, $2.78
-for the same calendar month a year earlier and $2.51 for the expanding mean.
-Pooled the model beats all three; it loses to persistence at h=1 and to the
-expanding mean at h=3 and h=4. The CLI prints both shares for the same
-reason -- a run that announced only the passing one would be reporting
-calibration as prediction.
+51 pairs over 11 delivery months, coverage 0.69 against the gate's 0.72.
+
+**AND THE HOLDOUT'S VERDICT IS THAT THERE IS NO FORECASTING SKILL HERE.**
+Correlation between predicted and realised +0.06 pooled, negative at four of
+six horizons; R2 -0.41; RMSE $3.24 against the realised series' own sd of
+$2.76; sd(predicted) $1.25 against $2.76. Its pooled MAE of $2.34 does come
+in under $3.23 for last month's print repeated, $2.78 for the same calendar
+month a year earlier and $2.51 for the expanding mean -- and that is what a
+near-constant forecast does to those benchmarks on a mean-reverting seasonal
+series, not an edge: a flat line at the model's own average scores $2.26 and
+beats it. `VALIDATED_REASON` states the correlation before the MAE for that
+reason, and the CLI prints both coverage shares -- a run that announced only
+the passing one would be reporting calibration as prediction.
 
 THE NINE SCENARIOS ARE NOT NINE ASSUMPTIONS
 --------------------------------------------
@@ -1033,71 +1039,114 @@ def chart(
 #: a rejected model above the shipped one cannot certify the shipped one.
 #:
 #: And the 18/25 is IN SAMPLE, which this string has to say outright, because
-#: it is the number a consumer quotes. The point-in-time holdout --
-#: `backtest.out_of_sample` -- scores 0.69 coverage and a $2.34 MAE that
-#: beats all three naive rules pooled while losing to persistence at horizon
-#: 1 and to the expanding mean at horizons 3 and 4, on 11 delivery months,
-#: against a $2.76 realised sd that puts an unconditional forecast at about
-#: $2.20. The holdout does not change the verdict; it is the clearest
-#: statement of how little is being claimed.
+#: it is the number a consumer quotes.
+#:
+#: THE OUT-OF-SAMPLE HEADLINE WAS ITSELF AN OVERSTATEMENT, and correcting it
+#: is what this field is now mostly for. It published "the model beats ALL
+#: THREE naive rules pooled, $2.34 against $3.23, $2.78 and $2.51" as the
+#: prediction result. Arithmetically true; materially misleading. The
+#: predictions correlate with the outcomes at +0.061 pooled and NEGATIVELY at
+#: four of the six horizons, R2 is -0.408, and the RMSE $3.24 is above the
+#: realised series' own sd of $2.76. The MAE wins are what a near-constant
+#: forecast does to persistence and a seasonal naive at long horizons on a
+#: mean-reverting series -- measured, a single flat line at the model's own
+#: average scores $2.26 and beats the model -- and on RMSE the model loses to
+#: a running mean. So the correlation is stated BEFORE the MAE comparison
+#: here and in the README, and the MAE comparison is never stated without it.
 #:
 #: It also has to say that the EARLIER holdout figure was measured on a
 #: look-ahead input, because 6/11 = 0.55 and "$2.30 against $1.76" were
 #: published in this field and in the README and are now withdrawn.
 VALIDATED_REASON = (
-    "FALSE, and deliberately not tracking the coverage gate. The gate passes "
-    "-- 18/25 = 0.72 against a 0.70 threshold on a 90% band -- and that pass "
-    "is worth nothing as validation, because the same statistic was measured "
-    "at 18/25 for an INDEPENDENT-DAY fan (the error this model was rebuilt to "
-    "fix, which once scored 4/25 = 16%) and at 21/25 for the SEASONLESS q, "
-    "which is known wrong: it predicted -$2.41 where +$1.97 realised. "
-    "Coverage rewards vagueness, so a model that says anything could happen "
-    "scores best, and a gate that ranks a rejected model ABOVE the shipped "
-    "one cannot validate the shipped one. What the gate does establish is a "
-    "floor against a catastrophically narrow fan: the first attempt's "
+    "FALSE. THE COMPONENT HAS NO DEMONSTRATED FORECASTING SKILL, and the "
+    "point-in-time holdout is the strongest evidence for that call rather "
+    "than against it. Over 51 origin-horizon pairs the correlation between "
+    "predicted and realised is +0.06 -- indistinguishable from zero, and "
+    "NEGATIVE at four of the six horizons (+0.35, +0.10, -0.11, -0.26, "
+    "-0.18, -0.04), including both horizons where the error table looks "
+    "best. R2 is -0.41, which is worse than a flat line at the realised "
+    "mean. RMSE is $3.24 against a realised sd of $2.76, and an RMSE above "
+    "the sd of the series being forecast is negative explanatory power by "
+    "construction. THE MECHANISM IS THAT THE MODEL EMITS A NEAR-CONSTANT "
+    "LEVEL: sd(predicted) is $1.25 against sd(realised) $2.76, and $0.22 at "
+    "six months ahead, where the six forecasts span +$1.43 to +$1.94. "
+    "WHAT THE MAE TABLE SAYS, AND WHAT IT IS. Pooled MAE $2.34 against $3.23 "
+    "for last month's print repeated, $2.78 for the same calendar month a "
+    "year earlier and $2.51 for the expanding mean of the training months, "
+    "so on that one statistic the model is beneath all three. An ARTEFACT "
+    "of the near-constant level, not an edge: a single flat line at the "
+    "model's own mean prediction of +$0.93 -- no inputs, no fit, no "
+    "correlation with anything -- scores $2.26 on the same pairs, beating "
+    "the model and all three benchmarks, because Waha's monthly basis "
+    "mean-reverts (lag-1 autocorrelation +0.69, -0.10 at lag 5) so "
+    "persistence decays from $1.76 at one month to $4.46 at five while a "
+    "flat line does not decay at all. On RMSE, which does not forgive the "
+    "large errors, the model LOSES to the expanding mean -- $3.24 against "
+    "$3.05, at five of the six horizons (skill -2%, -9%, -13%, -12%, -5%). "
+    "Per horizon the MAE itself loses to persistence at h=1 ($2.08 against "
+    "$1.76), to the expanding mean at h=3 and h=4, and to the seasonal naive "
+    "at h=4. "
+    "IT IS ALSO BIASED, AND DEBIASING IS NOT A REPAIR. The model prices "
+    "these months at +$0.93 where they averaged -$0.45, a mean error of "
+    "$1.38, which is the direction all 16 coverage misses point in. A debias "
+    "is a LOCATION SHIFT and therefore cannot change the correlation at all: "
+    "removing the pooled bias with hindsight leaves +0.06 untouched and "
+    "takes R2 only to -0.15, still negative. It gives $2.44 MAE and $2.93 "
+    "RMSE -- which does beat the expanding mean, and is not a forecast, "
+    "since the correction is the mean of the errors being corrected. The two "
+    "debiases a forecaster could have run are worse than just running the "
+    "expanding mean: $2.62 over the errors generated so far and $3.41 over "
+    "the errors whose delivery month had printed by the origin. "
+    "THE CONSTRUCTION, AND A WITHDRAWAL. 51 pairs over 11 DELIVERY MONTHS "
+    "(2025-12..2026-10), horizons 1-6, no fit refusals, each origin refitting "
+    "both fits on the months realised through it and driving the forecast "
+    "with the STEO release published by then. Coverage is 35/51 = 0.69, "
+    "failing the same 0.70 bar the in-sample gate clears. The holdout figure "
+    "this field published until now -- 6/11 = 0.55 coverage and MAE $2.30 "
+    "against $1.76 -- WAS MEASURED ON A LOOK-AHEAD INPUT and is withdrawn: "
+    "it fitted the coefficients point-in-time and then predicted each month "
+    "from the nov26 STEO release's utilisation FOR THAT MONTH, near-final "
+    "data nobody had at the origin, at one horizon only. "
+    "THREE BOUNDS ON THE HOLDOUT ITSELF, in both directions. The effective "
+    "sample is 11 delivery months and not 51 pairs: they overlap, 2026-04 is "
+    "scored by five origins and missed by all five. The realised sd over the "
+    "window is $2.76, so an idealised unconditional forecast would score "
+    "about 0.8*sd = $2.20 in MAE and the realised mean absolute deviation is "
+    "$2.31. And the TRAINING utilisation is still the nov26 view of the "
+    "months before each origin: an estimate of history rather than a "
+    "forecast, a far smaller leak than the one removed, and a leak. "
+    "THE IN-SAMPLE GATE IS CALIBRATION, NOT PREDICTION. It passes -- 18/25 = "
+    "0.72 against a 0.70 threshold on a 90% band -- and that pass is worth "
+    "nothing as validation, because the same statistic was measured at 18/25 "
+    "for an INDEPENDENT-DAY fan (the error this model was rebuilt to fix, "
+    "which once scored 4/25 = 16%) and at 21/25 for the SEASONLESS q, which "
+    "is known wrong: it predicted -$2.41 where +$1.97 realised. Coverage "
+    "rewards vagueness, and a gate that ranks a rejected model ABOVE the "
+    "shipped one cannot validate the shipped one. What it does establish is "
+    "a floor against a catastrophically narrow fan: the first attempt's "
     "$1.30-wide band does fail it, at 8/25 = 0.32. Sign accuracy is 15/23 "
-    "against "
-    "persistence's 12/23 -- three months on 23 paired observations, about one "
-    "standard error -- which is ahead, not a demonstration. Both of those "
-    "numbers are IN SAMPLE: the 25 months scored are the 25 the curve and "
-    "the basis line were fitted on, and each month's own residual is one of "
-    "the 25 atoms its fan resamples, so each month is partly being asked to "
-    "contain itself. THE HEADLINE 18/25 IS THEREFORE CALIBRATION, NOT "
-    "PREDICTION, and the prediction is in the `out_of_sample` block beside "
-    "it. "
-    "A CORRECTION FIRST: the holdout figure this field published until now "
-    "-- 6/11 = 0.55 coverage and MAE $2.30 against $1.76 -- WAS MEASURED ON "
-    "A LOOK-AHEAD INPUT and is withdrawn. It fitted the coefficients "
-    "point-in-time and then predicted each month from the nov26 STEO "
-    "release's utilisation FOR THAT MONTH, which is near-final data nobody "
-    "had at the origin; it also measured one horizon only. The corrected "
-    "backtest drives each forecast with the release actually published by "
-    "the origin -- an input that differs from the final vintage by 0.0313 "
-    "mean and 0.0862 max in utilisation -- and scores 1 to 6 months ahead, "
-    "because the traded instrument is a calendar spread. "
-    "IT MEASURES: 51 origin-horizon pairs over 11 DELIVERY MONTHS "
-    "(2025-12..2026-10), no fit refusals, coverage 35/51 = 0.69 against the "
-    "same 0.70 bar the in-sample figure clears. Pooled MAE $2.34 against "
-    "$3.23 for last month's print repeated, $2.78 for the same calendar "
-    "month a year earlier and $2.51 for the expanding mean of the training "
-    "months -- the model beats ALL THREE pooled, and per horizon it LOSES to "
-    "persistence at h=1 ($2.08 against $1.76), to the expanding mean at h=3 "
-    "and h=4, and to the seasonal naive at h=4. The margin is concentrated "
-    "at h=5-6, which is where a calendar spread trades, and those horizons "
-    "carry 7 and 6 pairs. "
-    "THREE BOUNDS, ALL MEASURED. The effective sample is 11 delivery months "
-    "and not 51 pairs: they overlap, 2026-04 is scored by five origins and "
-    "missed by all five. The realised sd over the window is $2.76, so an "
-    "idealised unconditional forecast would score about 0.8*sd = $2.20 in "
-    "MAE and the realised mean absolute deviation is $2.31 -- $2.34 is AT "
-    "that level, not beneath it, so what is demonstrated is that the model "
-    "beats three naive rules a trader could have run, on 11 months, and not "
-    "that it has an edge. And the TRAINING utilisation is still the nov26 "
-    "view of the months before each origin: an estimate of history rather "
-    "than a forecast, a far smaller leak than the one removed, and a leak. "
-    "Validation would need more out-of-sample months, point-in-time training "
-    "vintages and the monthly index the basis actually settles against; we "
-    "have none of the three."
+    "against persistence's 12/23, three months on 23 paired observations and "
+    "about one standard error -- ahead, not a demonstration. Both of those "
+    "are measured in sample, on the 25 months the curve and the basis line "
+    "were fitted on, with each month's own residual one of the 25 atoms its "
+    "fan resamples, so each month is partly being asked to contain itself. "
+    "WHAT IS STILL WORTH HAVING HERE, stated without inflation. A MEASURED "
+    "CAPACITY AND SHUT-IN FLOOR: takeaway capacity from the survey, a GOR of "
+    "4.4872 Mcf/bbl observed from STEO's own Permian crude and marketed gas, "
+    "and the floor those imply at -$12.8944/MMBtu, which is an economic "
+    "bound on any extrapolation past the 82.2% observed utilisation top "
+    "rather than a fitted number. AN UNCERTAINTY BAND OF ROUGHLY THE RIGHT "
+    "WIDTH: 0.69 of months inside a nominally 0.90 band out of sample, so "
+    "too narrow at its nominal level and nowhere near the 4/25 = 16% "
+    "catastrophe it replaced -- usable as a spread of outcomes, not as a "
+    "90% interval. AND AN HONEST GATE: a backtest that reports the "
+    "statistics that make its own headline unreadable as skill, which is the "
+    "only reason the overstatement above was catchable at all. "
+    "WHAT IT IS NOT GOOD FOR is a directional or level view on Waha at any "
+    "horizon from one to six months. Validation would need out-of-sample "
+    "months in which the predictions move with the outcomes at all, "
+    "point-in-time training vintages and the monthly index the basis "
+    "actually settles against; we have none of the three."
 )
 
 
@@ -1419,28 +1468,42 @@ def _known_limits(
         f"(${OIL_NETBACK_USD_BBL:.0f}/bbl, a stated assumption). Rising GOR "
         "raises the floor toward zero -- curtailment arrives sooner rather "
         "than ever-deeper negative prices.",
-        "THE COVERAGE GATE IS IN SAMPLE, AND THE HOLDOUT'S MAE IS NO BETTER "
-        "THAN AN UNCONDITIONAL FORECAST. The 18/25 = 0.72 in `coverage` is "
-        "measured on the same 25 months the curve and the basis line were "
-        "fitted on, so it is calibration and not prediction. The point-in-"
-        "time holdout -- the `out_of_sample` block -- scores 51 pairs over "
-        "11 DELIVERY MONTHS, 2025-12..2026-10, at coverage 0.69, which fails "
-        "the same 0.70 bar. Pooled MAE $2.34 beats all three naive rules "
-        "($3.23 persistence, $2.78 same month last year, $2.51 expanding "
-        "mean) and per horizon it LOSES to persistence at h=1, to the "
-        "expanding mean at h=3 and h=4 and to the seasonal naive at h=4. "
-        "Realised sd over the window is $2.76, so an idealised unconditional "
-        "forecast scores about $2.20 and the realised mean absolute "
-        "deviation is $2.31: $2.34 is AT that level, not beneath it. The "
-        "margin over persistence is concentrated at h=5-6, where a calendar "
-        "spread trades, on 7 and 6 pairs. The curve is also not one model "
-        "across the origins -- the utilisation slope swings 4.7x, 19.55 to "
-        "92.12 -- so the fitted parameters above are one draw from a spread "
-        "this panel does not pin down. The EARLIER version of this entry "
-        "published 6/11 = 0.55 and $2.30 against $1.76 from a backtest whose "
-        "forecast input was the nov26 release's utilisation for the month "
-        "being forecast, i.e. look-ahead, at one horizon; those figures are "
-        "withdrawn. What remains optimistic here: the TRAINING utilisation "
+        "THERE IS NO DEMONSTRATED FORECASTING SKILL, AND THE COVERAGE GATE "
+        "IS IN SAMPLE. The point-in-time holdout -- the `out_of_sample` "
+        "block -- scores 51 pairs over 11 DELIVERY MONTHS, 2025-12..2026-10, "
+        "and the predictions carry no information about the outcomes: "
+        "correlation with realised +0.06 pooled and NEGATIVE at four of six "
+        "horizons (+0.35, +0.10, -0.11, -0.26, -0.18, -0.04), R2 -0.41, and "
+        "RMSE $3.24 above the realised series' own sd of $2.76. The model "
+        "emits a near-constant level: sd(predicted) $1.25 against "
+        "sd(realised) $2.76, and $0.22 at six months out. Pooled MAE $2.34 "
+        "does come in under all three naive rules ($3.23 persistence, $2.78 "
+        "same month last year, $2.51 expanding mean) AND THAT IS AN ARTEFACT "
+        "OF THE NEAR-CONSTANT LEVEL -- a single flat line at the model's own "
+        "average of +$0.93 scores $2.26 on the same pairs and beats both the "
+        "model and all three benchmarks, because the series mean-reverts and "
+        "persistence decays from $1.76 at one month to $4.46 at five. On "
+        "RMSE the model LOSES to the expanding mean, $3.24 against $3.05, at "
+        "five of six horizons; per horizon the MAE loses to persistence at "
+        "h=1, to the expanding mean at h=3 and h=4 and to the seasonal naive "
+        "at h=4. It is biased $1.38 (pricing +$0.93 where reality averaged "
+        "-$0.45) and debiasing cannot help, since a location shift leaves "
+        "the correlation at +0.06 and R2 negative. Coverage is 0.69, failing "
+        "the same 0.70 bar the in-sample 18/25 = 0.72 clears -- and that "
+        "18/25 is measured on the same 25 months the curve and the basis "
+        "line were fitted on, so it is calibration, not prediction. "
+        "Realised sd over the window is $2.76, so even an idealised "
+        "unconditional forecast scores about $2.20 and the realised mean "
+        "absolute deviation is $2.31. The curve is also not one model across "
+        "the origins -- the utilisation slope swings 4.7x, 19.55 to 92.12 -- "
+        "so the fitted parameters above are one draw from a spread this "
+        "panel does not pin down. TWO EARLIER VERSIONS OF THIS ENTRY ARE "
+        "WITHDRAWN BY NUMBER: 6/11 = 0.55 and $2.30 against $1.76, from a "
+        "backtest whose forecast input was the nov26 release's utilisation "
+        "for the month being forecast, i.e. look-ahead, at one horizon; and "
+        "the claim that the corrected $2.34 'beats all three naive rules', "
+        "which is arithmetically true and was published with no correlation "
+        "beside it. What remains optimistic here: the TRAINING utilisation "
         "is still the nov26 view of the months before each origin, and the "
         "magnitude comparison carries a flat $3.00 Henry Hub where the two "
         "price-based baselines inherit the realised one, which cannot be "
@@ -1487,10 +1550,19 @@ def write_summary(
     = 0.72 fitting on all 25 months and scoring all 25, against 0.69
     refitting at each origin, driving each forecast with the STEO release
     that origin could read, and scoring 1 to 6 months ahead -- which fails
-    the same 0.70 bar. The holdout also carries the magnitude the gate
-    refuses to report in sample, against the three baselines that make it
-    readable: $2.34 against $3.23, $2.78 and $2.51, pooled over 11 delivery
-    months.
+    the same 0.70 bar.
+
+    **And that the holdout shows NO FORECASTING SKILL, which is the strongest
+    evidence in the file for the line above.** It carries the magnitude the
+    gate refuses to report in sample, and it carries the diagnostics that
+    make that magnitude readable: correlation with realised +0.06 and
+    negative at four of six horizons, R2 -0.41, RMSE $3.24 above the realised
+    sd of $2.76, sd(predicted) $1.25. Its MAE of $2.34 against $3.23, $2.78
+    and $2.51 is reported BENEATH the correlation and never without it,
+    because a flat line at the model's own average scores $2.26 and beats it
+    -- the MAE table is what a near-constant forecast does to those
+    benchmarks, and MAE alone is what let it be published as a result for
+    three commits.
 
     **That every forecast month is an extrapolation.** The congestion slope is
     identified over 72.7-82.2% non-summer utilisation and the forecast rides
@@ -1967,12 +2039,17 @@ def _main() -> None:
         f"{'PASSES' if pooled['passes'] else 'FAILS'} at "
         f"{pooled['inside']}/{pooled['pairs']} = {pooled['coverage']:.2f} "
         f"over {pooled['delivery_months']} delivery months at horizons "
-        f"{holdout['horizons'][0]}-{holdout['horizons'][-1]}, MAE "
+        f"{holdout['horizons'][0]}-{holdout['horizons'][-1]}; NO "
+        f"DEMONSTRATED FORECASTING SKILL -- corr(predicted, realised) "
+        f"{pooled['correlation']:+.2f}, R2 {pooled['r2']:+.2f}, RMSE "
+        f"${pooled['rmse']:.2f} against a ${pooled['sd_realised']:.2f} "
+        f"realised sd, sd(predicted) ${pooled['sd_predicted']:.2f}; MAE "
         f"${pooled['mae']:.2f} against ${pooled['persistence_mae']:.2f} "
         f"persistence / ${pooled['seasonal_naive_mae']:.2f} seasonal naive / "
-        f"${pooled['expanding_mean_mae']:.2f} expanding mean on a "
-        f"${pooled['realised_sd']:.2f} realised sd; loses to persistence at "
-        f"h=1 and to the expanding mean at h=3 and h=4; "
+        f"${pooled['expanding_mean_mae']:.2f} expanding mean, which a flat "
+        f"line at +${pooled['flat_line_level']:.2f} beats at "
+        f"${pooled['flat_line_mae']:.2f}; loses to the expanding mean on "
+        f"RMSE (${pooled['expanding_mean_rmse']:.2f}); "
         f"validated={body['validated']} (neither gate is validation -- see "
         f"summary.json)"
     )

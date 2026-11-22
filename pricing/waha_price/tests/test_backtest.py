@@ -699,6 +699,300 @@ def test_the_pooled_mae_is_at_the_unconditional_benchmark_not_beneath_it(oos):
     assert pooled["beats_unconditional"] is False
 
 
+# --- the MAE table was the overstatement, and these are the diagnostics that
+# --- make it readable ------------------------------------------------------
+# For three commits this component published "pooled the model beats all three
+# naive benchmarks, $2.34 against $3.23, $2.78 and $2.51" as its out-of-sample
+# result. That is arithmetically true and it is materially misleading, because
+# the predictions carry no information about the outcomes: pooled correlation
+# +0.06, R2 -0.41, RMSE above the realised series' own standard deviation, and
+# a predicted level whose spread is a sixth of the realised one.
+#
+# Nothing below is a new measurement of the model. Every one of these numbers
+# was computable from the `per_pair` rows the whole time and none of them was
+# reported, which is exactly how MAE alone came to be the headline. They ship
+# in the result permanently so that a future version cannot reclaim an edge by
+# reporting the one statistic a near-constant forecast happens to win.
+
+
+def test_the_prediction_carries_no_information_about_the_outcome(oos):
+    """THE FINDING, and the reason this section exists.
+
+    Pooled correlation between predicted and realised is **+0.0613** on 51
+    pairs -- indistinguishable from zero -- and R2 is **-0.4079**, which is
+    worse than a flat line at the realised mean. Per horizon the correlation
+    is NEGATIVE at four of the six: +0.3530, +0.1026, -0.1059, -0.2641,
+    -0.1773, -0.0384.
+
+    Read that against the MAE table and the point is unavoidable. The two
+    horizons where the MAE margin over persistence is widest -- h=5 at $2.06
+    and h=6 at $2.29 -- are both horizons where the correlation is negative.
+    The apparent edge is not the model tracking anything.
+
+    Pinned as values, not as inequalities. `correlation < 0.5` would have been
+    satisfied by every version of this function ever written, and an
+    inequality that cannot fail is what let the MAE table stand alone."""
+    pooled = oos["pooled"]
+    assert pooled["correlation"] == pytest.approx(0.0613, abs=1e-4)
+    assert pooled["correlation"] < 0.10
+    assert pooled["r2"] == pytest.approx(-0.4079, abs=1e-4)
+    assert pooled["r2"] < 0.0
+    per = {row["horizon"]: row for row in oos["per_horizon"]}
+    assert [per[h]["correlation"] for h in range(1, 7)] == [
+        pytest.approx(x, abs=1e-4)
+        for x in (0.3530, 0.1026, -0.1059, -0.2641, -0.1773, -0.0384)
+    ]
+    assert sum(per[h]["correlation"] < 0.0 for h in range(1, 7)) == 4
+    # Every horizon's R2 is negative too, so the pooled figure is not one bad
+    # horizon dragging five good ones down.
+    assert all(per[h]["r2"] < 0.0 for h in range(1, 7))
+    # And the two widest MAE margins sit on negative correlations.
+    margins = {h: per[h]["persistence_mae"] - per[h]["mae"] for h in range(1, 7)}
+    for h in sorted(margins, key=margins.get)[-2:]:
+        assert per[h]["correlation"] < 0.0, h
+
+
+def test_the_rmse_exceeds_the_realised_series_own_standard_deviation(oos):
+    """A forecast whose RMSE is larger than the sd of the thing it forecasts
+    has negative explanatory power by construction, and this one's is:
+    **$3.2369 against $2.7551**.
+
+    This is the same fact as the negative R2 stated in dollars, and it is
+    stated in dollars because that is the unit the MAE table is read in."""
+    pooled = oos["pooled"]
+    assert pooled["rmse"] == pytest.approx(3.2369, abs=1e-4)
+    assert pooled["mse"] == pytest.approx(10.4774, abs=1e-3)
+    assert pooled["sd_realised"] == pytest.approx(2.7551, abs=1e-4)
+    assert pooled["rmse"] > pooled["sd_realised"]
+    assert pooled["rmse_above_realised_sd"] is True
+    # The MAE is BELOW the same sd, which is the whole asymmetry: MAE forgives
+    # the large errors that RMSE does not, and this model's errors are
+    # concentrated in the three deep months it priced $4-5 too high.
+    assert pooled["mae"] < pooled["sd_realised"]
+
+
+def test_the_model_loses_to_the_expanding_mean_on_rmse(oos):
+    """On MAE the model beats the expanding mean, $2.3374 against $2.5060. On
+    RMSE it LOSES to it, **$3.2369 against $3.0515** -- a skill score of
+    **-6.1%** -- and it loses at five of the six horizons: -1.7%, -8.7%,
+    -13.4%, -11.7%, -4.8%, winning only h=1 at +4.5%.
+
+    A running mean of the months realised so far is the cheapest forecast in
+    this file. Being beaten by it on the error measure that penalises the big
+    misses is the comparison the MAE row was hiding."""
+    pooled = oos["pooled"]
+    assert pooled["expanding_mean_rmse"] == pytest.approx(3.0515, abs=1e-4)
+    assert pooled["rmse"] > pooled["expanding_mean_rmse"]
+    assert pooled["beats_expanding_mean_rmse"] is False
+    assert pooled["rmse_skill_expanding_mean"] == pytest.approx(-0.0608, abs=1e-4)
+    # And on MAE it beats the same baseline, which is the contradiction that
+    # has to be visible in one place or the MAE row reads as a verdict.
+    assert pooled["beats_expanding_mean"] is True
+    per = {row["horizon"]: row for row in oos["per_horizon"]}
+    assert [per[h]["rmse_skill_expanding_mean"] for h in range(1, 7)] == [
+        pytest.approx(x, abs=1e-4)
+        for x in (0.0448, -0.0172, -0.0868, -0.1337, -0.1166, -0.0481)
+    ]
+    assert sum(per[h]["rmse_skill_expanding_mean"] < 0.0 for h in range(1, 7)) == 5
+    # The other two skill scores are positive pooled, and they are reported
+    # beside the RMSEs they are computed from so a reader is never handed a
+    # ratio with no levels under it.
+    assert pooled["rmse_skill_persistence"] == pytest.approx(0.1865, abs=1e-4)
+    assert pooled["rmse_skill_seasonal_naive"] == pytest.approx(0.0339, abs=1e-4)
+    assert pooled["persistence_rmse"] == pytest.approx(3.9791, abs=1e-4)
+    assert pooled["seasonal_naive_rmse"] == pytest.approx(3.3505, abs=1e-4)
+
+
+def test_the_predicted_level_is_very_nearly_a_constant(oos):
+    """sd(predicted) is **$1.2504** against sd(realised) **$2.7551** -- under
+    half -- and at horizon 6 it is **$0.2160**, where the six predictions span
+    +$1.433 to +$1.942. The model barely moves.
+
+    This is the mechanism behind every number above. A forecast that is almost
+    a constant cannot correlate with anything, which is the +0.06; it cannot
+    reach the deep months, which is the negative R2 and the RMSE above the
+    series' own sd; and it beats a benchmark that moves a lot and wrongly,
+    which is the MAE table."""
+    pooled = oos["pooled"]
+    assert pooled["sd_predicted"] == pytest.approx(1.2504, abs=1e-4)
+    assert pooled["sd_realised"] == pytest.approx(2.7551, abs=1e-4)
+    assert pooled["sd_predicted"] < 0.5 * pooled["sd_realised"]
+    per = {row["horizon"]: row for row in oos["per_horizon"]}
+    assert per[6]["sd_predicted"] == pytest.approx(0.2160, abs=1e-4)
+    assert [per[h]["sd_predicted"] for h in range(1, 7)] == [
+        pytest.approx(x, abs=1e-4)
+        for x in (1.6807, 1.1166, 1.1887, 1.3880, 1.1133, 0.2160)
+    ]
+    # Every horizon's predicted spread is under its realised one, and five of
+    # the six are under half.
+    assert all(per[h]["sd_predicted"] < per[h]["sd_realised"] for h in range(1, 7))
+    at_six = [row for row in oos["per_pair"] if row["horizon"] == 6]
+    assert min(row["predicted_price"] for row in at_six) == pytest.approx(1.433, abs=1e-3)
+    assert max(row["predicted_price"] for row in at_six) == pytest.approx(1.942, abs=1e-3)
+
+
+def test_the_whole_apparent_edge_is_a_flat_line_beating_persistence(oos):
+    """The explanation, measured rather than argued.
+
+    Replace the model with a SINGLE CONSTANT equal to its own mean prediction,
+    +$0.9300, and score that constant on the same 51 pairs: MAE **$2.2571**,
+    which is BETTER than the model's $2.3374 and better than all three naive
+    benchmarks. The constant has no inputs, no fit and no correlation with
+    anything.
+
+    That is the whole of the apparent edge. Waha's monthly basis mean-reverts
+    -- lag-1 autocorrelation +0.69 over the panel, +(-0.10) at lag 5 and
+    -0.02 at lag 6 -- so persistence decays from $1.76 at h=1 to $4.46 at h=5
+    while a flat line does not decay at all. Beating persistence at 5-6 months
+    on a mean-reverting seasonal series is a property of the benchmark, not of
+    the model."""
+    pooled = oos["pooled"]
+    assert pooled["flat_line_mae"] == pytest.approx(2.2571, abs=1e-4)
+    assert pooled["flat_line_beats_model"] is True
+    assert pooled["flat_line_mae"] < pooled["mae"]
+    assert pooled["flat_line_mae"] < pooled["persistence_mae"]
+    assert pooled["flat_line_mae"] < pooled["seasonal_naive_mae"]
+    assert pooled["flat_line_mae"] < pooled["expanding_mean_mae"]
+    # Recomputable from the rows in front of the reader, which is the house
+    # rule for every headline in this file.
+    rows = oos["per_pair"]
+    constant = np.mean([row["predicted_price"] for row in rows])
+    assert constant == pytest.approx(0.9300, abs=1e-4)
+    by_hand = np.mean(
+        [abs(constant - row["realised_price"]) for row in rows]
+    )
+    assert pooled["flat_line_mae"] == pytest.approx(by_hand, abs=1e-4)
+    # Persistence decaying with horizon is the other half of the mechanism.
+    per = {row["horizon"]: row for row in oos["per_horizon"]}
+    assert per[1]["persistence_mae"] == pytest.approx(1.7648, abs=1e-4)
+    assert per[5]["persistence_mae"] == pytest.approx(4.4557, abs=1e-4)
+    assert per[1]["persistence_mae"] < per[5]["persistence_mae"]
+
+
+def test_the_model_priced_every_horizon_above_what_printed(oos):
+    """A bias of **$1.3846**: the model averages **+$0.9300** where these
+    months averaged **-$0.4546**. Signed `predicted - realised`, so a positive
+    figure means the model priced the month ABOVE the print -- which is also
+    what all 16 coverage misses are.
+
+    The bias is positive at every horizon, $0.97 to $1.80, so it is a level
+    error rather than one stretch of the panel."""
+    pooled = oos["pooled"]
+    assert pooled["bias_me"] == pytest.approx(1.3846, abs=1e-4)
+    assert pooled["mean_predicted"] == pytest.approx(0.9300, abs=1e-4)
+    assert pooled["mean_realised"] == pytest.approx(-0.4546, abs=1e-4)
+    assert pooled["bias_me"] == pytest.approx(
+        pooled["mean_predicted"] - pooled["mean_realised"], abs=1e-4
+    )
+    assert pooled["medae"] == pytest.approx(1.3374, abs=1e-4)
+    per = {row["horizon"]: row for row in oos["per_horizon"]}
+    assert all(per[h]["bias_me"] > 0.9 for h in range(1, 7))
+    assert [per[h]["bias_me"] for h in range(1, 7)] == [
+        pytest.approx(x, abs=1e-4)
+        for x in (1.0764, 1.3479, 1.8040, 1.6051, 1.4832, 0.9727)
+    ]
+    # The same direction the coverage misses point in: all 16 are the model
+    # pricing a month above what printed.
+    assert len(oos["misses"]) == 16
+
+
+def test_removing_the_bias_does_not_rescue_it(oos):
+    """The obvious repair, measured three ways, and none of them produces a
+    model worth having -- for a reason that is structural rather than a close
+    scoreboard.
+
+    **A debias is a location shift, so it cannot change the correlation at
+    all.** The hindsight debias carries exactly the raw model's +0.0613 and
+    exactly its $1.2504 sd(predicted). R2 improves, because the bias was a
+    pure level error, and stays NEGATIVE in all three variants: **-0.1503**
+    with hindsight, **-0.2728** expanding, **-1.1348** point-in-time. There
+    is no debias that puts information into a near-constant forecast.
+
+    TWO FIGURES THE BRIEF FOR THIS CHANGE GOT WRONG, AND THE MEASUREMENT
+    STANDS
+
+    The brief said both debiases come out "at or worse than the expanding
+    mean". They do not. The **hindsight** debias is $2.4381 / $2.9258 against
+    the expanding mean's $2.5060 / $3.0515, which beats it on BOTH -- and
+    it is not a forecast, because the correction is the mean of the errors it
+    is correcting. The **expanding** debias ($2.6177 / $3.0238) is worse on
+    MAE and a hair better on RMSE, not worse on both. Pinned as measured.
+
+    What does hold is the comparison that matters: the two debiases a
+    forecaster could actually have run are worse than simply running the
+    expanding mean on MAE -- $2.62 and $3.41 against $2.51 -- and the more
+    honest the debias, the worse it scores."""
+    pooled = oos["pooled"]
+    debias = pooled["debias"]
+    assert debias["bias_removed"] == pytest.approx(1.3846, abs=1e-4)
+    assert debias["min_history"] == 5
+    assert debias["in_sample"]["n"] == 51
+    assert debias["in_sample"]["mae"] == pytest.approx(2.4381, abs=1e-4)
+    assert debias["in_sample"]["rmse"] == pytest.approx(2.9258, abs=1e-4)
+    assert debias["expanding"]["n"] == 46
+    assert debias["expanding"]["mae"] == pytest.approx(2.6177, abs=1e-4)
+    assert debias["expanding"]["rmse"] == pytest.approx(3.0238, abs=1e-4)
+    assert debias["point_in_time"]["n"] == 45
+    assert debias["point_in_time"]["mae"] == pytest.approx(3.4060, abs=1e-4)
+    assert debias["point_in_time"]["rmse"] == pytest.approx(3.9028, abs=1e-4)
+    # THE STRUCTURAL POINT: a location shift leaves the correlation alone, so
+    # the hindsight debias is the same model with the same +0.06.
+    assert debias["in_sample"]["correlation"] == pytest.approx(
+        pooled["correlation"], abs=1e-4
+    )
+    # And no variant reaches a positive R2.
+    assert debias["in_sample"]["r2"] == pytest.approx(-0.1503, abs=1e-4)
+    assert debias["expanding"]["r2"] == pytest.approx(-0.2728, abs=1e-4)
+    assert debias["point_in_time"]["r2"] == pytest.approx(-1.1348, abs=1e-4)
+    assert debias["r2_stays_negative"] is True
+    # The hindsight variant DOES beat the expanding mean, and the artefact
+    # says so rather than rounding it into the argument. It is excluded on
+    # what it is, not on where it scored.
+    assert debias["in_sample"]["mae"] < pooled["expanding_mean_mae"]
+    assert debias["in_sample"]["rmse"] < pooled["expanding_mean_rmse"]
+    assert debias["in_sample"]["uses_unresolved_errors"] is True
+    # The two a forecaster could have run lose to the expanding mean on MAE.
+    assert debias["expanding"]["mae"] > pooled["expanding_mean_mae"]
+    assert debias["point_in_time"]["mae"] > pooled["expanding_mean_mae"]
+    assert debias["expanding"]["uses_unresolved_errors"] is True
+    assert debias["point_in_time"]["uses_unresolved_errors"] is False
+    # The note has to carry the correction that was NOT in the brief.
+    assert "LOCATION SHIFT" in debias["note"].upper()
+    assert "DOES beat" in debias["note"]
+
+
+def test_every_diagnostic_ships_per_horizon_and_pooled(oos):
+    """MAE alone is what allowed the overstatement, so these ship ALONGSIDE it
+    permanently and at every level the MAE is reported at.
+
+    A reader who reaches the per-horizon table and not the pooled block, or
+    the pooled block and not the table, has to be handed the correlation
+    either way."""
+    keys = (
+        "mae", "correlation", "r2", "rmse", "mse", "bias_me", "medae",
+        "sd_predicted", "sd_realised", "mean_predicted", "mean_realised",
+        "persistence_rmse", "seasonal_naive_rmse", "expanding_mean_rmse",
+        "rmse_skill_persistence", "rmse_skill_seasonal_naive",
+        "rmse_skill_expanding_mean", "beats_persistence_rmse",
+        "beats_seasonal_naive_rmse", "beats_expanding_mean_rmse",
+        "rmse_above_realised_sd",
+    )
+    for row in oos["per_horizon"]:
+        for key in keys:
+            assert key in row, (row["horizon"], key)
+    for key in keys:
+        assert key in oos["pooled"], key
+    # And the headline note states the correlation. A consumer who reads one
+    # string out of this block reads that one.
+    note = oos["note"]
+    assert "+0.06" in note
+    assert "-0.41" in note or "R2" in note
+    assert "no demonstrated forecasting skill" in note.lower()
+    skill = oos["pooled"]["skill_note"]
+    assert "near-constant" in skill.lower()
+    assert "+0.06" in skill
+
+
 def test_coverage_is_reported_per_horizon_and_pooled(oos):
     """8/11, 7/10, 5/9, 5/8, 5/7, 5/6 -- 35 of 51 pooled, 0.69 against the
     0.70 bar the in-sample gate clears at 18/25. Pinned as counts: a `share <
