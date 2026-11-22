@@ -159,8 +159,28 @@ COVERAGE_THRESHOLD = 0.70
 
 #: How close two recovered Henry Hub references must be to count as the same
 #: scalar. The recovery is exact arithmetic on the fit's own residuals, so the
-#: only spread it should ever show is float noise.
+#: only spread it should ever show is float noise. It is also the check that
+#: catches a panel the fit was not fitted on: mismatched months pair each
+#: price with another month's residual, and a reordered panel's recovered
+#: reference spans -$0.82 to +$6.39 instead of sitting on $3.00.
 REFERENCE_TOL = 1e-9
+
+#: Relative tolerance on the fitted line's own first-order condition,
+#: `share . residual = 0`, which holds for any least-squares fit and is
+#: therefore a property this panel must still have if it is the panel the fit
+#: was built from. Measured: 1.1e-14 on the true panel against a median 0.14
+#: over 20,000 random reorderings, with the smallest of those 1.35e-6 -- so
+#: 1e-9 sits six orders above the float noise and three below anything a
+#: reordering produced.
+#:
+#: It has one blind spot, and that is why it is not the only check. Swapping
+#: two months with the SAME binding share leaves the dot product unchanged to
+#: the last bit, and ten of these 25 months printed no negative day at all.
+#: Those months still carry different prices and different residuals, so the
+#: swap is caught by `REFERENCE_TOL` instead. Neither check is a fingerprint;
+#: the stronger fix is for `BasisFit` to record the panel it was fitted on,
+#: which lives in `price.py` and not here.
+FIT_TOL = 1e-9
 
 
 def _month_labels(panel: pd.DataFrame) -> list[str]:
@@ -173,7 +193,11 @@ def _month_labels(panel: pd.DataFrame) -> list[str]:
     return [str(pd.Period(m, freq="M")) for m in panel["month"]]
 
 
-def _hh_reference(panel: pd.DataFrame, basisfit: BasisFit) -> np.ndarray:
+def _hh_reference(
+    panel: pd.DataFrame,
+    basisfit: BasisFit,
+    hh_reference: float | np.ndarray | None = None,
+) -> np.ndarray:
     """Recover the Henry Hub level each month's basis was taken against.
 
     `fit_basis` does not store its `hh_reference`, and the gate needs it: the
@@ -187,10 +211,31 @@ def _hh_reference(panel: pd.DataFrame, basisfit: BasisFit) -> np.ndarray:
 
         reference = price - intercept - slope*share - residual
 
-    month by month, which also means a per-month reference is recovered as
-    the per-month series it was. The one thing this cannot survive is being
-    handed a different panel than the fit was built on, so that is refused
-    rather than silently producing a reference made of mismatched months.
+    month by month. Pass `hh_reference` to skip the recovery -- the right
+    thing to do once a per-month Henry Hub history is wired in, since a
+    stated series beats an inferred one.
+
+    THE PANEL IS CHECKED, AND IT HAS TO BE
+    ---------------------------------------
+    Every month of the recovery pairs a price with a residual by position, so
+    a panel the fit was not built from pairs each month with somebody else's
+    residual. That does not fail loudly: it quietly recentres each fan on a
+    different Henry Hub, and a reordered panel scores **0.80 against the
+    honest 0.72**. A gate that scores better on a corrupted input is worse
+    than no gate, so three things are checked:
+
+    - the length, which catches a truncated panel;
+    - `share . residual = 0`, the fitted line's own first-order condition,
+      which catches a reordering or a substitution (see `FIT_TOL`);
+    - that the recovered reference is a constant, which catches the swaps the
+      dot product is blind to -- two months with the same binding share.
+
+    The last is why `hh_reference` exists as a parameter rather than being
+    recovered unconditionally: a genuine per-month reference cannot be told
+    apart from a corrupted recovery, so it must be stated rather than
+    inferred. None of this is a fingerprint. A panel with the same shares and
+    different prices would still pass, and the real fix -- `BasisFit`
+    recording the panel it was fitted on -- belongs in `price.py`.
     """
     if basisfit.residuals.size != len(panel) or basisfit.n != len(panel):
         raise ValueError(
@@ -200,8 +245,48 @@ def _hh_reference(panel: pd.DataFrame, basisfit: BasisFit) -> np.ndarray:
             f"month, so a panel the fit was not fitted on would be scored "
             f"against a reference assembled from the wrong months."
         )
-    fitted = basisfit.intercept + basisfit.slope * panel["share"].to_numpy(float)
-    return panel["price"].to_numpy(float) - fitted - basisfit.residuals
+
+    share = panel["share"].to_numpy(float)
+    residuals = basisfit.residuals
+    drift = abs(float(share @ residuals))
+    scale = max(float(np.abs(share * residuals).sum()), 1.0)
+    if drift > FIT_TOL * scale:
+        raise ValueError(
+            f"this panel's binding shares are not orthogonal to the basis "
+            f"fit's residuals: share . residual = {drift:.3e} against a "
+            f"scale of {scale:.3f}, where any least-squares fit leaves zero. "
+            f"The months are in a different order than the fit was fitted "
+            f"on, or they are different months, and either way each price "
+            f"would be paired with another month's residual and scored "
+            f"against a Henry Hub level it never traded at."
+        )
+
+    if hh_reference is not None:
+        stated = np.asarray(hh_reference, dtype=float)
+        if stated.ndim == 0:
+            return np.full(len(panel), float(stated))
+        if stated.ndim != 1 or stated.size != len(panel):
+            raise ValueError(
+                f"hh_reference has shape {stated.shape}, which is neither a "
+                f"scalar nor one value per each of the {len(panel)} panel "
+                f"months."
+            )
+        return stated
+
+    fitted = basisfit.intercept + basisfit.slope * share
+    recovered = panel["price"].to_numpy(float) - fitted - residuals
+    spread = float(recovered.max() - recovered.min())
+    if spread > REFERENCE_TOL:
+        raise ValueError(
+            f"the Henry Hub reference recovered from this panel is not a "
+            f"constant: it spans {recovered.min():+.4f} to "
+            f"{recovered.max():+.4f}, a spread of {spread:.4f}. Either the "
+            f"basis was fitted on a per-month reference, in which case pass "
+            f"it as `hh_reference` so it is stated rather than inferred, or "
+            f"this is not the panel the fit was fitted on and its months are "
+            f"being paired with the wrong residuals."
+        )
+    return recovered
 
 
 def coverage(
@@ -214,6 +299,7 @@ def coverage(
     paths: int = PATHS,
     overdispersion: float = OVERDISPERSION,
     threshold: float = COVERAGE_THRESHOLD,
+    hh_reference: float | np.ndarray | None = None,
 ) -> dict:
     """Does the realised monthly mean fall inside the central `band`?
 
@@ -251,7 +337,7 @@ def coverage(
             f"percentiles to take."
         )
 
-    reference = _hh_reference(panel, basisfit)
+    reference = _hh_reference(panel, basisfit, hh_reference)
     tail = (100.0 - float(band)) / 2.0
     labels = _month_labels(panel)
 
@@ -339,6 +425,8 @@ def sign_accuracy(
     panel: pd.DataFrame,
     qfit: QFit,
     basisfit: BasisFit,
+    *,
+    hh_reference: float | np.ndarray | None = None,
 ) -> dict:
     """Does the model call the month-on-month direction better than momentum?
 
@@ -376,7 +464,7 @@ def sign_accuracy(
             f"before it, so three months is the minimum."
         )
 
-    reference = _hh_reference(panel, basisfit)
+    reference = _hh_reference(panel, basisfit, hh_reference)
     realised = panel["price"].to_numpy(float) - reference
     expected = basisfit.intercept + basisfit.slope * np.array(
         [
@@ -395,6 +483,10 @@ def sign_accuracy(
     d_model = np.diff(expected)
     d_real = np.diff(realised)
 
+    # `d[i]` is the move from month `i` into month `i + 1`, so a scored index
+    # names its ORIGIN and the month whose direction was actually called is
+    # `i + 1`. The `window` below reports the latter; reporting the origins
+    # would name a span a month short at both ends of what was scored.
     scored: list[int] = [i for i in range(1, len(step)) if step[i] and step[i - 1]]
     correct = 0
     persistence_correct = 0
@@ -429,7 +521,11 @@ def sign_accuracy(
         "beats_persistence": bool(share > persistence_share),
         "horizon_months": 1,
         "model_ties": ties,
-        "window": f"{labels[scored[0]]}..{labels[scored[-1]]}" if scored else "",
+        # The months the direction was called FOR, not the months it was
+        # measured from: a change is a claim about where the basis lands.
+        "window": (
+            f"{labels[scored[0] + 1]}..{labels[scored[-1] + 1]}" if scored else ""
+        ),
         "note": (
             f"the model is ahead by {correct - persistence_correct} month(s) "
             f"of {n}, which on a sample this size is about one standard "

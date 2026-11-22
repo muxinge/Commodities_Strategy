@@ -29,6 +29,7 @@ sample it is a member of.
 import dataclasses
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from backtest import COVERAGE_BAND, COVERAGE_THRESHOLD, coverage, sign_accuracy
@@ -85,8 +86,11 @@ def test_sign_accuracy_is_scored_against_persistence_not_against_zero(
 
 
 def test_the_2024_11_outlier_is_reported_not_smoothed(gate):
-    """44.4% negative days at 73.4% utilisation, where q says 0.5%. It is
-    not understood, and a gate that hides it is worse than one that fails."""
+    """44.4% negative days at 73.4% utilisation, where the fitted q says
+    8.4%. (The plan quotes 0.5%; that figure reproduces for neither season on
+    this panel -- 8.4% off-summer, 0.02% summer -- and the measured one is in
+    the row.) It is not understood, and a gate that hides it is worse than
+    one that fails."""
     assert any(r["month"] == "2024-11" for r in gate["per_month"])
 
 
@@ -129,8 +133,17 @@ def test_a_fan_narrowed_to_the_first_attempts_width_fails_the_gate(
     fitted value and resamples its own residual, so even a fan this narrow
     catches half the panel."""
     narrow = dataclasses.replace(basisfit, residuals=basisfit.residuals * 0.25)
+    # Shrinking the residuals makes this a hypothetical fan rather than a fit
+    # of this panel, so the reference can no longer be recovered from it and
+    # has to be stated. The gate refuses it otherwise, which is the point of
+    # the check two tests below.
     c = coverage(
-        panel, qfit, narrow, rng=np.random.default_rng(7), overdispersion=1.0
+        panel,
+        qfit,
+        narrow,
+        rng=np.random.default_rng(7),
+        overdispersion=1.0,
+        hh_reference=HH,
     )
     width = np.mean([r["p_high"] - r["p_low"] for r in c["per_month"]])
     assert width == pytest.approx(1.30, abs=0.25)
@@ -263,6 +276,26 @@ def test_the_direction_call_is_ahead_of_persistence_by_three_months_of_23(
     assert s["beats_persistence"] is True
 
 
+def test_the_window_names_the_months_whose_direction_was_called(
+    panel, qfit, basisfit
+):
+    """The window goes into the published summary, so it has to name the
+    months that were scored and not the months they were measured from.
+
+    A change is a call about where the basis lands, so the month a change
+    belongs to is the month it lands IN. The 25-month panel gives 24
+    one-month changes landing in 2024-11..2026-10, and the first is dropped
+    because the persistence baseline has nothing before it -- so the scored
+    months are 2024-12..2026-10, 23 of them, and the span must agree with the
+    `n` reported beside it."""
+    s = sign_accuracy(panel, qfit, basisfit)
+    assert s["window"] == "2024-12..2026-10"
+    first, last = s["window"].split("..")
+    assert (
+        pd.Period(last, freq="M") - pd.Period(first, freq="M")
+    ).n + 1 == s["n"]
+
+
 def test_neither_verdict_is_a_magnitude_error(panel, qfit, basisfit, gate):
     """25 months, a regressor extrapolated past its support, and a settlement
     reference we do not have cannot validate a price LEVEL. An MAE reported
@@ -280,6 +313,54 @@ def test_the_gate_refuses_a_panel_the_basis_was_not_fitted_on(panel, qfit, basis
     level."""
     with pytest.raises(ValueError, match="fitted on"):
         coverage(panel.iloc[:-3], qfit, basisfit, rng=np.random.default_rng(7))
+
+
+def test_the_gate_refuses_a_reordered_panel_of_the_same_length(
+    panel, qfit, basisfit
+):
+    """A same-length panel in a different order manufactures a PASS, which is
+    the one failure mode a gate must not have.
+
+    Reordering pairs every month with another month's residual, so the
+    recovered reference stops being a constant $3.00 and spans -$0.82 to
+    +$6.39 -- and the fans, now centred on the wrong Henry Hub, score 0.80
+    against the honest 0.72. Nothing calls the gate this way today, which
+    makes it latent rather than live, and a latent way to score better is
+    still a way to score better."""
+    shuffled = panel.sample(frac=1, random_state=7)
+    with pytest.raises(ValueError, match="fitted on"):
+        coverage(shuffled, qfit, basisfit, rng=np.random.default_rng(7))
+    with pytest.raises(ValueError, match="fitted on"):
+        sign_accuracy(shuffled, qfit, basisfit)
+
+
+def test_the_gate_refuses_a_swap_of_two_months_with_the_same_binding_share(
+    panel, qfit, basisfit
+):
+    """The case the fit's own normal equations cannot see, which is why the
+    check is not one test but two.
+
+    A least-squares fit leaves `share . residual = 0`, and that identity is
+    what catches a reordered panel -- but it is blind to a swap of two months
+    that share a binding share, because the dot product is unchanged to the
+    last bit. Ten of these 25 months printed no negative day at all, so the
+    blind spot is 10 months wide, not a curiosity. Those months still carry
+    different prices and different residuals, so a swap still scores each
+    against the other's Henry Hub; the recovered reference stops being
+    constant, and that is the check that catches it."""
+    zeros = [i for i, s in enumerate(panel["share"]) if s == 0.0]
+    assert len(zeros) >= 2
+    order = list(range(len(panel)))
+    order[zeros[0]], order[zeros[1]] = order[zeros[1]], order[zeros[0]]
+    swapped = panel.iloc[order]
+
+    assert float(
+        swapped["share"].to_numpy(float) @ basisfit.residuals
+    ) == pytest.approx(
+        float(panel["share"].to_numpy(float) @ basisfit.residuals), abs=1e-12
+    )
+    with pytest.raises(ValueError, match="fitted on"):
+        coverage(swapped, qfit, basisfit, rng=np.random.default_rng(7))
 
 
 def test_the_recovered_henry_hub_reference_is_the_one_the_basis_was_fitted_on(gate):
