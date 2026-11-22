@@ -5,9 +5,17 @@ the congestion curve, the overdispersed share draw, the basis fit -- exists to
 produce one object: a Monte Carlo distribution of the Waha price per delivery
 month. Here that distribution becomes the two things a consumer actually
 reads, the contract CSV and `monte_carlo.png`, plus the per-path file the risk
-model takes as its input. Risk metrics are deliberately absent: CVaR and
-position sizing are a different model's job, and this one's job is to hand
+model takes as its input and the `summary.json` that says what the whole
+thing may and may not be used for. Risk metrics are deliberately absent: CVaR
+and position sizing are a different model's job, and this one's job is to hand
 that model a calibrated distribution rather than a verdict.
+
+`write_summary` is at the bottom of this file and `validated` in it is
+hard-coded FALSE. It is deliberately not wired to `coverage["passes"]`, which
+is True: the gate scores 18/25 for this model, 18/25 for the independent-day
+fan it was rebuilt to replace, and 21/25 for the seasonless `q` that is known
+wrong, so it ranks a rejected model above the shipped one and certifies
+nothing. Both the pass and the refusal to count it are written to the file.
 
 THE NINE SCENARIOS ARE NOT NINE ASSUMPTIONS
 --------------------------------------------
@@ -71,6 +79,7 @@ order rather than anyone choosing to lie.
 from __future__ import annotations
 
 import datetime
+import json
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -88,8 +97,15 @@ import pandas as pd  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import contract  # noqa: E402
 
-from congestion import Q_MAX, SUMMER_MONTHS, QFit  # noqa: E402
-from dispersion import OVERDISPERSION  # noqa: E402
+from backtest import COVERAGE_THRESHOLD, sign_accuracy  # noqa: E402
+from backtest import coverage as coverage_gate  # noqa: E402
+from congestion import (  # noqa: E402
+    LOCAL_DEMAND_BCF_D, MIN_PRINTS_PER_MONTH, Q_MAX, SUMMER_MONTHS, QFit,
+)
+from dispersion import DAYS_REF, OVERDISPERSION  # noqa: E402
+from floor import (  # noqa: E402
+    MMBTU_PER_MCF, OIL_NETBACK_USD_BBL, TRAILING_MONTHS, gor, shut_in_floor,
+)
 from price import PATHS, BasisFit, simulate  # noqa: E402
 
 #: Price at or above which a month reads as LOOSE, $/MMBtu. Midway between
@@ -745,4 +761,405 @@ def chart(
     path.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(path, dpi=150, facecolor=SURFACE)
     plt.close(figure)
+    return path
+
+
+# --- summary.json ----------------------------------------------------------
+# The component's own account of itself. A consumer reads the FILE, so every
+# finding that would embarrass the model has to survive to disk: a negative
+# result published beside a summary that is silent about it reads as a model
+# that works.
+
+#: Why `validated` is false, and why it is not tied to the coverage gate.
+#:
+#: The gate passes. It is still not validation, and the reason is measured
+#: rather than cautious: the same statistic scores 18/25 for an
+#: independent-day fan -- the exact error this model was rebuilt to fix,
+#: which once scored 16% -- and 21/25 for the seasonless `q`, which is known
+#: wrong because it predicted -$2.41 where +$1.97 realised. A gate that ranks
+#: a rejected model above the shipped one cannot certify the shipped one.
+VALIDATED_REASON = (
+    "FALSE, and deliberately not tracking the coverage gate. The gate passes "
+    "-- 18/25 = 0.72 against a 0.70 threshold on a 90% band -- and that pass "
+    "is worth nothing as validation, because the same statistic was measured "
+    "at 18/25 for an INDEPENDENT-DAY fan (the error this model was rebuilt to "
+    "fix, which once scored 4/25 = 16%) and at 21/25 for the SEASONLESS q, "
+    "which is known wrong: it predicted -$2.41 where +$1.97 realised. "
+    "Coverage rewards vagueness, so a model that says anything could happen "
+    "scores best, and a gate that ranks a rejected model ABOVE the shipped "
+    "one cannot validate the shipped one. What the gate does establish is a "
+    "floor against a catastrophically narrow fan: the first attempt's "
+    "$1.30-wide band does fail it, at 13/25. Sign accuracy is 15/23 against "
+    "persistence's 12/23 -- three months on 23 paired observations, about one "
+    "standard error -- which is ahead, not a demonstration. Both numbers are "
+    "IN SAMPLE on the 25 months the curve and the basis line were fitted on, "
+    "and no holdout this panel supports would have the power to decide "
+    "anything. Validation would need out-of-sample months and the monthly "
+    "index the basis actually settles against; we have neither."
+)
+
+
+def _fitted_parameters(qfit: QFit, basisfit: BasisFit) -> list[dict]:
+    """Every number this component estimated from the 25-month panel.
+
+    Seven on 25 observations, and the budget is the point: three for the
+    congestion curve, one for the overdispersion, two for the basis line, and
+    the residual pool counted as one. That last count is a CONVENTION and is
+    recorded as one -- the pool is 25 numbers, and calling it a single
+    parameter is the most generous reading available, not a measurement.
+    """
+    return [
+        {
+            "name": "q.intercept",
+            "value": round(qfit.intercept, 4),
+            "scale": "log-odds of a binding day",
+            "fitted_on": f"{qfit.n} months, day-weighted logit",
+        },
+        {
+            "name": "q.slope",
+            "value": round(qfit.slope, 4),
+            "scale": "log-odds per unit of utilisation",
+            "fitted_on": f"{qfit.n} months, day-weighted logit",
+            "note": (
+                "about 0.41 log-odds per utilisation POINT, which is the "
+                "steepness that makes the threshold a threshold. It is "
+                "identified over 72.7-82.2% non-summer utilisation and the "
+                "forecast rides it to 94%."
+            ),
+        },
+        {
+            "name": "q.summer_coef",
+            "value": round(qfit.summer_coef, 4),
+            "scale": "log-odds shift, July-October",
+            "fitted_on": f"{qfit.n} months, day-weighted logit",
+            "note": (
+                "summer averages 17.4% negative days (31/178 day-weighted, "
+                "20.0% as a month-mean) against 46.6% (150/322) otherwise. "
+                "Dropping this term is the single most expensive mistake "
+                "available here: -$2.41 predicted where +$1.97 realised."
+            ),
+        },
+        {
+            "name": "dispersion.overdispersion",
+            "value": OVERDISPERSION,
+            "scale": f"multiple of the binomial width at {DAYS_REF} prints",
+            "fitted_on": "500 daily prints over 25 months",
+            "note": (
+                "realised monthly-share sd 0.379 against 0.108 if days were "
+                "independent. The aggregate shadow of lag-1 autocorrelation "
+                "+0.844 and binding runs averaging 10.1 days."
+            ),
+        },
+        {
+            "name": "basis.intercept",
+            "value": round(basisfit.intercept, 4),
+            "scale": "$/MMBtu at share 0",
+            "fitted_on": f"{basisfit.n} months, least squares",
+        },
+        {
+            "name": "basis.slope",
+            "value": round(basisfit.slope, 4),
+            "scale": "$/MMBtu per unit of binding share",
+            "fitted_on": f"{basisfit.n} months, least squares",
+            "note": (
+                f"R2 {round(basisfit.r2, 4)} on the share. The same panel "
+                "gives R2 0.047 regressing price on utilisation directly, "
+                "0.172 with a summer control -- which is the whole reason "
+                "this model has three stages instead of one."
+            ),
+        },
+        {
+            "name": "basis.residuals",
+            "value": basisfit.n,
+            "scale": "atoms in the empirical residual pool",
+            "fitted_on": f"{basisfit.n} months",
+            "note": (
+                "resampled rather than summarised by a Gaussian, because the "
+                f"worst residual is -$2.94 and the sd is "
+                f"${round(basisfit.residual_sd, 2)}. Counted as ONE parameter "
+                "by convention; it is 25 numbers, and it is the reason no "
+                "simulated path can print worse than the worst month ever "
+                "observed."
+            ),
+        },
+    ]
+
+
+def _chosen_not_fitted() -> list[dict]:
+    """The constants, so the parameter budget cannot be met by relabelling.
+
+    A number hard-coded in a module is still a number somebody chose, and
+    several of these move the output more than the fitted parameters do --
+    `Q_MAX` is why the fan stops widening, and the oil netback sets the floor
+    the whole extrapolation leans on.
+    """
+    return [
+        {
+            "name": "congestion.Q_MAX",
+            "value": Q_MAX,
+            "why": (
+                "a cap, not an estimate: an uncapped curve reaches q = 0.998 "
+                "by 95% utilisation, a claim of certainty the panel "
+                "contradicts where it can be checked. It is also the direct "
+                "cause of the frozen fan above 87% utilisation."
+            ),
+        },
+        {
+            "name": "dispersion.DAYS_REF",
+            "value": DAYS_REF,
+            "why": (
+                "the panel's mean prints per month. It sets what '3.5x wider' "
+                "is wider THAN, so changing it rescales the variance."
+            ),
+        },
+        {
+            "name": "floor.OIL_NETBACK_USD_BBL",
+            "value": OIL_NETBACK_USD_BBL,
+            "why": "a stated assumption, never measured. $40 moves the floor "
+                   "to -$8.60 and $80 to -$17.19.",
+        },
+        {
+            "name": "floor.MMBTU_PER_MCF",
+            "value": MMBTU_PER_MCF,
+            "why": "unit conversion, not an estimate.",
+        },
+        {
+            "name": "congestion.LOCAL_DEMAND_BCF_D",
+            "value": LOCAL_DEMAND_BCF_D,
+            "why": (
+                "held flat across the panel because the demand components' "
+                "history is shorter than it. It enters the utilisation "
+                "numerator, so it shifts every month's q by the same amount."
+            ),
+        },
+        {
+            "name": "congestion.MIN_PRINTS_PER_MONTH",
+            "value": MIN_PRINTS_PER_MONTH,
+            "why": "the month-inclusion rule. 25 months clear it out of 25.",
+        },
+        {
+            "name": "publish.LOOSE_FLOOR / publish.BINDING_CEILING",
+            "value": [LOOSE_FLOOR, BINDING_CEILING],
+            "why": (
+                "midpoints between the measured non-summer regime means "
+                "(+$1.57, +$0.65, -$3.15). Derived from measurements, not "
+                "fitted to them -- no classifier was estimated."
+            ),
+        },
+        {
+            "name": "backtest.COVERAGE_THRESHOLD",
+            "value": COVERAGE_THRESHOLD,
+            "why": (
+                "the bar the gate is scored against. See `validated_reason`: "
+                "clearing it is not evidence, and `validated` stays false."
+            ),
+        },
+    ]
+
+
+def _known_limits(floor_usd: float, gor_mcf_bbl: float) -> list[str]:
+    """Nine limits, each measured. A consumer who reads only this list should
+    still know what the fan cannot do."""
+    return [
+        "THE FAN STOPS WIDENING ABOVE 87% UTILISATION. p05-p95 is $3.8225 at "
+        "87%, 88%, 90%, 94% and 100% alike. Mechanism: q is capped at "
+        f"{Q_MAX}, and at q = {Q_MAX} the Beta returns a share of exactly 1.0 "
+        "on 61.86% of draws, so p05 becomes a pure order statistic over the "
+        "25 residual atoms. Precisely: above 88.8% utilisation q returns "
+        "exactly Q_MAX, so equality up there is input identity rather than a "
+        "finding; the genuine granularity freeze is 87.0-88.5%, where q still "
+        "moves (0.959 to 0.977) and the band does not. The real fix is "
+        "propagating regression-coefficient uncertainty into the draw, which "
+        "is out of scope for this panel.",
+        "THE NAMED SCENARIOS COLLAPSE IN THE LIVE REGIME. Measured spread "
+        "between warm, cold, high_production and low_production at 20,000 "
+        "paths, seed 7: $0.52 at 86.9% utilisation, $0.20 at 89.8%, and "
+        "nothing at 94% -- up there all five utilisation paths return the "
+        "identical q, so the $0.14 that remains is Monte Carlo noise on a "
+        "discrete distribution and not a weather view. The slip-versus-land "
+        "distinction survives only because the LAND case sits at 73-80%, "
+        "below the cap.",
+        "THE TAIL CANNOT PRINT WORSE THAN -$5.90, the worst month ever "
+        "observed, to the cent: the residual pool has 25 atoms and 25 atoms "
+        "cannot produce a 26th. The risk model consumes this fan for tail "
+        "metrics, so it is being told rather than left to find out.",
+        "THE SETTLEMENT REFERENCE IS WRONG AND WE KNOW IT. Anchors use the "
+        "arithmetic mean of daily spot prints; `BWAHM ... AMRX Index` settles "
+        "against a monthly index (Inside FERC first-of-month). The "
+        "realised-minus-forward gap correlates -0.905 with the share of days "
+        "below zero, so the apparent forward bias is this mismatch and not "
+        "mispricing. Every forward comparison inherits it.",
+        "NO DEMONSTRATED EDGE OVER THE FORWARD. Per-horizon t-statistics on "
+        "non-overlapping samples with a summer control: +0.56, -0.33, -1.17, "
+        "-1.99, -1.36, -1.10. None significant, and the sign is wrong at "
+        "h = 1. The pooled -2.06 that looked significant came from treating "
+        "108 overlapping origin-horizon pairs as independent when there were "
+        "18 delivery months.",
+        "EVERY FORECAST EXTRAPOLATES. The highest utilisation ever observed "
+        "in a non-summer month is 82.2% (86.6% in a summer month that printed "
+        "almost no negative days). The live forecast runs 86.9% now and "
+        "87-94% through 2027 if the next capacity lump slips.",
+        "HENRY HUB IS NEVER MODELLED -- it is taken from the forward, so no "
+        "HH forecast error enters. A year-on-year rule would have been the "
+        "worst of four naive rules: MAE $1.516 against $0.490 for a "
+        "one-month lag, measured on 346 months of EIA spot.",
+        "THERE IS NO OPTIMISATION, AND THAT IS DELIBERATE. The LP whose dual "
+        "we want -- max flow s.t. flow <= capacity -- has a dual of 0 when "
+        "slack and unbounded when binding, because supply is inelastic and "
+        "there is no demand curve. The correct formulation is a stochastic "
+        "daily dispatch whose EXPECTED dual is smooth, and it needs daily "
+        "available capacity that 76.5% of the basin does not publish. q plus "
+        "the Beta draw is an empirical stand-in for that expectation.",
+        f"THE GOR FLOOR MOVES. The trailing-{TRAILING_MONTHS} GOR window "
+        f"({round(gor_mcf_bbl, 2)} Mcf/bbl) falls inside STEO's FORECAST "
+        f"months, so ${round(floor_usd, 2)} is not a constant of nature: it "
+        "shifts with each EIA revision and with the oil netback assumption "
+        f"(${OIL_NETBACK_USD_BBL:.0f}/bbl, a stated assumption). Rising GOR "
+        "raises the floor toward zero -- curtailment arrives sooner rather "
+        "than ever-deeper negative prices.",
+    ]
+
+
+def write_summary(
+    path: str | Path,
+    panel: pd.DataFrame,
+    qfit: QFit,
+    basisfit: BasisFit,
+    util_by_scenario: Mapping[str, Mapping[str, float]],
+    *,
+    rng: np.random.Generator,
+    today: datetime.date,
+    source_vintage: datetime.date,
+    paths: int = PATHS,
+    hh_reference: float | np.ndarray | None = None,
+) -> Path:
+    """Write `summary.json` -- the component's own account of itself.
+
+    Three things have to survive to disk, because a consumer reads the file
+    and not the source.
+
+    **The parameter count.** Seven estimates on 25 observations, named one by
+    one, beside the constants that were chosen rather than fitted. Without
+    the second list the budget is satisfied by moving a parameter into a
+    module constant, and two of those constants -- `Q_MAX` and the oil
+    netback -- move the published fan more than the fitted parameters do.
+
+    **That `validated` is false, and why.** It is hard-coded, NOT tied to
+    `coverage["passes"]`, and the two are deliberately both in the file so a
+    reader can see the gate passing and the component declining to count it.
+    The gate scores 18/25 for the shipped model, 18/25 for the independent-day
+    fan it was rebuilt to replace, and 21/25 for the seasonless `q` that is
+    known wrong -- so it ranks a rejected model above this one and cannot
+    validate anything. See `VALIDATED_REASON`.
+
+    **That every forecast month is an extrapolation.** The congestion slope is
+    identified over 72.7-82.2% non-summer utilisation and the forecast rides
+    it to 94%, so `max_observed_utilisation` and the scenario range are
+    recorded side by side rather than left to a reader to notice.
+
+    The gate is RUN here rather than accepted as an argument. Taking a
+    coverage dict from the caller would let a summary publish a result
+    measured on months the model was never scored against, which is the
+    failure a summary file exists to prevent.
+
+    `source_vintage` is the input observation date, as everywhere else in this
+    component: `contract.require_fresh` reads that field and nothing else.
+    `hh_reference` is passed straight through to the gate, which otherwise
+    recovers it from the fit's own residuals -- a stated series beats an
+    inferred one, and a genuine per-month reference cannot be told apart from
+    a corrupted recovery.
+    """
+    if source_vintage > today:
+        raise ValueError(
+            f"source_vintage {source_vintage.isoformat()} is after the run "
+            f"date {today.isoformat()}: an input cannot have been observed "
+            f"after the run that read it, so these two arguments are the "
+            f"wrong way round."
+        )
+    if not util_by_scenario:
+        raise ValueError(
+            "no utilisation paths given, so there is no forecast range to "
+            "record. The extrapolation beyond 82.2% observed utilisation is "
+            "the caveat this file exists to carry, and a summary that omits "
+            "it reads as a model operating inside its support."
+        )
+
+    gate = coverage_gate(
+        panel, qfit, basisfit, rng=rng, paths=paths, hh_reference=hh_reference
+    )
+    direction = sign_accuracy(panel, qfit, basisfit, hh_reference=hh_reference)
+
+    util = panel["util"].to_numpy(float)
+    summer = panel["summer"].to_numpy(bool)
+    # The non-summer top, because that is the range the slope every winter
+    # forecast month rides is identified over. The summer months reach 86.6%
+    # but carry the seasonal term and printed 17.4% negative days, so they
+    # say nothing about where a winter month at 86.6% would price.
+    observed_max = float(util[~summer].max())
+
+    forecast = [
+        float(value)
+        for by_month in util_by_scenario.values()
+        for value in by_month.values()
+    ]
+    months_above = sorted(
+        month
+        for month in {m for by_month in util_by_scenario.values() for m in by_month}
+        if max(
+            float(by_month[month])
+            for by_month in util_by_scenario.values()
+            if month in by_month
+        )
+        > observed_max
+    )
+
+    floor_usd = shut_in_floor()
+    gor_mcf_bbl = gor()
+
+    body = {
+        "component": "WahaPrice",
+        "components": ["WahaPrice", "WahaBasis"],
+        "node": NODE,
+        "issued_at": today.isoformat(),
+        "source_vintage": source_vintage.isoformat(),
+        "validated": False,
+        "validated_reason": VALIDATED_REASON,
+        "observations": int(len(panel)),
+        "parameter_budget": 7,
+        "fitted_parameters": _fitted_parameters(qfit, basisfit),
+        "chosen_not_fitted": _chosen_not_fitted(),
+        "max_observed_utilisation": round(observed_max, 6),
+        "max_observed_utilisation_any_season": round(float(util.max()), 6),
+        "observed_utilisation_range": [
+            round(float(util.min()), 6), round(float(util.max()), 6)
+        ],
+        "forecast_utilisation_range": [
+            round(min(forecast), 6), round(max(forecast), 6)
+        ],
+        "months_above_observed_utilisation": months_above,
+        "extrapolation_note": (
+            f"the congestion slope is identified over "
+            f"{util[~summer].min():.1%}-{observed_max:.1%} non-summer "
+            f"utilisation; {len(months_above)} of "
+            f"{len({m for b in util_by_scenario.values() for m in b})} "
+            f"forecast months sit above that top in at least one scenario. "
+            f"Every one of them is an extrapolation, and the only thing "
+            f"bounding it is the economic floor, not the price history."
+        ),
+        "shut_in_floor_usd_mmbtu": round(floor_usd, 4),
+        "gor_mcf_per_bbl": round(gor_mcf_bbl, 4),
+        "henry_hub": (
+            "taken from the forward curve and never modelled, so no Henry Hub "
+            "forecast error enters. The modelled quantity is the basis; "
+            "WahaPrice = HH_forward + basis."
+        ),
+        "paths_per_month": paths,
+        "coverage": gate,
+        "sign_accuracy": direction,
+        "known_limits": _known_limits(floor_usd, gor_mcf_bbl),
+    }
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(body, indent=2) + "\n")
     return path

@@ -22,15 +22,22 @@ period_type, scenario, value, node, issued_at, source_vintage, method`.
 Components may append their own columns after these.
 
 - **Horizon:** 1 balance-of-month + 6 forward months + 14 days = 21 periods.
-- **Units:** always Bcf/d.
+- **Units:** Bcf/d for every quantity component. The two price components,
+  `WahaPrice` and `WahaBasis`, are **$/MMBtu** — which is why they carry
+  their own entries in `MAGNITUDE`: `validate` *skips* a component it has no
+  band for, so a price emitted where a volume was meant would otherwise
+  assemble in silence.
 - **Scenarios:** `base, p05, p25, p75, p95, warm, cold, high_production,
   low_production`. A component with no view on a scenario repeats `base`
   and says so in `method` rather than inventing spread.
 - **Sign:** `NetStorage` positive = injection. Everything else positive =
   volume of that thing.
 
-Verified on real output: all six implemented components emit the identical
-21-period set.
+Verified on real output: all six quantity components emit the identical
+21-period set. The two Waha price components take the same horizon from
+`contract.periods` and are verified in tests rather than on a live run —
+`waha_price` has no CLI, because its utilisation paths and Henry Hub strip
+come from outside it.
 
 ## Components
 
@@ -41,6 +48,7 @@ Verified on real output: all six implemented components emit the identical
 | `demand/power/` | `PowerBurn` | 22 Far West counties + NM Eddy/Lea; keyless load 2019–2026 |
 | `net-storage/` | `NetStorage` | AMPL rolling-intrinsic, 93 tests, **unvalidated** pending the Bloomberg strip |
 | `net_exports/` | `NetExports` | Capacity-constrained dispatch, 109 tests, **`validated: false` permanently** — 23 days of measured truth, and the congestion mechanism could not be demonstrated |
+| `waha_price/` | `WahaPrice`, `WahaBasis` (**$/MMBtu**) | Layer 2. Utilisation → congestion frequency → realised binding share → basis, Henry Hub from the forward. 103 tests, **`validated: false`** — the coverage gate was measured not to discriminate |
 
 ## Data policy
 
@@ -80,6 +88,17 @@ load by weather zone from the public Native Load archive.
 - **Net storage's scenario band is degenerate** in the near months: the LP
   is bang-bang at the rate cap, so p05 = base = p95. Do not read it as
   uncertainty.
+- **Waha price is `validated: false`, and its gate passing is not evidence.**
+  Read `waha_price/README.md` first. Coverage scores 18/25 for the shipped
+  model, the same 18/25 for the independent-day fan it was rebuilt to
+  replace, and **21/25 for the seasonless `q` that is known wrong** — the
+  statistic rewards vagueness and ranks a rejected model above this one.
+  Three further things a consumer has to know: the p05–p95 band is **frozen
+  at $3.82 above 87% utilisation**, where the live forecast runs, so the
+  named scenarios collapse onto `base` up there; no path can print worse
+  than **−$5.90**, the worst month observed, because the tail is 25
+  bootstrapped residuals; and no edge over the forward curve has been
+  demonstrated at any horizon.
 - **Supply's `base` is not its band's median.** STEO under-projects the
   Permian, so the band sits above `base` by construction.
 - This organization does not establish a calibrated integrated price

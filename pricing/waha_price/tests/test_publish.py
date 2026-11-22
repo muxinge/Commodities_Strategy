@@ -30,6 +30,7 @@ for, so without the two entries added here a $/MMBtu series emitted in the
 wrong units assembles into the balance in silence.
 """
 import datetime
+import json
 import inspect
 
 import numpy as np
@@ -40,7 +41,9 @@ import contract
 import publish
 from congestion import Q_MAX, fit, monthly_panel
 from price import fit_basis
-from publish import chart, paths_frame, regime, scenario_frame, to_contract
+from publish import (
+    chart, paths_frame, regime, scenario_frame, to_contract, write_summary,
+)
 
 #: The run date the contract horizon in these tests is built from. Fixed, not
 #: `date.today()`: the horizon is seven months wide and a floating run date
@@ -453,3 +456,93 @@ def test_the_contract_frame_survives_a_round_trip_to_disk(published, tmp_path):
     path = tmp_path / "waha_price_contract.csv"
     contract.write_forecast(published, path)
     assert pd.read_csv(path).shape[0] == published.shape[0]
+
+
+# --- summary.json ----------------------------------------------------------
+# The component's own account of itself. Three things have to survive to disk,
+# because a consumer reads the file and not this docstring: the parameter
+# count, the fact that `validated` is false and why, and that every forecast
+# month sits above the utilisation the curve was fitted on.
+
+
+@pytest.fixture(scope="module")
+def summary_body(tmp_path_factory, panel, qfit, basisfit):
+    path = write_summary(
+        tmp_path_factory.mktemp("summary") / "summary.json",
+        panel,
+        qfit,
+        basisfit,
+        UTIL_BY_SCENARIO,
+        rng=np.random.default_rng(SEED),
+        today=TODAY,
+        source_vintage=VINTAGE,
+    )
+    assert path.exists()
+    return json.loads(path.read_text())
+
+
+def test_the_summary_lists_every_fitted_parameter(summary_body):
+    """At most 7 on 25 observations, and the file must say which.
+
+    The budget: 3 for `q` (intercept, slope, summer term), 1 for the
+    overdispersion, 2 for the basis line, and the 25-atom residual pool as
+    one. A parameter hidden in a module constant is still a parameter, so the
+    file also names the ones that were CHOSEN rather than fitted -- otherwise
+    the budget is satisfied by relabelling.
+    """
+    assert len(summary_body["fitted_parameters"]) <= 7
+    assert summary_body["observations"] == 25
+    names = {entry["name"] for entry in summary_body["fitted_parameters"]}
+    assert {"q.intercept", "q.slope", "q.summer_coef"} <= names
+    assert {"basis.intercept", "basis.slope"} <= names
+    assert summary_body["chosen_not_fitted"]
+
+
+def test_validated_is_false_because_the_gate_does_not_discriminate(summary_body):
+    """Hard-coded false, and NOT tracking `coverage.passes`.
+
+    The gate passes at 18/25 = 0.72. It also scores 18/25 for an
+    independent-day fan -- the error this model was built to fix, which once
+    scored 16% -- and 21/25 for the seasonless `q`, which is known wrong
+    because it predicted -$2.41 where +$1.97 realised. A statistic that ranks
+    a rejected model above the shipped one validates nothing, so tying
+    `validated` to it would publish a pass the measurement does not support.
+    """
+    assert summary_body["validated"] is False
+    assert summary_body["coverage"]["passes"] is True
+    reason = summary_body["validated_reason"]
+    assert "21/25" in reason and "18/25" in reason
+    assert "seasonless" in reason.lower()
+
+
+def test_the_summary_records_the_extrapolation(summary_body):
+    """Every forecast month runs above the utilisation the slope was fitted
+    on, and the range recorded covers every scenario's path rather than base
+    alone -- `high_production` is the one that reaches furthest."""
+    assert summary_body["max_observed_utilisation"] == pytest.approx(0.822, abs=0.01)
+    low, high = summary_body["forecast_utilisation_range"]
+    assert high > 0.822
+    assert low <= min(UTIL_BY_SCENARIO["low_production"].values()) + 1e-9
+    assert high >= max(UTIL_BY_SCENARIO["high_production"].values()) - 1e-9
+
+
+def test_the_summary_carries_the_limits_the_risk_model_has_to_know(summary_body):
+    """The fan is consumed for tail metrics, so the two facts that break a
+    tail have to be in the file: it stops widening above 87% utilisation, and
+    it cannot print worse than the worst month ever observed."""
+    limits = " ".join(summary_body["known_limits"])
+    assert "3.82" in limits
+    assert "-$5.90" in limits
+    assert "-0.905" in limits
+
+
+def test_the_summary_runs_the_gate_itself_rather_than_being_told_the_answer(
+    summary_body
+):
+    """`write_summary` computes coverage and sign accuracy from the panel it
+    is given. Accepting them as arguments would let a caller publish a gate
+    result measured on months the model was never scored against."""
+    assert summary_body["coverage"]["months"] == 25
+    assert summary_body["coverage"]["in_sample"] is True
+    assert summary_body["sign_accuracy"]["n"] <= 25
+    assert "coverage" not in inspect.signature(publish.write_summary).parameters
