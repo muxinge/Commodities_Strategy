@@ -53,6 +53,29 @@ def _refusing(exc=OSError("connection reset")):
 DAY = datetime.date(2026, 11, 21)
 
 
+@pytest.fixture(autouse=True)
+def _isolate_ebb_cache(tmp_path, monkeypatch):
+    """Point every offline test at an empty cache of its own.
+
+    Without this these tests pass or fail by the calendar. `_cached` writes
+    any gas day strictly before today to `ebb.CACHE`, so the moment DAY
+    moved into the past -- which happened at midnight on 2026-11-22 -- the
+    real `data_cache/ebb/transwestern/` started serving the tests that
+    inject a deliberately failing fetcher. Those tests then saw a cache hit
+    instead of a failure, so `available_capacity` never recorded a skip and
+    never warned, and three of them went red on a change to nothing but the
+    date.
+
+    An earlier fix keyed the cache on `(pipeline, day)` and added a `cache=`
+    parameter, but only one test passed it, so the rest still shared the
+    real directory. The isolation has to be unconditional to be worth
+    anything.
+    """
+    import ebb
+
+    monkeypatch.setattr(ebb, "CACHE", tmp_path / "ebb")
+
+
 # --- the contract with capacity.py -----------------------------------------
 
 
