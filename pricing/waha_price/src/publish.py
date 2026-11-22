@@ -78,6 +78,7 @@ order rather than anyone choosing to lie.
 """
 from __future__ import annotations
 
+import argparse
 import datetime
 import json
 import sys
@@ -91,22 +92,28 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-# `contract.py` lives in pricing/, two levels up (src -> waha_price ->
-# pricing). Mirrors the bootstrap in `conftest.py` so this module also runs
-# as a script, and the path lookup in `congestion.py`.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+# Run as a script (`python src/publish.py`) this file has to find both its
+# own siblings and the shared pricing layer two levels up. Under pytest
+# `conftest.py` already does it; doing it here too means the CLI does not
+# depend on the test setup. Follows `net_exports/src/forecast.py`.
+for _dir in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[2]):
+    if str(_dir) not in sys.path:
+        sys.path.insert(0, str(_dir))
+
 import contract  # noqa: E402
 
 from backtest import COVERAGE_THRESHOLD, sign_accuracy  # noqa: E402
 from backtest import coverage as coverage_gate  # noqa: E402
 from congestion import (  # noqa: E402
-    LOCAL_DEMAND_BCF_D, MIN_PRINTS_PER_MONTH, Q_MAX, SUMMER_MONTHS, QFit,
+    CAPACITY_SURVEY_DATE, LOCAL_DEMAND_BCF_D, MIN_PRINTS_PER_MONTH, Q_MAX,
+    STEO_RELEASE, SUMMER_MONTHS, WAHA_SPOT_CSV, QFit, capacity,
+    _load_sibling_component, fit, monthly_panel, supply_fetch,
 )
 from dispersion import DAYS_REF, OVERDISPERSION  # noqa: E402
 from floor import (  # noqa: E402
     MMBTU_PER_MCF, OIL_NETBACK_USD_BBL, TRAILING_MONTHS, gor, shut_in_floor,
 )
-from price import PATHS, BasisFit, simulate  # noqa: E402
+from price import PATHS, BasisFit, fit_basis, simulate  # noqa: E402
 
 #: Price at or above which a month reads as LOOSE, $/MMBtu. Midway between
 #: the measured non-summer regime means +$1.57 (loose) and +$0.65 (tight).
@@ -145,23 +152,56 @@ NODE = "waha"
 #: same numbers rather than the same numbers to within rounding.
 PRECISION = 6
 
-#: Carried on the band rows wherever off-summer `q` sits on its cap. The
-#: band rows are the ones a reader reads as uncertainty, so they are the ones
-#: that have to say the uncertainty stopped moving. See the module docstring
-#: and `price.py` for why this is granularity rather than a bug.
-FROZEN_BAND_NOTE = (
-    f"; the p05-p95 width is FROZEN at $3.82 here -- off-summer q sits on its "
-    f"{Q_MAX} cap and two thirds of the draws land on the 25 residual atoms, "
-    f"so the central band has stopped reading utilisation"
-)
+#: How close two scenarios must price before one is declared
+#: indistinguishable from the other, $/MMBtu. Half a cent is below any
+#: resolution the market quotes, so the claim is literally true at this
+#: tolerance; with common random numbers the capped case actually lands on
+#: exactly $0.00. The note is triggered on this MEASURED gap rather than on
+#: `q >= Q_MAX`, because the two are not the same question: at 89.8%
+#: utilisation base's q is capped while the low-production path's is not,
+#: the scenarios still price $0.20 apart, and calling that
+#: indistinguishable would be false in the one channel a reader reaches for
+#: when a number already looks wrong.
+COLLAPSE_TOL_USD = 0.005
 
-#: Carried on a named scenario whose `q` and base's `q` are both at the cap,
-#: i.e. where the scenario IS base up to simulation noise. It dispatched at
-#: its own utilisation -- the row is honest about why that made no difference.
-COLLAPSED_NOTE = (
-    f"; q is capped at {Q_MAX} both here and at base, so this scenario is "
-    f"numerically indistinguishable from base"
-)
+
+def _frozen_band_note(summer: bool) -> str:
+    """Carried on the band rows wherever `q` sits on its cap.
+
+    The band rows are the ones a reader reads as uncertainty, so they are the
+    ones that have to say the uncertainty stopped moving. See the module
+    docstring and `price.py` for why this is granularity rather than a bug.
+
+    The season is a parameter and not a word baked into the string: summer
+    `q` reaches the cap too -- `q(1.05, summer) = 0.98` -- so a hardcoded
+    "off-summer" would state the wrong season in a caveat, which is the
+    worst place to be wrong about anything.
+    """
+    return (
+        f"; the p05-p95 width is FROZEN at $3.82 here -- "
+        f"{'summer' if summer else 'off-summer'} q sits on its {Q_MAX} cap "
+        f"and two thirds of the draws land on the 25 residual atoms, so the "
+        f"central band has stopped reading utilisation"
+    )
+
+
+def _collapsed_note(gap: float, util: float, base_util: float, capped: bool) -> str:
+    """Carried on a named scenario that priced where base priced anyway.
+
+    It dispatched at its own utilisation; this says why that made no
+    difference. The gap is quoted rather than asserted away, so a reader can
+    see that "indistinguishable" is a measurement and not a figure of speech.
+    """
+    because = (
+        f", because q is capped at {Q_MAX} at both" if capped
+        else ", because both medians land on the same one of the 25 "
+             "residual atoms"
+    )
+    return (
+        f"; prices within ${gap:.4f} of base despite {util:.1%} against "
+        f"{base_util:.1%} utilisation{because} -- numerically "
+        f"indistinguishable from base, and carrying no view base does not"
+    )
 
 
 def regime(price: float) -> str:
@@ -353,9 +393,24 @@ def scenario_frame(
     own utilisation. See the module docstring for why that asymmetry is the
     right one and why the named paths are required rather than defaulted.
 
+    COMMON RANDOM NUMBERS. Every scenario's fan starts from the same
+    generator state, so two scenarios differ by their utilisation and by
+    nothing else. This is not a tidiness point. Advancing one generator
+    sequentially through base and then each named fan made the scenarios
+    differ by stream position as well, and at a capped `q` -- where the five
+    distributions are *identical* -- that printed a 14-cent gap between
+    `cold` and `base` while `method` said the two were indistinguishable. A
+    consumer trusting the numbers over the prose read a weather view that
+    did not exist. With shared draws the collapse prints as exactly $0.00
+    and the sentence is true; more generally, every published difference
+    between two scenarios is now signal rather than part signal and part
+    sampling error.
+
     The base fan is drawn FIRST and in one call to `paths_frame`, so the same
     generator seed reproduces it there exactly -- the chart and the published
     band are then the same numbers, not two samples of the same distribution.
+    The caller's generator is left advanced exactly as if only the base fan
+    had been drawn, so `rng` carries no trace of how many scenarios ran.
 
     Columns: `period, scenario, value, basis, util, q, summer, hh_forward,
     paths, method`. `value` is the outright price in $/MMBtu and `basis` is
@@ -367,10 +422,19 @@ def scenario_frame(
     months = sorted(hh_forward_by_month, key=_month_key)
     fan = _fan_note(basisfit)
 
+    # The state every scenario's fan starts from. Captured and restored
+    # through the bit generator's own documented `state` property rather
+    # than by spawning children, because spawning would give the base fan a
+    # different stream from a bare `paths_frame` call at the same seed, and
+    # that equivalence is what keeps the chart and the published band
+    # identical.
+    common = rng.bit_generator.state
+
     base_paths = paths_frame(
         util_by_scenario["base"], hh_forward_by_month, qfit, basisfit,
         paths=paths, rng=rng, days_by_month=days_by_month,
     )
+    after_base = rng.bit_generator.state
     base_draws = {
         month: block["waha_usd_mmbtu"].to_numpy()
         for month, block in base_paths.groupby("period")
@@ -378,6 +442,7 @@ def scenario_frame(
 
     named_draws = {}
     for name in NAMED_SCENARIOS:
+        rng.bit_generator.state = common
         block = paths_frame(
             util_by_scenario[name], hh_forward_by_month, qfit, basisfit,
             paths=paths, rng=rng, days_by_month=days_by_month,
@@ -386,6 +451,7 @@ def scenario_frame(
             month: rows["waha_usd_mmbtu"].to_numpy()
             for month, rows in block.groupby("period")
         }
+    rng.bit_generator.state = after_base
 
     rows = []
     for month in months:
@@ -395,7 +461,7 @@ def scenario_frame(
         base_util = float(util_by_scenario["base"][month])
         base_q = qfit.q(base_util, summer)
         drawn = base_draws[month]
-        frozen = FROZEN_BAND_NOTE if base_q >= Q_MAX else ""
+        frozen = _frozen_band_note(summer) if base_q >= Q_MAX else ""
 
         values = {"base": float(np.percentile(drawn, 50.0))}
         methods = {
@@ -417,7 +483,14 @@ def scenario_frame(
             util = float(util_by_scenario[name][month])
             q = qfit.q(util, summer)
             values[name] = float(np.percentile(named_draws[name][month], 50.0))
-            collapsed = COLLAPSED_NOTE if q >= Q_MAX and base_q >= Q_MAX else ""
+            # Triggered on the MEASURED gap, not on the cap: at 89.8%
+            # utilisation base's q is capped while low_production's is not,
+            # and the two still price $0.20 apart.
+            gap = abs(values[name] - values["base"])
+            collapsed = (
+                _collapsed_note(gap, util, base_util, q >= Q_MAX and base_q >= Q_MAX)
+                if gap <= COLLAPSE_TOL_USD else ""
+            )
             methods[name] = (
                 f"median of {paths:,} paths at this scenario's own "
                 f"{util:.1%} utilisation, q = {q:.3f} ({season}); "
@@ -954,6 +1027,22 @@ def _chosen_not_fitted() -> list[dict]:
                 "clearing it is not evidence, and `validated` stays false."
             ),
         },
+        {
+            "name": (
+                "publish.PRODUCTION_SCENARIO_BCF_D / "
+                "publish.WEATHER_SCENARIO_BCF_D"
+            ),
+            "value": [PRODUCTION_SCENARIO_BCF_D, WEATHER_SCENARIO_BCF_D],
+            "why": (
+                "the shifts that separate high_production/low_production and "
+                "warm/cold from base when the run resolves its own "
+                "utilisation. STEO publishes one production path and this "
+                "component has no distribution over it, so these are taken "
+                "from pricing-output-fixture, which the risk model was built "
+                "against. Four of the nine scenarios are exactly as wide as "
+                "these two numbers, and neither was estimated from anything."
+            ),
+        },
     ]
 
 
@@ -1163,3 +1252,326 @@ def write_summary(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(body, indent=2) + "\n")
     return path
+
+
+# --- the run ---------------------------------------------------------------
+# One command that produces the deliverable: the contract CSV, the per-path
+# file, `monte_carlo.png` and `summary.json`, from inputs this component
+# resolves itself. Until this existed the component was a library nothing
+# drove, and the Monte Carlo chart the whole model is for did not get built.
+#
+# The two forecast inputs come from outside the model and neither has a
+# single right source, which is why they are resolved HERE rather than
+# anywhere a test or a fit could reach:
+#
+#   * utilisation is rebuilt from STEO marketed gas and the net_exports
+#     capacity survey -- the same two series `congestion.monthly_panel`
+#     divides for the panel's own denominator, so the forecast's utilisation
+#     and the regression's cannot drift apart;
+#   * Henry Hub is the Bloomberg forward drop net storage already keeps. It
+#     is never modelled (see the module docstring), so it enters as quoted.
+
+#: The Bloomberg forward drop, kept by net storage and read in place rather
+#: than copied: a second copy is a copy that can go stale against the one the
+#: storage schedule is solved on.
+HH_CURVE_DIR = Path(__file__).resolve().parents[2] / "net-storage" / "data"
+
+#: The house seed. The p05 and p95 move about three cents across seeds at
+#: 20,000 paths, and those two numbers are what the forecast is read off, so
+#: a run nobody can reproduce is not a forecast.
+SEED = 7
+
+#: Production scenario, Bcf/d on the dry-gas leg. CHOSEN, not measured: STEO
+#: publishes one path and this component has no distribution over it, so the
+#: magnitude is taken from `pricing/pricing-output-fixture`, which the risk
+#: model was built against and which uses +/-0.80 Bcf/d for these same two
+#: scenario names. It moves utilisation by about 3.2 points at the current
+#: 25.25 Bcf/d takeaway.
+PRODUCTION_SCENARIO_BCF_D = 0.80
+
+#: Weather scenario, Bcf/d on local demand, from the same fixture. The sign
+#: is the one that catches people out: a WARM winter burns less gas inside
+#: the basin, so more of it has to leave against a fixed takeaway, and warm
+#: therefore RAISES utilisation and weakens Waha. Cold does the reverse, and
+#: freeze-offs push the same way by taking production down.
+WEATHER_SCENARIO_BCF_D = 0.35
+
+
+def hh_forward_strip(
+    origin: datetime.date, curve_dir: str | Path = HH_CURVE_DIR, months: int = 6
+) -> tuple[dict[str, float], datetime.date]:
+    """The Henry Hub forward strip knowable at `origin`, and its quote date.
+
+    Returns `{"YYYY-MM": $/MMBtu}` for the nearest `months` delivery months
+    strictly after `origin`'s month, each taken from the most recent print
+    dated on or before `origin`, plus the latest of those print dates -- the
+    real observation date of this input, which belongs in `source_vintage`.
+
+    Net storage's `curve.load_curve` and `strip_as_of` are deliberately NOT
+    reused, and the reason is worth stating rather than discovering: both
+    reach the Henry Hub leg through `frame.last`, which resolves to the
+    column on pandas 3 (net storage's pin) and to the deprecated DataFrame
+    method on the 2.3.3 this component pins. `strip_as_of` also requires a
+    Waha basis quote for every month it returns, which this component does
+    not need and must not depend on -- the basis is the thing being
+    forecast. The per-file reader is shared; the strip arithmetic is four
+    lines and is done here.
+    """
+    curve = _load_sibling_component(
+        "waha_price_curve",
+        Path(__file__).resolve().parents[2] / "net-storage" / "src" / "curve.py",
+    )
+    files = sorted(Path(curve_dir).glob("*.xlsx"))
+    # The Henry Hub leg only, and filtered per file rather than after the
+    # concat. The drop includes a Waha spot export whose `delivery_month` is
+    # empty by construction -- it is a spot series, not a contract -- and
+    # concatenating an all-NA column makes pandas warn about a dtype rule
+    # about to change. Dropping the legs this function does not read is both
+    # the fix and what the function meant in the first place.
+    wanted = ["as_of", "delivery_month", "leg", "last"]
+    frames = [curve._read(path)[wanted] for path in files]
+    frames = [f[f.leg == "hh"] for f in frames]
+    frames = [f for f in frames if not f.empty]
+    if not frames:
+        raise SystemExit(
+            f"no Henry Hub contract exports in {curve_dir} -- only basis or "
+            f"spot. Henry Hub is never modelled here, so the forward leg has "
+            f"to come from the drop."
+        )
+    tidy = pd.concat(frames, ignore_index=True)
+
+    stamp = pd.Timestamp(origin)
+    quotes = tidy[
+        tidy["last"].notna()
+        & (tidy.as_of <= stamp)
+        & (tidy.delivery_month > stamp.to_period("M"))
+    ]
+    if quotes.empty:
+        raise SystemExit(
+            f"no Henry Hub forward quote in {curve_dir} is dated on or before "
+            f"{origin.isoformat()} for a month after it. Henry Hub enters "
+            f"every path additively and is never modelled here, so without "
+            f"the strip there is no price to publish."
+        )
+    latest = quotes.loc[quotes.groupby("delivery_month")["as_of"].idxmax()]
+    latest = latest.sort_values("delivery_month").head(months)
+    strip = {
+        str(row.delivery_month): float(row.last) for row in latest.itertuples()
+    }
+    return strip, latest["as_of"].max().date()
+
+
+def utilisation_paths(
+    months: list[str],
+    release: str = STEO_RELEASE,
+    survey_date: datetime.date = CAPACITY_SURVEY_DATE,
+) -> dict[str, dict[str, float]]:
+    """The base utilisation path and the four named scenarios, by month.
+
+    `(dry production - local demand) / takeaway capacity`, rebuilt from the
+    same STEO series and the same capacity survey that
+    `congestion.monthly_panel` divides for the panel -- not read from a saved
+    number -- so the denominator of the regression and the denominator of the
+    forecast cannot drift apart.
+
+    `survey_date` is pinned to `CAPACITY_SURVEY_DATE` for the reason stated
+    there: `capacity.monthly` refuses a stale survey, and the earliest
+    documented-but-unmodelled addition comes due 2026-12, so a date resolved
+    from the calendar would turn this run red for a reason that has nothing
+    to do with the price model.
+
+    The four named scenarios are stated shifts on the numerator, not
+    forecasts of their own: see `PRODUCTION_SCENARIO_BCF_D` and
+    `WEATHER_SCENARIO_BCF_D` for where the magnitudes come from and why they
+    are listed in `summary.json` as chosen rather than fitted.
+    """
+    index = pd.PeriodIndex([pd.Period(month, freq="M") for month in months])
+    marketed = supply_fetch.steo_series(supply_fetch.MARKETED_GAS, release=release)
+    dry = marketed.reindex(index) * supply_fetch.DRY_FACTOR
+    takeaway = capacity.monthly(
+        index.min(), index.max(), today=survey_date
+    ).reindex(index)
+
+    blind = [str(m) for m, value in zip(index, dry) if not np.isfinite(value)]
+    if blind:
+        raise SystemExit(
+            f"STEO release {release!r} does not forecast marketed gas for "
+            f"{blind}. Utilisation is the only thing in this model that moves "
+            f"the basis, so a month without it cannot be priced -- and "
+            f"carrying a neighbour's level forward would publish an invented "
+            f"congestion level under a real month's label."
+        )
+
+    def path(numerator_shift: float) -> dict[str, float]:
+        util = (dry - LOCAL_DEMAND_BCF_D + numerator_shift) / takeaway
+        return {str(month): float(value) for month, value in zip(index, util)}
+
+    return {
+        "base": path(0.0),
+        # More production fills the pipes; less empties them.
+        "high_production": path(+PRODUCTION_SCENARIO_BCF_D),
+        "low_production": path(-PRODUCTION_SCENARIO_BCF_D),
+        # Warm burns less gas in basin, so more of it has to leave.
+        "warm": path(+WEATHER_SCENARIO_BCF_D),
+        "cold": path(-WEATHER_SCENARIO_BCF_D),
+    }
+
+
+def run(
+    out: str | Path,
+    today: datetime.date,
+    source_vintage: datetime.date,
+    *,
+    paths: int = PATHS,
+    seed: int = SEED,
+    curve_dir: str | Path = HH_CURVE_DIR,
+    release: str = STEO_RELEASE,
+    hh_reference: float = 3.00,
+) -> dict:
+    """Everything from the raw inputs to the four files, and the summary dict.
+
+    Writes `waha_price.csv` (the contract, validated on the way out by
+    `contract.write_forecast`), `waha_price_paths.csv` (one row per path per
+    month, in the column names the risk model's fixture uses),
+    `monte_carlo.png` and `summary.json`.
+
+    `source_vintage` is the date the INPUTS were observed and is required
+    here exactly as it is in `to_contract`: `contract.require_fresh` reads
+    that field and nothing else, so a run date in it makes a stale strip
+    report as fresh. The Henry Hub quote date this run actually read is
+    reported beside it rather than substituted for it, because the spot
+    history and the STEO release have observation dates of their own and the
+    vintage has to be the oldest claim, not the newest.
+
+    `hh_reference` is the Henry Hub level the 25-month panel's basis is taken
+    against. A scalar, because no monthly Henry Hub history is wired into
+    this repo; `price.py` explains what that costs -- Henry Hub's own
+    movement over the panel stays in the residuals and is bootstrapped back
+    into the fan, making it a little wider than a true basis fan.
+    """
+    out = Path(out)
+    curve_dir = Path(curve_dir)
+
+    absent = [
+        str(source) for source in (Path(WAHA_SPOT_CSV), curve_dir)
+        if not source.exists()
+    ]
+    if absent:
+        raise SystemExit(
+            f"missing input(s): {', '.join(absent)}. This component reads the "
+            f"Waha spot history and the Bloomberg forward drop in place from "
+            f"their owning components rather than keeping copies, so a moved "
+            f"or unmounted path stops the run instead of silently shortening "
+            f"the panel or the strip."
+        )
+    if not sorted(curve_dir.glob("*.xlsx")):
+        raise SystemExit(
+            f"no Bloomberg .xlsx exports in {curve_dir}. Henry Hub is never "
+            f"modelled here -- it is read from the forward -- so an empty "
+            f"drop leaves nothing to add the basis to."
+        )
+
+    panel = monthly_panel(release=release)
+    qfit = fit(panel)
+    basisfit = fit_basis(panel, hh_reference=hh_reference)
+
+    hh_forward, quote_date = hh_forward_strip(today, curve_dir)
+    util_by_scenario = utilisation_paths(sorted(hh_forward), release=release)
+
+    frame = scenario_frame(
+        util_by_scenario, hh_forward, qfit, basisfit,
+        paths=paths, rng=np.random.default_rng(seed),
+    )
+    rows = to_contract(frame, today, source_vintage)
+    # A fresh generator at the same seed: `scenario_frame` draws its base fan
+    # first and from the entry state, so this reproduces that fan exactly and
+    # the chart shows the draws the contract band was read off.
+    drawn = paths_frame(
+        util_by_scenario["base"], hh_forward, qfit, basisfit,
+        paths=paths, rng=np.random.default_rng(seed),
+    )
+
+    out.mkdir(parents=True, exist_ok=True)
+    contract.write_forecast(rows, out / "waha_price.csv")
+    drawn.to_csv(out / "waha_price_paths.csv", index=False)
+    chart(drawn, out / "monte_carlo.png", history=panel)
+    summary_path = write_summary(
+        out / "summary.json", panel, qfit, basisfit, util_by_scenario,
+        rng=np.random.default_rng(seed), today=today,
+        source_vintage=source_vintage, paths=paths, hh_reference=hh_reference,
+    )
+
+    body = json.loads(summary_path.read_text())
+    body["months"] = sorted(hh_forward)
+    body["contract_rows"] = int(len(rows))
+    body["seed"] = seed
+    body["steo_release"] = release
+    body["hh_reference_usd_mmbtu"] = hh_reference
+    body["hh_forward_usd_mmbtu"] = hh_forward
+    # Reported BESIDE source_vintage, never instead of it: the vintage has to
+    # be the oldest input's observation date, and the strip is the newest.
+    body["hh_quote_date"] = quote_date.isoformat()
+    body["outputs"] = [
+        "waha_price.csv", "waha_price_paths.csv", "monte_carlo.png",
+        "summary.json",
+    ]
+    summary_path.write_text(json.dumps(body, indent=2) + "\n")
+    return body
+
+
+def _main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Simulate the Waha price fan and write the contract rows, "
+                    "the per-path file, the Monte Carlo chart and summary.json."
+    )
+    parser.add_argument("--out", required=True, help="output directory")
+    parser.add_argument(
+        "--source-vintage", required=True,
+        help="the date the INPUTS were observed -- the oldest of the Waha "
+             "spot history, the STEO release and the Bloomberg strip. NOT "
+             "the run date: contract.require_fresh reads this field and "
+             "nothing else, so a run date here makes a months-old input "
+             "report as same-day fresh.",
+    )
+    parser.add_argument(
+        "--today", default=None,
+        help="run date, ISO. Defaults to the calendar; pin it to reproduce a "
+             "past horizon.",
+    )
+    parser.add_argument("--paths", type=int, default=PATHS,
+                        help=f"simulated paths per month (default {PATHS})")
+    parser.add_argument("--seed", type=int, default=SEED,
+                        help=f"generator seed (default {SEED}, the house one)")
+    parser.add_argument("--curve", default=str(HH_CURVE_DIR),
+                        help="directory of Bloomberg forward exports")
+    args = parser.parse_args()
+
+    today = (
+        datetime.date.fromisoformat(args.today) if args.today
+        else datetime.date.today()
+    )
+    body = run(
+        out=Path(args.out),
+        today=today,
+        source_vintage=datetime.date.fromisoformat(args.source_vintage),
+        paths=args.paths,
+        seed=args.seed,
+        curve_dir=Path(args.curve),
+    )
+    gate = body["coverage"]
+    print(
+        f"waha price: {body['contract_rows']} contract rows over "
+        f"{len(body['months'])} delivery months at "
+        f"{body['paths_per_month']:,} paths; utilisation "
+        f"{body['forecast_utilisation_range'][0]:.1%}-"
+        f"{body['forecast_utilisation_range'][1]:.1%} against "
+        f"{body['max_observed_utilisation']:.1%} ever observed; coverage gate "
+        f"{'PASSES' if gate['passes'] else 'FAILS'} at {gate['inside']}/"
+        f"{gate['months']} = {gate['share']:.2f} on a {gate['threshold']:.2f} "
+        f"bar, validated={body['validated']} (the gate is not validation -- "
+        f"see summary.json)"
+    )
+
+
+if __name__ == "__main__":
+    _main()

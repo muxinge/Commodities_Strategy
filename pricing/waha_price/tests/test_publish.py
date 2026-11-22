@@ -149,6 +149,18 @@ def test_both_price_and_basis_have_magnitude_bands():
     assert contract.MAGNITUDE["WahaBasis"] == (-20.0, 5.0)
 
 
+def test_the_magnitude_bands_actually_bite(published):
+    """Restating the constants only pins the dictionary. What the entry buys
+    is `validate` rejecting the row, so that is what gets asserted: a basis
+    row published in cents per therm -- a plausible units slip, and ten times
+    too large -- has to raise rather than assemble."""
+    wrong = published.copy()
+    base_basis = (wrong.component == "WahaBasis") & (wrong.scenario == "base")
+    wrong.loc[base_basis, "value"] = wrong.loc[base_basis, "value"] * 10.0
+    with pytest.raises(contract.ContractError, match="WahaBasis"):
+        contract.validate(wrong, "WahaPrice")
+
+
 def test_the_contract_validates_and_carries_both_series(published):
     contract.validate(published, "WahaPrice")
     assert set(published.component) == {"WahaPrice", "WahaBasis"}
@@ -213,15 +225,47 @@ def test_more_production_prices_lower_than_less_production(frame):
         assert rows["warm"] < rows["base"] < rows["cold"], month
 
 
+def test_five_scenarios_at_one_utilisation_produce_one_number(qfit, basisfit):
+    """COMMON RANDOM NUMBERS, and the sharpest test in this file.
+
+    Feed all five utilisation paths the same number. Every scenario is then
+    the same distribution, so every published value must be identical -- any
+    difference at all is sampling noise masquerading as a view.
+
+    Before this, one generator was advanced sequentially through base and
+    then each named fan, so the scenarios differed by stream position as
+    well as by utilisation. At a capped q that produced a 14-cent gap
+    between `cold` and `base` while `method` said the two were
+    indistinguishable: a consumer trusting numbers over prose read a weather
+    view that did not exist. It also made
+    `test_the_named_scenarios_use_their_own_utilisation_path` unsound,
+    because noise alone would have satisfied it.
+    """
+    one = {"2027-01": 0.90}
+    util = {name: one for name in ("base", *SHIFTS)}
+    rows = scenario_frame(
+        util, {"2027-01": 4.60}, qfit, basisfit,
+        paths=TEST_PATHS, rng=np.random.default_rng(SEED),
+    ).set_index("scenario")
+    values = rows.loc[["base", *SHIFTS], "value"]
+    assert float(values.max() - values.min()) == 0.0, (
+        f"five scenarios at one utilisation span "
+        f"${float(values.max() - values.min()):.4f}, which can only be "
+        f"sampling noise -- the fans are not sharing random numbers"
+    )
+
+
 def test_the_scenarios_collapse_where_q_is_capped(qfit, basisfit):
     """The documented limit, pinned rather than left to be rediscovered.
 
     Off-summer, `q` is at its 0.98 cap from about 88.8% utilisation up, and
     the live forecast runs 87-94%. Up there every named scenario draws from
-    the identical distribution, so the nine-scenario fan degenerates to one
-    number plus simulation noise. This is accepted -- the fix would be a
-    larger `Q_MAX` or more than 25 residuals, neither of which this panel
-    supports -- but it is not allowed to be a surprise.
+    the identical distribution, so with common random numbers the nine
+    scenarios collapse to EXACTLY one number -- not one number plus noise.
+    This is accepted -- the fix would be a larger `Q_MAX` or more than 25
+    residuals, neither of which this panel supports -- but it is not allowed
+    to be a surprise, and it is not allowed to be hidden behind noise that
+    makes the CSV contradict its own `method` text.
     """
     live = 0.94
     util = {"base": {"2027-01": live}} | {
@@ -237,17 +281,40 @@ def test_the_scenarios_collapse_where_q_is_capped(qfit, basisfit):
     assert qfit.q(live, False) == Q_MAX
     assert {qfit.q(live + shift, False) for shift in SHIFTS.values()} == {Q_MAX}
     central = rows.loc[["base", *SHIFTS], "value"]
-    spread = float(central.max() - central.min())
-    assert spread < 0.25, (
-        f"base and the four named scenarios span ${spread:.2f} at a capped "
-        f"q, which is more than one residual atom -- either the cap moved or "
-        f"this is no longer the saturated regime"
-    )
+    assert float(central.max() - central.min()) == 0.0
     # The band around them is the documented frozen one, to the cent.
     assert float(rows.loc["p95", "value"] - rows.loc["p05", "value"]) == pytest.approx(
         3.82, abs=0.01
     )
     assert "capped" in rows.loc["high_production", "method"]
+
+
+def test_a_scenario_that_still_moves_the_price_is_not_called_collapsed(
+    qfit, basisfit
+):
+    """`q >= Q_MAX` is not the same question as "did this scenario matter".
+
+    At 89.8% utilisation base and the named scenarios still price $0.20
+    apart, because the low-production path drops below the cap. Labelling
+    that "numerically indistinguishable from base" would be false in the one
+    channel a reader reaches for when a number looks wrong, so the note has
+    to fire on the measured gap and not on the cap alone.
+    """
+    live = 0.898
+    util = {"base": {"2027-01": live}} | {
+        name: {"2027-01": live + shift} for name, shift in SHIFTS.items()
+    }
+    rows = scenario_frame(
+        util, {"2027-01": 4.60}, qfit, basisfit,
+        paths=TEST_PATHS, rng=np.random.default_rng(SEED),
+    ).set_index("scenario")
+    moved = [
+        name for name in SHIFTS
+        if abs(float(rows.loc[name, "value"] - rows.loc["base", "value"])) > 0.01
+    ]
+    assert moved, "the fixture no longer exercises a scenario that moves"
+    for name in moved:
+        assert "indistinguishable" not in rows.loc[name, "method"], name
 
 
 def test_a_percentile_scenario_cannot_be_supplied_as_a_utilisation_assumption(
@@ -421,7 +488,27 @@ def test_the_band_rows_declare_the_frozen_width_where_q_is_capped(
     ).set_index("scenario")
     for scenario in ("p05", "p25", "p75", "p95"):
         assert "FROZEN" in rows.loc[scenario, "method"]
+        assert "off-summer" in rows.loc[scenario, "method"]
     assert "FROZEN" not in rows.loc["base", "method"]
+
+
+def test_the_frozen_band_note_does_not_call_a_summer_month_off_summer(
+    qfit, basisfit
+):
+    """Summer `q` reaches the cap too -- q(1.05, summer) = 0.98 -- so a
+    hardcoded "off-summer" in the one channel a reader reaches for when a
+    number already looks wrong would state the wrong season at exactly the
+    wrong moment."""
+    assert qfit.q(1.05, True) == Q_MAX
+    util = {"base": {"2027-08": 1.05}} | {
+        name: {"2027-08": 1.05 + shift} for name, shift in SHIFTS.items()
+    }
+    rows = scenario_frame(
+        util, {"2027-08": 3.20}, qfit, basisfit,
+        paths=2_000, rng=np.random.default_rng(SEED),
+    ).set_index("scenario")
+    assert "FROZEN" in rows.loc["p05", "method"]
+    assert "off-summer" not in rows.loc["p05", "method"]
 
 
 def test_a_daily_row_repeats_its_owning_month(published):
@@ -546,3 +633,77 @@ def test_the_summary_runs_the_gate_itself_rather_than_being_told_the_answer(
     assert summary_body["coverage"]["in_sample"] is True
     assert summary_body["sign_accuracy"]["n"] <= 25
     assert "coverage" not in inspect.signature(publish.write_summary).parameters
+
+
+# --- the CLI ---------------------------------------------------------------
+# `run` is the only thing in this component that produces the deliverable:
+# four files in one directory from inputs it resolves itself. Until it
+# existed the component was a library nothing drove, and the Monte Carlo
+# chart the whole model is for did not get built.
+
+
+@pytest.fixture(scope="module")
+def cli_run(tmp_path_factory):
+    out = tmp_path_factory.mktemp("waha_run")
+    body = publish.run(
+        out=out, today=TODAY, source_vintage=VINTAGE, paths=400, seed=SEED
+    )
+    return out, body
+
+
+def test_the_cli_writes_all_four_deliverables(cli_run):
+    out, _ = cli_run
+    for name in (
+        "waha_price.csv", "waha_price_paths.csv", "monte_carlo.png", "summary.json"
+    ):
+        assert (out / name).exists(), name
+        assert (out / name).stat().st_size > 0, name
+
+
+def test_the_cli_output_passes_the_shared_contract(cli_run):
+    """`write_forecast` validates on the way out, so a file that landed has
+    already been checked -- but the magnitude bands are new and the live
+    utilisation is past anything the panel saw, so it is checked again here
+    against the frame as a consumer would read it."""
+    out, _ = cli_run
+    rows = pd.read_csv(out / "waha_price.csv")
+    contract.validate(rows, "WahaPrice")
+    assert set(rows.component) == {"WahaPrice", "WahaBasis"}
+    assert set(rows.scenario) == set(contract.SCENARIOS)
+    assert set(rows.regime) <= {"loose", "tight", "binding"}
+
+
+def test_the_cli_writes_the_input_vintage_not_the_run_date(cli_run):
+    out, body = cli_run
+    rows = pd.read_csv(out / "waha_price.csv")
+    assert set(rows.source_vintage) == {VINTAGE.isoformat()}
+    assert set(rows.issued_at) == {TODAY.isoformat()}
+    assert body["source_vintage"] == VINTAGE.isoformat()
+
+
+def test_the_cli_reports_the_gate_and_declines_to_call_it_validation(cli_run):
+    """The one-line summary has to carry both, because a run that prints a
+    passing gate and nothing else reads as a validated model."""
+    _, body = cli_run
+    assert body["validated"] is False
+    assert "passes" in body["coverage"]
+
+
+def test_the_cli_runs_at_the_live_utilisation_the_readme_quotes(cli_run):
+    """The utilisation path is rebuilt from STEO and the capacity survey --
+    the same two series the panel's own denominator uses -- rather than
+    typed in, so the forecast and the regression cannot drift apart."""
+    _, body = cli_run
+    low, high = body["forecast_utilisation_range"]
+    assert 0.80 < low < high < 0.95
+    assert high > body["max_observed_utilisation"]
+
+
+def test_a_missing_input_file_is_named_rather_than_guessed(tmp_path):
+    """A run that quietly skipped an absent input would publish a fan built
+    on less than it claims."""
+    with pytest.raises(SystemExit, match="nowhere"):
+        publish.run(
+            out=tmp_path, today=TODAY, source_vintage=VINTAGE, paths=100,
+            seed=SEED, curve_dir=tmp_path / "nowhere",
+        )

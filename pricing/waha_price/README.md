@@ -210,12 +210,22 @@ propagating regression-coefficient uncertainty into the draw, which this
 
 **2. The named scenarios collapse in the live regime.** Measured spread
 between `warm`, `cold`, `high_production` and `low_production` at 20,000
-paths, seed 7: **$0.52** at 86.9% utilisation, **$0.20** at 89.8%, and
-nothing at 94% — up there all five utilisation paths return the identical
-`q`, so the $0.14 that remains is Monte Carlo noise on a discrete
-distribution and not a weather view. The slip-versus-land distinction
-survives only because the LAND case sits at 73–80%, below the cap. The rows
-affected say so in `method` rather than leaving it to be rediscovered.
+paths, seed 7: **$0.5115** at 86.9% utilisation, **$0.1958** at 89.8%, and
+**exactly $0.0000** at 94% — up there all five utilisation paths return the
+identical `q`, so the five fans are one distribution and the five published
+numbers are one number. The slip-versus-land distinction survives only
+because the LAND case sits at 73–80%, below the cap. The rows affected say
+so in `method` rather than leaving it to be rediscovered.
+
+That zero is exact because every scenario's fan is drawn from the same
+generator state — **common random numbers**, so two scenarios differ by
+their utilisation and by nothing else. Before that, one generator was
+advanced sequentially through base and then each named fan, and the capped
+case printed a **$0.1442** spread that was 100% sampling noise: running all
+five at the *identical* 0.94 utilisation produced the same $0.1442. The CSV
+then said `cold` was 14 cents from `base` while `method` said the two were
+indistinguishable, and a consumer trusting numbers over prose read a
+weather view that did not exist.
 
 **3. The tail cannot print worse than −$5.90**, the worst month ever
 observed, to the cent. Twenty-five residual atoms cannot produce a
@@ -290,9 +300,31 @@ summer-flagged value. November is not summer.)
 | `src/publish.py` | the nine scenarios, contract rows, the paths file, `monte_carlo.png`, `regime`, `summary.json` |
 | `src/backtest.py` | the gate: coverage and sign accuracy, and what neither can distinguish |
 
-There is **no CLI**. This component is a library the caller drives, because
-the utilisation paths and the Henry Hub strip come from outside it and there
-is no single right source for either yet:
+One command produces everything that ships:
+
+```bash
+.venv/bin/python src/publish.py --out runs/forecast \
+    --source-vintage 2026-11-11 --today 2026-11-21
+```
+
+It writes `waha_price.csv` (the contract rows, validated on the way out),
+`waha_price_paths.csv` (one row per path per month, in the column names
+`pricing/pricing-output-fixture` uses), `monte_carlo.png` and
+`summary.json`, and prints the coverage result beside `validated=False`.
+`--paths` and `--seed` default to 20,000 and 7.
+
+Both forecast inputs come from outside this component and are resolved by
+the run rather than typed in. **Utilisation** is rebuilt from STEO marketed
+gas and the net_exports capacity survey — the same two series
+`congestion.monthly_panel` divides for the panel's own denominator, so the
+forecast's utilisation and the regression's cannot drift apart. **Henry
+Hub** is the Bloomberg forward drop net storage already keeps, read in place
+and never modelled. A missing input stops the run and names the path. The
+four named scenarios are *stated* shifts on the numerator — ±0.80 Bcf/d of
+production, ±0.35 Bcf/d of local demand, the magnitudes the shared pricing
+fixture uses — and `summary.json` lists them as chosen rather than fitted.
+
+The pieces are also a library, because the caller may have better paths:
 
 ```python
 from congestion import fit, monthly_panel
