@@ -18,9 +18,13 @@ wrong, so it ranks a rejected model above the shipped one and certifies
 nothing. Both the pass and the refusal to count it are written to the file.
 
 That gate is also IN SAMPLE, so the file carries the holdout beside it:
-`out_of_sample` refits at each origin and scores only the month after,
-giving 6/11 = 0.55 against the gate's 0.72 and a MAE of $2.30 against $1.76
-for last month's print repeated. The CLI prints both shares for the same
+`out_of_sample` refits at each origin, drives each forecast with the STEO
+release that origin could actually read, and scores 1 to 6 months ahead --
+51 pairs over 11 delivery months, coverage 0.69 against the gate's 0.72, and
+a pooled MAE of $2.34 against $3.23 for last month's print repeated, $2.78
+for the same calendar month a year earlier and $2.51 for the expanding mean.
+Pooled the model beats all three; it loses to persistence at h=1 and to the
+expanding mean at h=3 and h=4. The CLI prints both shares for the same
 reason -- a run that announced only the passing one would be reporting
 calibration as prediction.
 
@@ -1029,10 +1033,17 @@ def chart(
 #: a rejected model above the shipped one cannot certify the shipped one.
 #:
 #: And the 18/25 is IN SAMPLE, which this string has to say outright, because
-#: it is the number a consumer quotes. Refitting at each origin and scoring
-#: only the month after it -- `backtest.out_of_sample` -- gives 6/11 = 0.55
-#: and a MAE behind last month's print repeated. The holdout does not change
-#: the verdict; it is the strongest evidence for it.
+#: it is the number a consumer quotes. The point-in-time holdout --
+#: `backtest.out_of_sample` -- scores 0.69 coverage and a $2.34 MAE that
+#: beats all three naive rules pooled while losing to persistence at horizon
+#: 1 and to the expanding mean at horizons 3 and 4, on 11 delivery months,
+#: against a $2.76 realised sd that puts an unconditional forecast at about
+#: $2.20. The holdout does not change the verdict; it is the clearest
+#: statement of how little is being claimed.
+#:
+#: It also has to say that the EARLIER holdout figure was measured on a
+#: look-ahead input, because 6/11 = 0.55 and "$2.30 against $1.76" were
+#: published in this field and in the README and are now withdrawn.
 VALIDATED_REASON = (
     "FALSE, and deliberately not tracking the coverage gate. The gate passes "
     "-- 18/25 = 0.72 against a 0.70 threshold on a 90% band -- and that pass "
@@ -1052,22 +1063,41 @@ VALIDATED_REASON = (
     "the basis line were fitted on, and each month's own residual is one of "
     "the 25 atoms its fan resamples, so each month is partly being asked to "
     "contain itself. THE HEADLINE 18/25 IS THEREFORE CALIBRATION, NOT "
-    "PREDICTION, and the prediction was measured: refitting at every origin "
-    "and scoring only the month after it gives 6/11 = 0.55 over "
-    "2025-12..2026-10, which FAILS the same 0.70 bar the in-sample figure "
-    "clears. Out of sample the model also LOSES TO PERSISTENCE on magnitude "
-    "-- MAE $2.30 against $1.76 for last month's print repeated ($2.44 for "
-    "the expanding mean) -- and calls the direction 5/11 = 0.45, the wrong "
-    "side of a coin. The fit itself refuses 4 of the 20 candidate training "
-    "windows outright, because the utilisation slope comes out negative on "
-    "10-13 months, and across the windows it does serve the slope swings "
-    "4.7x. See `out_of_sample` in this file for both limits on reading that "
-    "as a verdict: 11 origins and one seed are a thin measurement, and the "
-    "magnitude comparison carries a flat $3.00 Henry Hub where persistence "
-    "inherits the realised one. It does not change this field -- it is the "
-    "strongest evidence for it. Validation would need more out-of-sample "
-    "months and the monthly index the basis actually settles against; we "
-    "have neither."
+    "PREDICTION, and the prediction is in the `out_of_sample` block beside "
+    "it. "
+    "A CORRECTION FIRST: the holdout figure this field published until now "
+    "-- 6/11 = 0.55 coverage and MAE $2.30 against $1.76 -- WAS MEASURED ON "
+    "A LOOK-AHEAD INPUT and is withdrawn. It fitted the coefficients "
+    "point-in-time and then predicted each month from the nov26 STEO "
+    "release's utilisation FOR THAT MONTH, which is near-final data nobody "
+    "had at the origin; it also measured one horizon only. The corrected "
+    "backtest drives each forecast with the release actually published by "
+    "the origin -- an input that differs from the final vintage by 0.0313 "
+    "mean and 0.0862 max in utilisation -- and scores 1 to 6 months ahead, "
+    "because the traded instrument is a calendar spread. "
+    "IT MEASURES: 51 origin-horizon pairs over 11 DELIVERY MONTHS "
+    "(2025-12..2026-10), no fit refusals, coverage 35/51 = 0.69 against the "
+    "same 0.70 bar the in-sample figure clears. Pooled MAE $2.34 against "
+    "$3.23 for last month's print repeated, $2.78 for the same calendar "
+    "month a year earlier and $2.51 for the expanding mean of the training "
+    "months -- the model beats ALL THREE pooled, and per horizon it LOSES to "
+    "persistence at h=1 ($2.08 against $1.76), to the expanding mean at h=3 "
+    "and h=4, and to the seasonal naive at h=4. The margin is concentrated "
+    "at h=5-6, which is where a calendar spread trades, and those horizons "
+    "carry 7 and 6 pairs. "
+    "THREE BOUNDS, ALL MEASURED. The effective sample is 11 delivery months "
+    "and not 51 pairs: they overlap, 2026-04 is scored by five origins and "
+    "missed by all five. The realised sd over the window is $2.76, so an "
+    "idealised unconditional forecast would score about 0.8*sd = $2.20 in "
+    "MAE and the realised mean absolute deviation is $2.31 -- $2.34 is AT "
+    "that level, not beneath it, so what is demonstrated is that the model "
+    "beats three naive rules a trader could have run, on 11 months, and not "
+    "that it has an edge. And the TRAINING utilisation is still the nov26 "
+    "view of the months before each origin: an estimate of history rather "
+    "than a forecast, a far smaller leak than the one removed, and a leak. "
+    "Validation would need more out-of-sample months, point-in-time training "
+    "vintages and the monthly index the basis actually settles against; we "
+    "have none of the three."
 )
 
 
@@ -1318,7 +1348,8 @@ def _known_limits(
     """Ten limits, each measured. A consumer who reads only this list should
     still know what the fan cannot do -- which is why the tenth is here: a
     reader who stopped at nine would not know that the coverage figure beside
-    them is in-sample, nor that the holdout loses to persistence."""
+    them is in-sample, nor that the holdout's MAE is no better than a forecast
+    that knew only the window's own mean."""
     return [
         "THE FAN STOPS WIDENING ABOVE 87% UTILISATION. p05-p95 is $3.8225 at "
         "87%, 88%, 90%, 94% and 100% alike. Mechanism: q is capped at "
@@ -1388,25 +1419,33 @@ def _known_limits(
         f"(${OIL_NETBACK_USD_BBL:.0f}/bbl, a stated assumption). Rising GOR "
         "raises the floor toward zero -- curtailment arrives sooner rather "
         "than ever-deeper negative prices.",
-        "THE COVERAGE GATE IS IN SAMPLE, AND OUT OF SAMPLE THE MODEL LOSES "
-        "TO PERSISTENCE. The 18/25 = 0.72 in `coverage` is measured on the "
-        "same 25 months the curve and the basis line were fitted on, so it "
-        "is calibration and not prediction. Refitting at every origin and "
-        "scoring only the month after it -- the `out_of_sample` block -- "
-        "gives 6/11 = 0.55 over 2025-12..2026-10, which FAILS the same 0.70 "
-        "bar, with MAE $2.30 against $1.76 for last month's print repeated "
-        "($2.44 for the expanding mean) and direction 5/11 = 0.45. The fit "
-        "also REFUSES 4 of the 20 candidate training windows outright, "
-        "because the utilisation slope comes out negative on everything "
-        "through 2025-10, and across the windows it does serve the slope "
-        "swings 4.7x -- so the fitted parameters above are one draw from a "
-        "spread this panel does not pin down. Two bounds on reading that as "
-        "a verdict: 11 origins put about +-15 points of binomial noise on "
-        "the 0.55 (it is NOT Monte Carlo noise -- 6/11 at all of seeds 7, 1, "
-        "2, 3, 11 and 42), and the magnitude comparison carries a flat $3.00 "
-        "Henry Hub where persistence inherits the realised one, which cannot "
-        "be netted out without a monthly Henry Hub history this repo does "
-        "not have.",
+        "THE COVERAGE GATE IS IN SAMPLE, AND THE HOLDOUT'S MAE IS NO BETTER "
+        "THAN AN UNCONDITIONAL FORECAST. The 18/25 = 0.72 in `coverage` is "
+        "measured on the same 25 months the curve and the basis line were "
+        "fitted on, so it is calibration and not prediction. The point-in-"
+        "time holdout -- the `out_of_sample` block -- scores 51 pairs over "
+        "11 DELIVERY MONTHS, 2025-12..2026-10, at coverage 0.69, which fails "
+        "the same 0.70 bar. Pooled MAE $2.34 beats all three naive rules "
+        "($3.23 persistence, $2.78 same month last year, $2.51 expanding "
+        "mean) and per horizon it LOSES to persistence at h=1, to the "
+        "expanding mean at h=3 and h=4 and to the seasonal naive at h=4. "
+        "Realised sd over the window is $2.76, so an idealised unconditional "
+        "forecast scores about $2.20 and the realised mean absolute "
+        "deviation is $2.31: $2.34 is AT that level, not beneath it. The "
+        "margin over persistence is concentrated at h=5-6, where a calendar "
+        "spread trades, on 7 and 6 pairs. The curve is also not one model "
+        "across the origins -- the utilisation slope swings 4.7x, 19.55 to "
+        "92.12 -- so the fitted parameters above are one draw from a spread "
+        "this panel does not pin down. The EARLIER version of this entry "
+        "published 6/11 = 0.55 and $2.30 against $1.76 from a backtest whose "
+        "forecast input was the nov26 release's utilisation for the month "
+        "being forecast, i.e. look-ahead, at one horizon; those figures are "
+        "withdrawn. What remains optimistic here: the TRAINING utilisation "
+        "is still the nov26 view of the months before each origin, and the "
+        "magnitude comparison carries a flat $3.00 Henry Hub where the two "
+        "price-based baselines inherit the realised one, which cannot be "
+        "netted out without a monthly Henry Hub history this repo does not "
+        "have.",
     ]
 
 
@@ -1445,11 +1484,13 @@ def write_summary(
     **That the gate is IN SAMPLE, and what happens when it is not.** The
     `coverage` block and the `out_of_sample` block ship side by side because
     the comparison is the finding and neither number means much alone: 18/25
-    = 0.72 fitting on all 25 months and scoring all 25, against 6/11 = 0.55
-    refitting at each origin and scoring only the month after it, which fails
+    = 0.72 fitting on all 25 months and scoring all 25, against 0.69
+    refitting at each origin, driving each forecast with the STEO release
+    that origin could read, and scoring 1 to 6 months ahead -- which fails
     the same 0.70 bar. The holdout also carries the magnitude the gate
-    refuses to report in sample, against the baseline that makes it readable:
-    MAE $2.30 against $1.76 for last month's print repeated.
+    refuses to report in sample, against the three baselines that make it
+    readable: $2.34 against $3.23, $2.78 and $2.51, pooled over 11 delivery
+    months.
 
     **That every forecast month is an extrapolation.** The congestion slope is
     identified over 72.7-82.2% non-summer utilisation and the forecast rides
@@ -1496,14 +1537,19 @@ def write_summary(
     holdout = out_of_sample(
         panel,
         rng=np.random.default_rng(rng.bit_generator.seed_seq),
-        paths=paths,
+        # `paths` is NOT forwarded, and that is deliberate: the holdout's own
+        # default is 8,000 because it draws 51 fans rather than one month's,
+        # and the figures it produces are quoted in `validated_reason`, in
+        # `known_limits` and in the README. They have to be reproducible from
+        # the house seed alone rather than moving with whatever path count a
+        # caller asked the published fan for.
         # The scalar the gate scored on, recovered from the fit's own
         # residuals when it was not stated. Taking it from the gate rather
         # than defaulting means the two measurements cannot end up on
         # different Henry Hub levels; a per-month reference arrives here as a
         # list and `out_of_sample` refuses it, which is correct until one is
         # actually wired in.
-        hh_reference=gate["hh_reference"],
+        hh_forward=gate["hh_reference"],
     )
 
     util = panel["util"].to_numpy(float)
@@ -1907,6 +1953,7 @@ def _main() -> None:
     )
     gate = body["coverage"]
     holdout = body["out_of_sample"]
+    pooled = holdout["pooled"]
     print(
         f"waha price: {body['contract_rows']} contract rows over "
         f"{len(body['months'])} delivery months at "
@@ -1916,12 +1963,18 @@ def _main() -> None:
         f"{body['max_observed_utilisation']:.1%} ever observed; coverage gate "
         f"{'PASSES' if gate['passes'] else 'FAILS'} at {gate['inside']}/"
         f"{gate['months']} = {gate['share']:.2f} on a {gate['threshold']:.2f} "
-        f"bar IN SAMPLE, and out of sample "
-        f"{'PASSES' if holdout['passes'] else 'FAILS'} at "
-        f"{holdout['inside']}/{holdout['origins']} = {holdout['share']:.2f} "
-        f"with MAE ${holdout['mae']:.2f} against ${holdout['persistence_mae']:.2f} "
-        f"for persistence; validated={body['validated']} (neither gate is "
-        f"validation -- see summary.json)"
+        f"bar IN SAMPLE, and point-in-time out of sample "
+        f"{'PASSES' if pooled['passes'] else 'FAILS'} at "
+        f"{pooled['inside']}/{pooled['pairs']} = {pooled['coverage']:.2f} "
+        f"over {pooled['delivery_months']} delivery months at horizons "
+        f"{holdout['horizons'][0]}-{holdout['horizons'][-1]}, MAE "
+        f"${pooled['mae']:.2f} against ${pooled['persistence_mae']:.2f} "
+        f"persistence / ${pooled['seasonal_naive_mae']:.2f} seasonal naive / "
+        f"${pooled['expanding_mean_mae']:.2f} expanding mean on a "
+        f"${pooled['realised_sd']:.2f} realised sd; loses to persistence at "
+        f"h=1 and to the expanding mean at h=3 and h=4; "
+        f"validated={body['validated']} (neither gate is validation -- see "
+        f"summary.json)"
     )
 
 

@@ -828,38 +828,79 @@ def test_the_summary_carries_the_out_of_sample_block_beside_the_coverage_one(
     existed the file did not say so and offered nothing to compare it with.
 
     Both blocks ship, side by side, because the comparison IS the finding:
-    6/11 = 0.55 out of sample against 18/25 = 0.72 in sample, failing the
-    same bar the in-sample figure clears, with the model's magnitude error
-    behind last month's print repeated."""
+    0.69 coverage point-in-time out of sample against 18/25 = 0.72 in sample,
+    failing the same bar the in-sample figure clears, with all four
+    magnitude benchmarks per horizon and pooled.
+
+    The holdout also runs at its OWN path count rather than the published
+    fan's, because the figures it produces are quoted in `validated_reason`
+    and in the README and have to be reproducible from the house seed alone."""
     gate = summary_body["coverage"]
     oos = summary_body["out_of_sample"]
-    assert oos["origins"] == 11
-    assert oos["inside"] == 6
-    assert oos["share"] == pytest.approx(0.5455, abs=1e-4)
+    pooled = oos["pooled"]
+    assert oos["pairs"] == 51
+    assert oos["delivery_months"] == 11
+    assert oos["horizons"] == [1, 2, 3, 4, 5, 6]
+    assert oos["window"] == "2025-12..2026-10"
     assert oos["in_sample"] is False
+    assert oos["point_in_time"] is True
+    assert oos["paths"] == 8_000
     assert gate["in_sample"] is True
-    assert oos["share"] < gate["share"]
+    assert pooled["coverage"] < gate["share"]
     # The gate passes and the holdout fails, on the same panel and the same
     # 0.70 bar. Both verdicts are in the file.
     assert gate["passes"] is True
-    assert oos["passes"] is False
+    assert pooled["passes"] is False
     assert oos["threshold"] == gate["threshold"]
-    assert oos["mae"] > oos["persistence_mae"]
-    assert oos["beats_persistence"] is False
-    assert [w["train_months"] for w in oos["refused_windows"]] == [10, 11, 12, 13]
+    # All four benchmarks, pooled and per horizon.
+    assert pooled["mae"] == pytest.approx(2.34, abs=0.01)
+    assert pooled["persistence_mae"] == pytest.approx(3.2331, abs=1e-4)
+    assert pooled["seasonal_naive_mae"] == pytest.approx(2.7774, abs=1e-4)
+    assert pooled["expanding_mean_mae"] == pytest.approx(2.5060, abs=1e-4)
+    assert pooled["beats_persistence"] is True
+    assert pooled["beats_seasonal_naive"] is True
+    assert pooled["beats_expanding_mean"] is True
+    # And the ceiling: the model does not beat an unconditional forecast.
+    assert pooled["realised_sd"] == pytest.approx(2.7558, abs=1e-4)
+    assert pooled["beats_unconditional"] is False
+    assert pooled["effective_n"] == 11
+    per = {row["horizon"]: row for row in oos["per_horizon"]}
+    assert [per[h]["n"] for h in range(1, 7)] == [11, 10, 9, 8, 7, 6]
+    assert per[1]["beats_persistence"] is False
+    assert per[3]["beats_expanding_mean"] is False
+    assert per[4]["beats_expanding_mean"] is False
+    # Nothing is refused at the shipped min_train: every window the horizons
+    # forecast from is 14 months or longer.
+    assert oos["refused_windows"] == []
+    assert oos["vintage"]["mean_abs_diff"] == pytest.approx(0.0313, abs=1e-4)
+    assert oos["vintage"]["training_is_point_in_time"] is False
 
 
 def test_the_validated_reason_says_the_headline_is_in_sample(summary_body):
     """`validated` was already false; this is about the artefact stating WHY
     the 18/25 beside it is not a prediction. A consumer reads this string, so
-    the out-of-sample figure and the loss to persistence have to be in it and
-    not only in the block above."""
+    the holdout's figures, the three baselines and the unconditional ceiling
+    have to be in it and not only in the block above.
+
+    It also has to WITHDRAW the earlier holdout figure in so many words. The
+    previous version of this field published 6/11 = 0.55 and "$2.30 against
+    $1.76" from a backtest whose forecast input was the nov26 release's
+    utilisation for the month being forecast -- look-ahead -- at one horizon.
+    A consumer who quoted those numbers needs to be told they were wrong, not
+    to find them quietly replaced."""
     reason = summary_body["validated_reason"]
     assert summary_body["validated"] is False
-    assert "6/11" in reason
     assert "18/25" in reason
     assert "IN SAMPLE" in reason or "in sample" in reason
     assert "persistence" in reason.lower()
+    # The withdrawal, by name and by number.
+    assert "LOOK-AHEAD" in reason.upper()
+    assert "6/11" in reason and "withdrawn" in reason
+    assert "$2.30" in reason
+    # The corrected figures and the ceiling on them.
+    assert "$2.34" in reason and "$2.78" in reason and "$2.51" in reason
+    assert "11 DELIVERY MONTHS" in reason.upper()
+    assert "$2.76" in reason and "$2.20" in reason
 
 
 # --- the CLI ---------------------------------------------------------------

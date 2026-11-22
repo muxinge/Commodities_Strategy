@@ -17,10 +17,11 @@ interval the model quoted, and whether the direction was right.
 `out_of_sample` DOES report one, and the exception is the rule's own logic
 rather than a retreat from it. What makes a bare MAE unreadable is having
 nothing to read it against; a MAE on months the model did not see, quoted
-beside the two baselines that cost nothing to compute, is a verdict whichever
-way it falls. It falls against the model: **$2.30 against $1.76 for last
-month's print repeated.** Three functions below, and the third is the one to
-read first.
+beside the three baselines that cost nothing to compute, is a verdict
+whichever way it falls. Pooled it falls FOR the model -- **$2.34 against
+$3.23, $2.78 and $2.51** -- and per horizon it falls both ways, which is why
+it is reported per horizon. Three functions below, and the third is the one
+to read first.
 
 WHY COVERAGE IS THE GATE
 ------------------------
@@ -102,9 +103,8 @@ A fixed holdout on 25 months is not worth building: a 5-month one would score
 the band on five draws, where binomial noise alone is +-20 points. An
 EXPANDING WINDOW is a different object and it is worth building, because it
 spends the panel eleven times instead of once -- `out_of_sample` below. It
-does not rescue the headline. It lowers it: **6/11 = 0.55 against 18/25 =
-0.72**, which fails the same 0.70 bar the in-sample number clears, and the
-model's magnitude error loses to last month's print repeated. Read that
+does not rescue the headline. It lowers it: **0.69 pooled against 18/25 =
+0.72**, which fails the same 0.70 bar the in-sample number clears. Read that
 section before quoting anything above.
 
 So `COVERAGE_THRESHOLD` is 0.70 on a 90% band, and that gap is not slack for
@@ -116,64 +116,93 @@ construction, since the overdispersion is a measured 3.5x applied uniformly
 and the residual bootstrap carries Henry Hub's own movement. Read the share
 as a floor against a known catastrophe, never as a calibration certificate.
 
-OUT OF SAMPLE: 6/11 = 0.55, AND IT LOSES TO PERSISTENCE
---------------------------------------------------------
+OUT OF SAMPLE, POINT IN TIME, 1 TO 6 MONTHS AHEAD
+--------------------------------------------------
 `out_of_sample` is the prediction the gate above is not. At each origin it
-fits `congestion.fit` and `price.fit_basis` on the months BEFORE that origin
-only, simulates the next month from that fit, and scores the print the model
-had not seen. Expanding window, $3.00 Henry Hub, 20,000 paths, seed 7.
+fits `congestion.fit` and `price.fit_basis` on the months realised THROUGH
+that origin, and forecasts each of the next six months from that fit alone.
+$3.00 Henry Hub, 8,000 paths, seed 7, common random numbers.
 
-Three results, none of them flattering, all of them measured on the same 25
-months the gate scores 18/25 on.
+**THE INPUT IS THE RELEASE THE ORIGIN COULD SEE, AND THE PREVIOUS VERSION'S
+WAS NOT.** The first version of this function fitted the coefficients
+point-in-time and then predicted month k+1 from `monthly_panel()`'s
+utilisation for month k+1 -- which is built from the nov26 STEO release, i.e.
+near-final data that did not exist at the origin. Forecasting December from
+September needs September's FORECAST of December supply, from the release
+actually published by then, which is what `point_in_time_utilisation`
+supplies. It is not a rounding difference: over the 51 pairs the two inputs
+differ by **0.0313 on average and 0.0862 at worst** in utilisation, and the
+worst case takes a fitted q from 0.025 to 0.919.
 
-**The fit refuses outright on four of the twenty candidate windows.** At
-training sizes 10, 11, 12 and 13 the fitted utilisation slope comes out
-NEGATIVE -- -37.617, -45.852, -13.708, -20.532 -- and `congestion.fit`'s own
-sign guard raises rather than serving a curve where congestion falls as the
-pipes fill. That is the guard working, and it is also a result about the
-data: through 2025-11 this panel does not contain a usable congestion curve.
-It is why `MIN_TRAIN` is 14 and not 12, and asking for origins from 12
-months returns the identical measurement, because both extra origins are
-refused before a path is drawn.
+**AND IT IS NOT HORIZON 1.** The traded instrument is a calendar spread, so
+2-6 months is the range that matters. Horizon 1 -- the only one the previous
+version measured -- is the single horizon where the free baseline wins.
 
-**Where it does fit, it is not one model.** Over the windows the holdout
-forecasts from, the utilisation slope runs 19.55 (n=14) to 92.12 (n=20) and
-back to 40.92 (n=25) -- a 4.7x range, 7.1x including the short windows that
-fit -- while `half_bind_util` swings 0.941, 0.784, 0.793. The season term is
-the worst of it: POSITIVE at n=6..9 (+5.44 to +5.32), i.e. summer making
-binding MORE likely, which is the wrong sign and the reverse of the physical
-mechanism the term exists for. It is +0.04 at n=14 and only reaches the
-shipped -5.91 at the full panel. So the 11 origins below are 11 different
-curves, and the component's documented slope of 40.9 is one draw from a
-distribution this panel does not pin down.
+    h    n   cover   model   persist   seasonal   exp. mean   direction
+    1   11    0.73   $2.08     $1.76      $2.87       $2.44        0.45
+    2   10    0.70   $2.26     $2.62      $2.84       $2.56        0.60
+    3    9    0.56   $2.84     $3.54      $3.01       $2.78        0.56
+    4    8    0.62   $2.99     $4.40      $2.89       $2.83        0.62
+    5    7    0.71   $2.40     $4.46      $2.75       $2.51        0.71
+    6    6    0.83   $1.23     $3.52      $2.05       $1.68        0.83
 
-**And the eleven origins it does score come out behind the free baseline.**
-2025-12..2026-10: coverage **6/11 = 0.55** against the in-sample 18/25 =
-0.72, failing the 0.70 bar. Model MAE **$2.30**, last month's print repeated
-**$1.76**, the expanding mean of the training months **$2.44**. The model
-beats the mean and loses to persistence. Direction against last month is
-**5/11 = 0.45**, the wrong side of a coin, where the in-sample figure is
-15/23 = 0.652.
+Pooled: coverage 35/51 = **0.69**, failing the 0.70 bar the in-sample gate
+clears. Model **$2.34** against **$3.23** for last month's print repeated,
+**$2.78** for the same calendar month a year earlier and **$2.51** for the
+expanding mean of the training months. **Pooled the model beats all three.
+Per horizon it loses to persistence at h=1, to the expanding mean at h=3 and
+h=4, and to the seasonal naive at h=4.**
 
-The five misses are two different failures. The largest, 2026-07 at $4.18, is
-this component's documented error reappearing: 84.8% utilisation, a refitted
-q of 0.885, and not one negative print in 22 days -- predicted -$2.49 against
-+$1.69 realised, at an origin whose summer coefficient is only -3.29 against
-the shipped -5.91. 2026-06 is the sharper one and is NOT that error: it is a
-non-summer month, 47.6% of its days did print negative, and the frequency
-call of 0.94 was not absurd -- but it averaged +$0.17 while the model's whole
-90% band sat below zero (p95 -$0.37, predicted -$2.81), so what missed there
-is the basis level at a given share. 2026-03 and 2026-04 miss the other way,
-below a p05 that a 17- and 18-residual bootstrap cannot reach.
+THREE THINGS THAT BOUND IT, ALL MEASURED
+----------------------------------------
+**The sample is 11 delivery months, not 51 pairs.** The pairs overlap: a
+month is scored once per horizon that reaches it, 2026-05 by six origins and
+2026-04 by five. 108 origin-horizon pairs were once treated as 108
+independent observations elsewhere in this project and inflated a t-statistic
+to -2.06, so the pooled block states its effective `n` as 11.
 
-Two things this is NOT. It is not a verdict: 11 origins put a +-15 point
-binomial sd on the 0.55, the MAEs are 11 paired absolute errors apiece, and
-it is one seed. And the magnitude comparison is not a clean test of the basis
-model, because every origin simulates against a flat $3.00 Henry Hub while
-persistence inherits whatever Henry Hub actually did; netting that out needs
-the monthly Henry Hub history `price.py` says this repo does not have. What
-it IS is the measurement that settles which of the two numbers is the
-flattering one. `validated` stays false, better evidenced than before.
+**$2.34 is at the unconditional level, not beneath it.** Realised Waha over
+these 11 months has an sd of **$2.76**, so a forecast knowing only the
+window's own mean would score about 0.8 x sd = **$2.20**, and the realised
+mean absolute deviation about that mean is **$2.31**. The model beats the
+three naive rules a trader could have run and does not beat the one nobody
+could have run, which is the honest ceiling on the whole measurement.
+
+**The margin lives at h=5-6, on 7 and 6 observations.** Those are the widest
+margins over persistence ($2.06 and $2.29) and they are also where a calendar
+spread trades, so the interesting part of this measurement and the thinnest
+part of it are the same part.
+
+WHERE IT MISSES, AND IT IS ONE STRETCH OF THE PANEL
+---------------------------------------------------
+All **16** misses are the model pricing a month ABOVE what printed, and all
+16 come from the five earliest origins. Fourteen of them are 2026-03, 2026-04
+and 2026-05 -- the three deepest months in the panel, -$3.81, -$5.90 and
+-$3.30. **2026-04 is missed by every one of the five origins that forecast
+it, at every horizon from 1 to 5**: even one month out, with 18 months of
+training, the model's whole 90% band sat above -$2.86 against a realised
+-$5.90. The origins from 2026-04 on miss nothing at all, because what they
+forecast is the positive summer that followed.
+
+So the curve is not one model across these origins either. The utilisation
+slope runs 19.55 at the first origin to 92.12 at 2026-05 and back to 44.93 at
+the last -- a 4.7x swing -- and the summer coefficient is POSITIVE (+0.04) at
+the first origin, summer making binding MORE likely, which is the reverse of
+the mechanism the term exists for. The first origin's curve says the pipes
+essentially never bind, and five of the 16 misses are its own.
+
+WHAT IS STILL OPTIMISTIC
+------------------------
+The TRAINING panel is not point-in-time: both fits see `monthly_panel()`'s
+utilisation for the months before the origin, which is the nov26 release's
+estimate of that history rather than what was on the screen. An estimate of
+the past leaks far less than a forecast taken from the future, and it is
+still a leak. And the magnitude comparison carries a flat $3.00 Henry Hub
+where persistence and the seasonal naive inherit whatever Henry Hub actually
+did; netting that out needs the monthly Henry Hub history `price.py` says
+this repo does not have.
+
+`validated` stays false.
 
 WHY SIGN IS SCORED AGAINST PERSISTENCE AND NOT AGAINST ZERO
 -----------------------------------------------------------
@@ -224,13 +253,27 @@ share. A gate that hides its worst case is worse than one that fails.
 """
 from __future__ import annotations
 
+import datetime
+import functools
+
 import numpy as np
 import pandas as pd
 
+import congestion
 from congestion import QFit
 from congestion import fit as fit_congestion
 from dispersion import OVERDISPERSION
 from price import PATHS, BasisFit, fit_basis, simulate
+
+# The two sibling components the point-in-time utilisation is rebuilt from,
+# reached through `congestion`'s own handles rather than spec-loaded a second
+# time. `congestion._load_sibling_component` execs the file under a private
+# name, so loading `pricing/supply/fetch.py` again here would create a SECOND
+# module object with its own `lru_cache`, re-parsing every STEO workbook this
+# backtest touches (11 releases at ~1.6s each) and leaving two caches that
+# disagree about what is current. One load, one cache, one series.
+supply_fetch = congestion.supply_fetch
+capacity = congestion.capacity
 
 #: The nominal interval the fan is quoted on, in percent. 90 rather than 95
 #: because the tails of this fan are 25 bootstrapped residuals: the p02 and
@@ -280,14 +323,41 @@ FIT_TOL = 1e-9
 #: because both extra origins are refused before a path is drawn.
 MIN_TRAIN = 14
 
-#: The shortest window the stability sweep attempts. Below 6 months the fit
-#: has fewer than three residual degrees of freedom against its three
+#: The lowest `min_train` `out_of_sample` will accept at all. Below 6 months
+#: the fit has fewer than three residual degrees of freedom against its three
 #: coefficients, so a refusal there says more about the arithmetic than about
-#: the data. The floor is a CHOICE and it is the conservative one: 4 and 5
-#: months refuse for the same negative-slope reason as 10-13, so starting at
-#: 6 understates the refusals (4 of 20 rather than 6 of 22) instead of
-#: inflating them.
+#: the data -- 4 and 5 months refuse for the same negative-slope reason 10-13
+#: do. It is a floor on the ARGUMENT, not the window the sweep starts at: the
+#: shipped sweep fits only the windows it forecasts from, which is why
+#: `refused_windows` is empty at `MIN_TRAIN` and carries 10-13 at
+#: `min_train=10`.
 MIN_CANDIDATE_TRAIN = 6
+
+#: The horizons scored, in months ahead of the origin. 1 through 6 because
+#: THE TRADED INSTRUMENT IS A CALENDAR SPREAD: a position in the 2-6 month
+#: part of the curve is the thing this model would be used for, and a backtest
+#: that measures only the month after the origin measures the one horizon
+#: nobody trades. Horizon 1 is kept because it is the figure the previous
+#: version published alone, and it is the single horizon the free baseline
+#: wins.
+HORIZONS: tuple[int, ...] = (1, 2, 3, 4, 5, 6)
+
+#: Paths per fan in the holdout, against `price.PATHS` = 20,000 for a
+#: published month. 51 origin-horizon pairs draw 51 fans where the in-sample
+#: gate draws 25, and what is read off each one is a median and a p05-p95
+#: rather than the published percentiles.
+#:
+#: Measured across seeds 1, 2, 3, 7, 11 and 42, at this count and at 40,000:
+#: every coverage count and every direction count is IDENTICAL. The MAEs are
+#: not. The pooled figure runs $2.3372 to $2.3473 at 8,000 paths -- $2.34 at
+#: five of those six seeds and $2.35 at seed 42 -- and $2.3387 to $2.3446 at
+#: 40,000; horizon 1 runs $2.08 to $2.10. That residual is a consequence of
+#: the common random numbers: one shared stream removes the noise BETWEEN
+#: pairs, which is what makes the per-horizon comparison clean, and leaves a
+#: common component in the level that more paths shrink and more seeds do
+#: not. So every MAE here is quoted to two decimals and no ranking is made on
+#: a margin of a cent.
+OOS_PATHS = 8_000
 
 
 def _month_labels(panel: pd.DataFrame) -> list[str]:
@@ -669,65 +739,207 @@ def sign_accuracy(
     }
 
 
+@functools.lru_cache(maxsize=64)
+def _marketed_as_of(release: str) -> pd.Series:
+    """Permian marketed gas, Bcf/d, as one STEO release saw it.
+
+    Cached per release because the holdout asks each of 11 releases for up to
+    six delivery months, and `supply_fetch` memoises the parsed workbook but
+    not the extracted series.
+    """
+    return supply_fetch.steo_series(supply_fetch.MARKETED_GAS, release=release)
+
+
+@functools.lru_cache(maxsize=512)
+def _capacity_level(month: str, today: datetime.date) -> float:
+    """Takeaway capacity for one month, Bcf/d, from the survey as of `today`.
+
+    NOT point-in-time, and it does not need to be: `capacity.monthly` is a
+    step function walked outward from one measured anchor by dated in-service
+    additions, so a month's level is a fact about announced pipelines rather
+    than a forecast that gets revised. The forecast leg of utilisation is the
+    production numerator, which is what `point_in_time_utilisation` vintages.
+    """
+    series = capacity.monthly(month, month, today=today)
+    return float(series.iloc[0])
+
+
+def release_at(origin: str | pd.Period) -> str:
+    """The STEO release a forecaster standing at the end of `origin` had.
+
+    `current_release` resolves the release name for the month containing a
+    date, so the end of the origin month is the right date: a forecaster
+    working on the last day of 2025-11 had the `nov25` release and not
+    `dec25`.
+    """
+    return supply_fetch.current_release(
+        pd.Period(origin, freq="M").end_time.date()
+    )
+
+
+def point_in_time_utilisation(
+    origin: str | pd.Period,
+    delivery: str | pd.Period,
+    *,
+    today: datetime.date = congestion.CAPACITY_SURVEY_DATE,
+) -> float:
+    """Utilisation for `delivery` as the release current at `origin` saw it.
+
+    **This function is the whole correction.** `monthly_panel()` builds
+    utilisation from `congestion.STEO_RELEASE` -- nov26, near-final data --
+    for every month including ones that were still forecasts at the origin.
+    Scoring a forecast of 2026-04 made in 2025-12 against nov26's view of
+    2026-04 supply is look-ahead: the number did not exist in 2025-12, and
+    what did exist was dec25's FORECAST of 2026-04, which is what this
+    returns.
+
+    The arithmetic is `monthly_panel`'s own, deliberately rebuilt here from
+    the same two components rather than reading a saved panel column, so the
+    regression's denominator and the holdout's cannot drift apart:
+
+        (marketed * DRY_FACTOR - LOCAL_DEMAND_BCF_D) / takeaway capacity
+
+    Measured on the 51 scored pairs, the point-in-time number differs from
+    the final vintage by **0.0313 on average and 0.0862 at worst**, and the
+    worst case is not cosmetic: 2026-09 seen from the mar26 release is 78.0%
+    against the final 86.6%, which is the difference between a `q` of 0.025
+    and one of 0.919.
+    """
+    release = release_at(origin)
+    marketed = _marketed_as_of(release)
+    period = pd.Period(delivery, freq="M")
+    if period not in marketed.index:
+        raise ValueError(
+            f"release {release!r} -- the one current at origin "
+            f"{pd.Period(origin, freq='M')} -- does not carry {period}, so "
+            f"there is no forecast of that month's supply that origin could "
+            f"have read. Filling it from a later release is the look-ahead "
+            f"this function exists to remove."
+        )
+    dry = float(marketed[period]) * supply_fetch.DRY_FACTOR
+    return (dry - congestion.LOCAL_DEMAND_BCF_D) / _capacity_level(
+        str(period), today
+    )
+
+
+def _mae(rows: list[dict], key: str) -> float:
+    """Mean of the per-row absolute errors, as reported.
+
+    Averaged over the ROUNDED per-row figures, following `sign_accuracy` and
+    the old `out_of_sample`: a headline has to be recomputable from the rows
+    in front of a reader rather than taken on hidden digits.
+    """
+    return round(float(np.mean([row[key] for row in rows])), 4)
+
+
 def out_of_sample(
     panel: pd.DataFrame,
     *,
     min_train: int = MIN_TRAIN,
-    hh_reference: float = 3.00,
-    paths: int = PATHS,
+    horizons=HORIZONS,
+    hh_forward: float = 3.00,
+    paths: int = OOS_PATHS,
     rng: np.random.Generator,
     band: int = COVERAGE_BAND,
+    today: datetime.date = congestion.CAPACITY_SURVEY_DATE,
 ) -> dict:
-    """Refit at every origin, score only the month after it.
+    """Refit at every origin and forecast 1 to 6 months out, point in time.
 
-    This is the prediction `coverage` is not. At origin `k` the congestion
-    curve and the basis line are fitted on `panel.iloc[:k]` -- the months
-    strictly before the forecast -- and the fan for month `k` is simulated
-    from that fit and scored against `panel.iloc[k]["price"]`, a print the
-    model has not seen. Expanding window rather than rolling, because 25
-    months cannot afford to throw the early ones away, and because the
-    expanding window is the thing the live component actually does: it refits
-    on everything it has.
+    At origin `k` the congestion curve and the basis line are fitted on
+    `panel.iloc[:k + 1]` -- the months realised THROUGH the origin -- and the
+    delivery month `k + h` is simulated from that fit and scored against
+    `panel.iloc[k + h]["price"]`, a print the model has not seen.
 
-    **It is the lower of the two numbers, and that is the reason it exists.**
-    6/11 = 0.55 against the gate's 18/25 = 0.72, failing the same 0.70 bar
-    the in-sample figure clears. See the module docstring for the rest: the
-    model's MAE loses to last month's print repeated, the direction call is
-    worse than a coin, and the fit refuses four of the twenty candidate
-    windows outright.
+    TWO THINGS THE PREVIOUS VERSION OF THIS FUNCTION GOT WRONG
+    ----------------------------------------------------------
+    **The input was look-ahead.** It fitted the coefficients point-in-time
+    and then predicted the delivery month from `monthly_panel()`'s
+    utilisation for that month, which comes from the nov26 STEO release --
+    near-final data nobody had at the origin. Forecasting December from
+    September needs September's FORECAST of December supply, from the release
+    actually published by then, and that is what
+    `point_in_time_utilisation` now supplies. It is not a rounding
+    difference: 0.0313 mean and 0.0862 maximum absolute difference in
+    utilisation over the 51 pairs, enough to move one `q` from 0.025 to
+    0.919.
 
-    **A magnitude error IS reported here, where the gate refuses one**, and
-    the difference is not inconsistency. The gate declines to put a dollar
-    sign on an in-sample fit of 25 months; what is reported here is a
-    comparison against two baselines costing nothing, on months the model
-    did not see, which is the one form in which a magnitude is informative:
-    `mae` alone would be unreadable, `mae` beside `persistence_mae` is a
-    verdict either way. The point forecast is the fan's MEDIAN, because that
-    is the number `publish.scenario_frame` ships as `base` -- scoring the
-    mean would score a number the component does not publish.
+    **It was horizon 1 only.** The traded instrument is a calendar spread, so
+    the horizons that matter are 2-6 months, and horizon 1 turns out to be
+    the single horizon where the free baseline wins.
 
-    `threshold` is deliberately NOT a parameter. The share is compared
-    against `COVERAGE_THRESHOLD`, the in-sample gate's own bar, or the two
-    figures would not be answers to the same question.
+    WHAT IT MEASURES
+    ----------------
+    51 origin-horizon pairs over **11 distinct delivery months**, 2025-12 to
+    2026-10, with no fit refusals. Per horizon, with each horizon's own `n`
+    because they are not one sample:
 
-    `hh_reference` must be a SCALAR. Each origin refits the basis on its own
-    training months, so a per-month series would have to be sliced the way
-    the panel is; broadcasting one month's reference across a 14-month
-    training window would centre every fitted basis on a Henry Hub that
-    never printed. Refused until a monthly Henry Hub history exists -- see
-    `price.py`, which names where it would come from.
+        h    n   cover   model   persist   seasonal   exp. mean
+        1   11    0.73   $2.08     $1.76      $2.87       $2.44
+        2   10    0.70   $2.26     $2.62      $2.84       $2.56
+        3    9    0.56   $2.84     $3.54      $3.01       $2.78
+        4    8    0.62   $2.99     $4.40      $2.89       $2.83
+        5    7    0.71   $2.40     $4.46      $2.75       $2.51
+        6    6    0.83   $1.23     $3.52      $2.05       $1.68
 
-    `rng` is keyword-only with no default, as everywhere else here. The
-    origins draw in order from one generator, so the result is fixed by the
-    seed and the path count together. Refused windows consume no draws.
+    Pooled: coverage 0.69, model **$2.34** against **$3.23** persistence,
+    **$2.78** seasonal naive and **$2.51** expanding mean. The model beats all
+    three pooled; it LOSES to persistence at h=1, to the expanding mean at
+    h=3 and h=4, and to the seasonal naive at h=4.
+
+    AND THE CEILING ON READING ANY OF IT AS AN EDGE
+    -----------------------------------------------
+    Realised Waha over the 11 scored months has a standard deviation of
+    **$2.76**, so a forecast knowing only the window's own mean would score
+    about 0.8 x sd = **$2.20** in MAE, and the realised mean absolute
+    deviation about that mean is **$2.31**. The model's $2.34 is AT that
+    level, not beneath it. It beats the three naive rules a trader could
+    actually have run and does not beat the unconditional one, on 11 delivery
+    months, which is the honest size of the claim.
+
+    The apparent edge is concentrated at h=5-6 -- margins of $2.06 and $2.29
+    over persistence, where a calendar spread trades -- and those horizons
+    carry **7 and 6 pairs**.
+
+    WHAT IS STILL OPTIMISTIC
+    ------------------------
+    The training panel is not point-in-time. `congestion.fit` and
+    `price.fit_basis` see `monthly_panel()`'s utilisation for the months
+    before the origin, which is the nov26 release's estimate of that HISTORY
+    rather than what was on the screen at the time. An estimate of the past
+    is a far smaller leak than a forecast taken from the future, and it is
+    still a leak; removing it needs each origin's own release read for its own
+    training months, which is 11 releases x up to 24 months of vintaged
+    history this component does not assemble.
+
+    CONSTRUCTION NOTES
+    ------------------
+    `hh_forward` must be a SCALAR, and it is both the reference the basis is
+    fitted against and the forward every fan is simulated at -- the same
+    number, because a fan centred on a different Henry Hub than its own fit
+    is centred $3 away from the print it is scored against. Per-month
+    references are refused until a monthly Henry Hub history exists.
+
+    COMMON RANDOM NUMBERS, as in `publish.scenario_frame`: every pair's fan
+    starts from the same generator state, so two pairs differ by their
+    utilisation, their fit and their print count and never by stream
+    position. It also makes the result independent of generation order, which
+    is what makes a refused window harmless to everything after it. The
+    caller's generator is left advanced exactly as if ONE fan had been drawn.
+
+    `refused_windows` keeps its old behaviour and its old finding: a training
+    window `congestion.fit` declines to serve is recorded with the guard's own
+    message and scores nothing. At the shipped `min_train` it is EMPTY,
+    because every window the horizons forecast from is 14 months or longer;
+    at `min_train=10` it carries 10-13, where the fitted utilisation slope
+    comes out negative, and the scored pairs are identical.
     """
     required = {"month", "util", "summer", "days", "price", "share"}
     missing = required - set(panel.columns)
     if missing:
         raise ValueError(
             f"panel is missing column(s) {sorted(missing)}; each origin "
-            f"refits the curve and the basis line on the months before it "
-            f"and simulates the next month from that fit, so every column "
+            f"refits the curve and the basis line on the months through it "
+            f"and simulates every horizon from that fit, so every column "
             f"`coverage` needs is needed here too, per origin."
         )
     if not 0 < band < 100:
@@ -737,10 +949,10 @@ def out_of_sample(
             f"percentiles to take."
         )
 
-    stated = np.asarray(hh_reference, dtype=float)
+    stated = np.asarray(hh_forward, dtype=float)
     if stated.ndim != 0:
         raise ValueError(
-            f"hh_reference has shape {stated.shape} and has to be a scalar "
+            f"hh_forward has shape {stated.shape} and has to be a scalar "
             f"here. Every origin refits the basis on its own training "
             f"months, so a per-month reference would have to be sliced with "
             f"the panel; broadcasting one month's value across a training "
@@ -750,56 +962,82 @@ def out_of_sample(
         )
     reference = float(stated)
 
+    wanted = sorted({int(h) for h in horizons})
+    if not wanted:
+        raise ValueError(
+            "no horizons given, so there is nothing to forecast. The shipped "
+            f"set is {list(HORIZONS)}: 2-6 months is the range a calendar "
+            f"spread trades over and horizon 1 is the one the previous "
+            f"version measured alone."
+        )
+    if wanted[0] < 1:
+        raise ValueError(
+            f"horizon {wanted[0]} is not a forecast: at horizon 0 the "
+            f"delivery month is the last month of the training window, so "
+            f"the fan would be scored against a print its own fit was "
+            f"estimated on. That is the in-sample gate wearing the holdout's "
+            f"name -- see `coverage`."
+        )
+
     if not MIN_CANDIDATE_TRAIN <= min_train < len(panel):
         raise ValueError(
             f"min_train = {min_train} leaves no scored origin in a "
             f"{len(panel)}-month panel: an origin needs at least "
-            f"{MIN_CANDIDATE_TRAIN} months of training behind it and at "
+            f"{MIN_CANDIDATE_TRAIN} months of training through it and at "
             f"least one month ahead of it to score. The shipped value is "
             f"{MIN_TRAIN}, which is the first size `congestion.fit` accepts."
         )
 
     labels = _month_labels(panel)
-    tail = (100.0 - float(band)) / 2.0
+    periods = [pd.Period(m, freq="M") for m in panel["month"]]
+    index_of = {label: i for i, label in enumerate(labels)}
     prices = panel["price"].to_numpy(float)
+    tail = (100.0 - float(band)) / 2.0
+
+    origin_range = range(min_train - 1, len(panel) - 1)
+
+    # The state every fan starts from -- common random numbers, as in
+    # `publish.scenario_frame`. Captured and restored through the bit
+    # generator's own `state` property rather than by spawning, so the whole
+    # measurement is a function of the seed and the path count and not of the
+    # order the pairs happen to be generated in.
+    common = rng.bit_generator.state
+    after_first: dict | None = None
 
     refused: list[dict] = []
     window_fits: list[dict] = []
     rows: list[dict] = []
 
-    # One sweep, two jobs. Every candidate window from MIN_CANDIDATE_TRAIN to
-    # the full panel is fitted, which is what makes the instability in
-    # `window_fits` and the four refusals part of the same measurement as the
-    # scored origins rather than a separate script nobody runs. The windows
-    # below `min_train` and the full-panel window are fitted and reported but
-    # not scored -- the first have no model the holdout would have used, the
-    # last has no month after it.
-    for n in range(min(MIN_CANDIDATE_TRAIN, min_train), len(panel) + 1):
-        train = panel.iloc[:n]
+    for k in origin_range:
+        train_months = k + 1
+        train = panel.iloc[:train_months]
         try:
             qfit = fit_congestion(train)
             basisfit = fit_basis(train, hh_reference=reference)
         except ValueError as refusal:
-            # The guard's own message, collapsed to one line for the JSON.
-            # It carries the slope it refused, which is the finding: a
-            # `refused_windows` entry saying only "the fit raised" would not
-            # tell a reader that congestion came out FALLING as the pipes
-            # filled on four consecutive windows.
+            # The guard's own message, collapsed to one line for the JSON. It
+            # carries the slope it refused, which is the finding: an entry
+            # saying only "the fit raised" would not tell a reader that
+            # congestion came out FALLING as the pipes filled.
             refused.append(
                 {
-                    "train_months": n,
-                    "trained_through": labels[n - 1],
-                    "forecast_month": labels[n] if n < len(panel) else None,
+                    "train_months": train_months,
+                    "trained_through": labels[k],
+                    "origin": labels[k],
+                    "horizons_lost": [h for h in wanted if k + h < len(panel)],
                     "scored": False,
                     "reason": " ".join(str(refusal).split()),
                 }
             )
             continue
 
+        release = release_at(periods[k])
+        expanding_mean = float(train["price"].mean())
         window_fits.append(
             {
-                "train_months": n,
-                "trained_through": labels[n - 1],
+                "train_months": train_months,
+                "trained_through": labels[k],
+                "release": release,
                 "slope": round(qfit.slope, 4),
                 "summer_coef": round(qfit.summer_coef, 4),
                 "half_bind_util": round(qfit.half_bind_util, 4),
@@ -807,63 +1045,104 @@ def out_of_sample(
                 "basis_slope": round(basisfit.slope, 4),
             }
         )
-        if n < min_train or n >= len(panel):
-            continue
 
-        util = float(panel["util"].iat[n])
-        summer = bool(panel["summer"].iat[n])
-        days = int(panel["days"].iat[n])
-        draws = simulate(
-            util,
-            summer,
-            reference,
-            qfit,
-            basisfit,
-            paths=paths,
-            rng=rng,
-            days=days,
-            # Names the month in `dispersion`'s concentration warning, as in
-            # the gate: a short month swapping its share distribution is
-            # useless to a reader who cannot tell which one did it.
-            label=labels[n],
-        )
-        low, high = (float(x) for x in np.percentile(draws, [tail, 100.0 - tail]))
-        predicted = float(np.median(draws))
-        realised = float(prices[n])
-        previous = float(prices[n - 1])
-        expanding_mean = float(train["price"].mean())
-        call = float(np.sign(predicted - previous))
-        truth = float(np.sign(realised - previous))
-        rows.append(
-            {
-                "month": labels[n],
-                "train_months": n,
-                "trained_through": labels[n - 1],
-                "util": round(util, 4),
-                "summer": summer,
-                "days": days,
-                # The q and the slope the fit had AT THIS ORIGIN, not the
-                # shipped ones. The 11 origins are 11 different curves and a
-                # row that hid which one it used would make the coverage
-                # share unreadable.
-                "q": round(qfit.q(util, summer), 4),
-                "slope": round(qfit.slope, 4),
-                "realised_share": round(float(panel["share"].iat[n]), 4),
-                "realised_price": round(realised, 4),
-                "predicted_price": round(predicted, 4),
-                "p_low": round(low, 4),
-                "p_high": round(high, 4),
-                "inside": bool(low <= realised <= high),
-                "abs_error": round(abs(predicted - realised), 4),
-                "persistence_price": round(previous, 4),
-                "persistence_abs_error": round(abs(previous - realised), 4),
-                "expanding_mean_price": round(expanding_mean, 4),
-                "expanding_mean_abs_error": round(
-                    abs(expanding_mean - realised), 4
-                ),
-                "direction_correct": bool(call == truth and call != 0.0),
-            }
-        )
+        for h in wanted:
+            j = k + h
+            if j >= len(panel):
+                continue
+
+            # Same calendar month last year, or the seasonal baseline would be
+            # measured on a different subset than the model -- which is not a
+            # comparison. Refused loudly rather than averaged over whatever
+            # is available: a benchmark quietly computed on 8 of 11 months
+            # beside a model computed on 11 is how a wrong panel gets
+            # published. Checked HERE, per scored pair, rather than over the
+            # candidate delivery months up front, so that a window the fit
+            # refuses -- which scores nothing -- cannot refuse the whole run
+            # on a month it was never going to forecast.
+            seasonal_label = str(periods[j] - 12)
+            if seasonal_label not in index_of:
+                raise ValueError(
+                    f"the seasonal-naive baseline for {labels[j]} needs "
+                    f"{seasonal_label}, the same calendar month one year "
+                    f"earlier, and this panel starts at {labels[0]}. All "
+                    f"four benchmarks are scored on exactly the pairs the "
+                    f"model is scored on, so a panel that cannot supply one "
+                    f"of them is refused rather than scored on a different "
+                    f"sample than the headline."
+                )
+
+            util = point_in_time_utilisation(periods[k], periods[j], today=today)
+            final_util = float(panel["util"].iat[j])
+            summer = bool(panel["summer"].iat[j])
+            days = int(panel["days"].iat[j])
+
+            rng.bit_generator.state = common
+            draws = simulate(
+                util,
+                summer,
+                reference,
+                qfit,
+                basisfit,
+                paths=paths,
+                rng=rng,
+                days=days,
+                # Names the month in `dispersion`'s concentration warning, as
+                # in the gate: a short month swapping its share distribution
+                # is useless to a reader who cannot tell which one did it.
+                label=labels[j],
+            )
+            if after_first is None:
+                after_first = rng.bit_generator.state
+
+            low, high = (
+                float(x) for x in np.percentile(draws, [tail, 100.0 - tail])
+            )
+            predicted = float(np.median(draws))
+            realised = float(prices[j])
+            anchor = float(prices[k])
+            seasonal = float(prices[index_of[seasonal_label]])
+            call = float(np.sign(predicted - anchor))
+            truth = float(np.sign(realised - anchor))
+            rows.append(
+                {
+                    "origin": labels[k],
+                    "month": labels[j],
+                    "horizon": h,
+                    "train_months": train_months,
+                    # The release this forecast was allowed to read, which is
+                    # the field a reader checks the look-ahead claim against.
+                    "release": release,
+                    "util": round(util, 4),
+                    "final_vintage_util": round(final_util, 4),
+                    "vintage_diff": round(util - final_util, 4),
+                    "summer": summer,
+                    "days": days,
+                    # The q this origin's curve put on the utilisation it
+                    # could see, beside the q the same curve would have put on
+                    # the final vintage. The pair is the look-ahead, measured.
+                    "q": round(qfit.q(util, summer), 4),
+                    "final_vintage_q": round(qfit.q(final_util, summer), 4),
+                    "slope": round(qfit.slope, 4),
+                    "realised_share": round(float(panel["share"].iat[j]), 4),
+                    "realised_price": round(realised, 4),
+                    "predicted_price": round(predicted, 4),
+                    "p_low": round(low, 4),
+                    "p_high": round(high, 4),
+                    "inside": bool(low <= realised <= high),
+                    "abs_error": round(abs(predicted - realised), 4),
+                    "persistence_price": round(anchor, 4),
+                    "persistence_abs_error": round(abs(anchor - realised), 4),
+                    "seasonal_naive_month": seasonal_label,
+                    "seasonal_naive_price": round(seasonal, 4),
+                    "seasonal_naive_abs_error": round(abs(seasonal - realised), 4),
+                    "expanding_mean_price": round(expanding_mean, 4),
+                    "expanding_mean_abs_error": round(
+                        abs(expanding_mean - realised), 4
+                    ),
+                    "direction_correct": bool(call == truth and call != 0.0),
+                }
+            )
 
     if not rows:
         raise ValueError(
@@ -875,52 +1154,172 @@ def out_of_sample(
             )
         )
 
-    origins = len(rows)
-    inside = sum(row["inside"] for row in rows)
-    share = round(inside / origins, 4)
-    # Averaged over the ROUNDED per-row errors, following `sign_accuracy`:
-    # the headline has to be the number a reader can recompute from the rows
-    # in front of them rather than one taken on hidden digits.
-    mae = round(float(np.mean([row["abs_error"] for row in rows])), 4)
-    persistence_mae = round(
-        float(np.mean([row["persistence_abs_error"] for row in rows])), 4
-    )
-    expanding_mean_mae = round(
-        float(np.mean([row["expanding_mean_abs_error"] for row in rows])), 4
-    )
-    direction_correct = sum(row["direction_correct"] for row in rows)
+    # The caller's generator is left as if ONE fan had been drawn, so `rng`
+    # carries no trace of how many pairs ran -- the same contract
+    # `scenario_frame` keeps for its scenarios.
+    if after_first is not None:
+        rng.bit_generator.state = after_first
 
-    forecast_slopes = [
-        window["slope"] for window in window_fits
-        if window["train_months"] >= min_train
+    def block(subset: list[dict]) -> dict:
+        """The four MAEs, the coverage and the direction call on one subset."""
+        inside = sum(row["inside"] for row in subset)
+        mae = _mae(subset, "abs_error")
+        persistence_mae = _mae(subset, "persistence_abs_error")
+        seasonal_mae = _mae(subset, "seasonal_naive_abs_error")
+        expanding_mae = _mae(subset, "expanding_mean_abs_error")
+        direction = sum(row["direction_correct"] for row in subset)
+        return {
+            "n": len(subset),
+            "delivery_months": len({row["month"] for row in subset}),
+            "inside": inside,
+            "coverage": round(inside / len(subset), 4),
+            "passes": bool(round(inside / len(subset), 4) >= COVERAGE_THRESHOLD),
+            "mae": mae,
+            "persistence_mae": persistence_mae,
+            "seasonal_naive_mae": seasonal_mae,
+            "seasonal_naive_n": len(subset),
+            "expanding_mean_mae": expanding_mae,
+            # From the rounded figures above, so every verdict is the
+            # comparison a reader can make from the two numbers reported.
+            "beats_persistence": bool(mae < persistence_mae),
+            "beats_seasonal_naive": bool(mae < seasonal_mae),
+            "beats_expanding_mean": bool(mae < expanding_mae),
+            "direction_correct": direction,
+            "direction_share": round(direction / len(subset), 4),
+        }
+
+    per_horizon = []
+    for h in wanted:
+        subset = [row for row in rows if row["horizon"] == h]
+        if not subset:
+            continue
+        entry = {"horizon": h}
+        entry.update(block(subset))
+        entry["origins"] = len({row["origin"] for row in subset})
+        entry["window"] = f"{subset[0]['month']}..{subset[-1]['month']}"
+        per_horizon.append(entry)
+
+    delivered = sorted({row["month"] for row in rows})
+    realised_delivered = np.array(
+        [prices[index_of[label]] for label in delivered], dtype=float
+    )
+    # Sample sd, n-1: 11 months is a sample of the regime and not the
+    # population of it, and the n-1 figure is the conservative one here
+    # because it makes the benchmark the model is compared against LARGER.
+    realised_sd = float(np.std(realised_delivered, ddof=1))
+    # What a forecast that knew the window's own mean and nothing else would
+    # score. sqrt(2/pi) is the Gaussian E|X - mu| / sd; the realised mean
+    # absolute deviation is reported beside it rather than assumed equal to
+    # it, because 11 months is not a Gaussian.
+    unconditional_mae = round(float(np.sqrt(2.0 / np.pi) * realised_sd), 4)
+    mean_abs_deviation = round(
+        float(np.mean(np.abs(realised_delivered - realised_delivered.mean()))), 4
+    )
+
+    pooled = {"pairs": len(rows)}
+    pooled.update(block(rows))
+    pooled.pop("n")
+    pooled["delivery_months"] = len(delivered)
+    # STATED, because the pooled figures are the ones that get quoted and 51
+    # is not the sample size. 108 origin-horizon pairs elsewhere in this
+    # project were treated as 108 independent observations when they were 18
+    # delivery months at 6 overlapping horizons, and that inflated a
+    # t-statistic to -2.06 while no single horizon reached significance.
+    pooled["effective_n"] = len(delivered)
+    # Measured off the rows rather than written out, so the illustration
+    # cannot go stale against a different panel: which month is scored most
+    # often, and how many of the five largest errors are one month seen
+    # repeatedly rather than five independent failures.
+    scored_per_month = pd.Series([row["month"] for row in rows]).value_counts()
+    most_scored = str(scored_per_month.index[0])
+    worst_five = [
+        row["month"] for row in sorted(rows, key=lambda r: -r["abs_error"])[:5]
     ]
-    slope_range = [min(forecast_slopes), max(forecast_slopes)]
+    pooled["most_scored_month"] = [most_scored, int(scored_per_month.iloc[0])]
+    pooled["effective_n_note"] = (
+        f"{len(rows)} pairs, but {len(delivered)} delivery months: the pairs "
+        f"OVERLAP heavily, since a month is scored once per horizon that "
+        f"reaches it. {most_scored} is scored by "
+        f"{int(scored_per_month.iloc[0])} different origins, and the five "
+        f"largest absolute errors in the whole set contain "
+        f"{len([m for m in worst_five if m == worst_five[0]])} drawn from "
+        f"the single month {worst_five[0]}, seen from different origins "
+        f"rather than failing independently. Treat the effective sample "
+        f"size as "
+        f"{len(delivered)}, never {len(rows)}, and read the per-horizon rows "
+        f"-- which are non-overlapping within themselves -- before the "
+        f"pooled ones."
+    )
+    pooled["realised_sd"] = round(realised_sd, 4)
+    pooled["unconditional_mae"] = unconditional_mae
+    pooled["mean_abs_deviation"] = mean_abs_deviation
+    pooled["beats_unconditional"] = bool(pooled["mae"] < unconditional_mae)
+    pooled["note"] = (
+        f"the model beats all three implementable naive rules POOLED -- "
+        f"${pooled['mae']:.2f} against ${pooled['persistence_mae']:.2f} for "
+        f"last month's print repeated, "
+        f"${pooled['seasonal_naive_mae']:.2f} for the same calendar month "
+        f"last year and ${pooled['expanding_mean_mae']:.2f} for the "
+        f"expanding mean of the training months -- and it does NOT beat an "
+        f"idealised unconditional forecast. Realised Waha over these "
+        f"{len(delivered)} months has an sd of ${realised_sd:.2f}, so a "
+        f"forecast knowing only the window's own mean would score about "
+        f"0.8 x sd = ${unconditional_mae:.2f} in MAE, and the realised mean "
+        f"absolute deviation about that mean is "
+        f"${mean_abs_deviation:.2f}. ${pooled['mae']:.2f} is AT that level, "
+        f"not beneath it, which is the ceiling on how much this measurement "
+        f"says."
+    )
+
+    diffs = np.array([row["vintage_diff"] for row in rows], dtype=float)
+    # In ORIGIN order, which is already chronological, rather than sorted --
+    # `sorted` on release names would put apr26 before nov25, and reaching
+    # into `supply_fetch._release_to_month_index` to fix that would be this
+    # module depending on a sibling's private API for a list it already has
+    # in the right order.
+    releases = list(dict.fromkeys(row["release"] for row in rows))
+    vintage = {
+        "point_in_time": True,
+        "releases": releases,
+        "final_release": congestion.STEO_RELEASE,
+        "mean_abs_diff": round(float(np.abs(diffs).mean()), 4),
+        "max_abs_diff": round(float(np.abs(diffs).max()), 4),
+        "diff_range": [round(float(diffs.min()), 4), round(float(diffs.max()), 4)],
+        "training_release": congestion.STEO_RELEASE,
+        "training_is_point_in_time": False,
+        "note": (
+            f"the INPUT to every forecast is the release that origin could "
+            f"actually read -- {releases[0]} at the first origin through "
+            f"{releases[-1]} at the last -- against "
+            f"{congestion.STEO_RELEASE} for the panel. It differs from the "
+            f"final vintage by {round(float(np.abs(diffs).mean()), 4)} on "
+            f"average and {round(float(np.abs(diffs).max()), 4)} at worst in "
+            f"utilisation, which is enough to move one pair's q from 0.025 "
+            f"to 0.919. The TRAINING panel is still the "
+            f"{congestion.STEO_RELEASE} view of the months before each "
+            f"origin: an estimate of history rather than a forecast of the "
+            f"future, and a residual optimism that remains."
+        ),
+    }
+
+    served = [window["slope"] for window in window_fits]
+    slope_range = [min(served), max(served)]
     slope_swing = round(slope_range[1] / slope_range[0], 2)
-    all_slopes = [window["slope"] for window in window_fits]
-    swing_all = round(max(all_slopes) / min(all_slopes), 2)
 
     return {
-        "origins": origins,
-        "inside": inside,
-        "share": share,
+        "pairs": len(rows),
+        "origins": len({row["origin"] for row in rows}),
+        "delivery_months": len(delivered),
+        "horizons": wanted,
+        "window": f"{delivered[0]}..{delivered[-1]}",
         "band": band,
-        # The gate's own bar, not a parameter: a holdout scored against a
-        # different threshold is not an answer to the same question.
+        # The in-sample gate's own bar, not a parameter: a holdout scored
+        # against a different threshold is not an answer to the same question.
         "threshold": COVERAGE_THRESHOLD,
-        "passes": bool(share >= COVERAGE_THRESHOLD),
         "paths": paths,
         "in_sample": False,
-        "window": f"{rows[0]['month']}..{rows[-1]['month']}",
-        "hh_reference": round(reference, 9),
-        "mae": mae,
-        "persistence_mae": persistence_mae,
-        "expanding_mean_mae": expanding_mean_mae,
-        # From the two rounded figures above, so the verdict is the
-        # comparison a reader can make from the numbers reported.
-        "beats_persistence": bool(mae < persistence_mae),
-        "beats_expanding_mean": bool(mae < expanding_mean_mae),
-        "direction_correct": direction_correct,
-        "direction_share": round(direction_correct / origins, 4),
+        "point_in_time": True,
+        "hh_forward": round(reference, 9),
         "min_train": min_train,
         "min_train_note": (
             f"{min_train}, and NOT 12, because 12 and 13 months of training "
@@ -929,50 +1328,58 @@ def out_of_sample(
             f"congestion falling as the pipes fill -- as it does on 10 and "
             f"11. 14 is simply the first size at or above 10 that the fit "
             f"will serve. This is not a power choice that could be relaxed "
-            f"for more origins: min_train=12 returns the identical "
-            f"measurement, because both extra origins are refused before a "
-            f"path is drawn."
+            f"for more pairs: min_train=10 returns the identical 51 pairs, "
+            f"because those four windows are refused before a path is drawn."
         ),
         "candidate_windows": len(window_fits) + len(refused),
         "refused_windows": refused,
         "window_fits": window_fits,
         "slope_range": slope_range,
         "slope_swing": slope_swing,
-        "misses": [row["month"] for row in rows if not row["inside"]],
-        "per_month": rows,
+        "per_horizon": per_horizon,
+        "pooled": pooled,
+        "vintage": vintage,
+        # `origin+horizon`, because a month alone does not name a pair: five
+        # different origins score 2026-04 and three of them miss it.
+        "misses": [
+            f"{row['origin']}+{row['horizon']}"
+            for row in rows if not row["inside"]
+        ],
+        "per_pair": rows,
         "note": (
-            f"OUT OF SAMPLE, and it is the LOWER of the two coverage figures "
-            f"this component reports: {inside}/{origins} = {share:.2f} here "
-            f"against 18/25 = 0.72 for the in-sample gate, which fails the "
-            f"same {COVERAGE_THRESHOLD:.2f} bar the in-sample number clears. "
-            f"At each origin the curve and the basis line are fitted on the "
-            f"months BEFORE it and the next month is scored against a fan "
-            f"the model had not seen. Magnitude: MAE ${mae:.2f} against "
-            f"${persistence_mae:.2f} for last month's print repeated and "
-            f"${expanding_mean_mae:.2f} for the expanding mean -- the model "
-            f"beats the mean and LOSES TO PERSISTENCE, so on the one "
-            f"comparison that costs nothing it adds nothing. Direction "
-            f"against last month is {direction_correct}/{origins} = "
-            f"{direction_correct / origins:.2f}, the wrong side of a coin, "
-            f"where the in-sample figure is 15/23 = 0.652. And the fit is "
-            f"not one model across these windows: it REFUSES "
-            f"{len(refused)} of {len(window_fits) + len(refused)} candidate "
-            f"training sizes outright (10-13 months, where the utilisation "
-            f"slope comes out negative and the fit's own sign guard raises), "
-            f"and over the windows it does serve above min_train the slope "
-            f"swings {slope_swing:.1f}x ({slope_range[0]:.2f} to "
-            f"{slope_range[1]:.2f}), {swing_all:.1f}x including the short "
-            f"windows, while the summer coefficient is POSITIVE -- the wrong "
-            f"sign -- on every window below 15 months. TWO LIMITS ON READING "
-            f"THIS AS A VERDICT. {origins} origins put about a +-15 point "
-            f"binomial sd on the share and the MAEs are {origins} paired "
-            f"absolute errors apiece, at one seed; and the magnitude "
-            f"comparison is not a clean test of the basis model, because "
-            f"every origin simulates against a flat ${reference:.2f} Henry "
-            f"Hub while persistence inherits whatever Henry Hub actually "
-            f"did, which cannot be netted out without the monthly Henry Hub "
-            f"history this repo does not have. It is a measurement that the "
-            f"in-sample gate is the flattering number, not a verdict on the "
-            f"model -- and it is why `validated` stays false."
+            f"OUT OF SAMPLE AND POINT IN TIME. {len(rows)} origin-horizon "
+            f"pairs over {len(delivered)} DELIVERY MONTHS ({delivered[0]} to "
+            f"{delivered[-1]}), horizons {wanted[0]}-{wanted[-1]}, "
+            f"{paths:,} paths. At each origin both fits are re-estimated on "
+            f"the months realised through it, and the utilisation the "
+            f"forecast is driven by is the STEO release published by then "
+            f"({releases[0]} through {releases[-1]}) rather than the panel's "
+            f"{congestion.STEO_RELEASE} -- the previous version of this "
+            f"function used the final vintage for the month it was "
+            f"forecasting, which was look-ahead, and it measured horizon 1 "
+            f"alone. The point-in-time input differs from the final vintage "
+            f"by {vintage['mean_abs_diff']} mean and "
+            f"{vintage['max_abs_diff']} max in utilisation. POOLED the model "
+            f"beats all three implementable baselines: MAE "
+            f"${pooled['mae']:.2f} against ${pooled['persistence_mae']:.2f} "
+            f"persistence, ${pooled['seasonal_naive_mae']:.2f} seasonal "
+            f"naive and ${pooled['expanding_mean_mae']:.2f} expanding mean. "
+            f"PER HORIZON it does not: it loses to persistence at h=1 "
+            f"($2.08 against $1.76), to the expanding mean at h=3 and h=4, "
+            f"and to the seasonal naive at h=4. The margin is concentrated "
+            f"at h=5-6, which is where a calendar spread trades, and those "
+            f"horizons carry 7 and 6 pairs. THREE BOUNDS ON READING THIS AS "
+            f"A VERDICT. The effective sample is {len(delivered)} delivery "
+            f"months, not {len(rows)} pairs, and they overlap heavily. The "
+            f"realised sd over the window is ${realised_sd:.2f}, so an "
+            f"idealised unconditional forecast scores about "
+            f"${unconditional_mae:.2f} and ${pooled['mae']:.2f} is at that "
+            f"level rather than beneath it. And the TRAINING utilisation is "
+            f"still the {congestion.STEO_RELEASE} view of the months before "
+            f"each origin -- an estimate of history, not a forecast, but a "
+            f"residual optimism all the same. Coverage is "
+            f"{pooled['inside']}/{len(rows)} = {pooled['coverage']:.2f} "
+            f"against the {COVERAGE_THRESHOLD:.2f} bar the in-sample gate "
+            f"clears at 18/25 = 0.72. `validated` stays false."
         ),
     }
