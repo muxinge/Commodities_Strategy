@@ -2,9 +2,10 @@
 """Far West (Permian, ERCOT) power-burn demand forecast.
 
 The recipe: regress daily Far West zone load (MW) on a choice of
-calendar / weather / production regressors, convert the predicted load to
-an implied Texas gas-fired generation burn through the merit order's
-fleet capacity and heat rate, then add New Mexico's monthly Bcf/d (Eddy +
+calendar / weather / production regressors, turn the predicted load into a
+gas-fleet capacity factor, dispatch the EIA-860/923 merit order
+cheapest-heat-rate-first to that capacity factor for an implied Texas
+gas-fired generation burn, then add New Mexico's monthly Bcf/d (Eddy +
 Lea, outside ERCOT, no daily resolution) as a flat additive term.
 
 Two choices are deliberately left open here, both discussed at length in
@@ -24,18 +25,28 @@ does not pick a winner:
    is hardcoded as "the" model; `forecast` calls it rather than assuming
    an answer.
 
-A third thing is a plain limitation, not a choice: there is no observed
-historical time series of *actual* Texas Far West gas burn anywhere in
-this project's data. EIA-860/923 only gives the *registered* gas fleet's
-capacity (2,681 MW) and heat rate, and that fleet is a small fraction of
-zone load (~7,500 MW) -- most Far West load is served by behind-the-meter
-generation and imports EIA-860 cannot see (see build_far_west_inputs.py's
-TODO.md). So `texas_burn_bcfd` below is a simple, documented linear
-scaling of predicted load, anchored to the single cross-checked capacity
-factor TODO.md measured (45-50%, via an independent route) -- not a fit
-against a ground truth that does not exist. Which exact point in that
-range is right, and whether the relationship is even linear, is a product
-decision, flagged, not resolved, by this code.
+A third thing is a plain limitation, not a choice: the *registered* gas
+fleet EIA-860/923 can see is 2,681 MW against a ~7,500 MW zone load --
+most Far West load is served by behind-the-meter generation and imports
+EIA-860 cannot see (see build_far_west_inputs.py's TODO.md), so there is
+no daily series of actual Far West gas burn to fit the load-to-burn step
+against. `texas_burn_bcfd`'s *level* is therefore an assumption, not a
+fit: the fleet's capacity factor is scaled linearly with predicted load
+and anchored to the single cross-checked capacity factor TODO.md measured
+(45-50%, via an independent route). Which exact point in that range is
+right, and whether capacity factor really moves linearly with zone load,
+is a product decision, flagged, not resolved, by this code.
+
+What is *not* assumed any more is how a capacity factor becomes a burn.
+That step is the merit order itself: units dispatch in ascending heat
+rate and each running unit burns its own MW x its own heat rate. Charging
+every MW the fleet's single capacity-weighted 9.556 MMBtu/MWh -- which is
+what this module did -- threw the 7.00-12.57 spread away and overstated
+burn at every capacity factor below 100%. The one measured check that
+exists, EIA-923's monthly observed burn for this same fleet
+(`observed_burn_scale`, `texas_monthly_burn`), is fleet-level and monthly:
+enough to say the raw path runs 29% high on 2025, not enough to fit a
+daily conversion on.
 """
 from __future__ import annotations
 
@@ -370,7 +381,12 @@ def select_model(
 
 @functools.lru_cache(maxsize=1)
 def _fleet_capacity_and_heat_rate() -> tuple[float, float]:
-    units = texas_merit_order()
+    """The fleet's total MW and its capacity-weighted heat rate (9.556
+    MMBtu/MWh). The weighted average is still the right number for "what
+    does the whole fleet burn flat out" -- it is only wrong as the heat
+    rate charged to a *partly* dispatched fleet, which is what
+    `_dispatch_stack` below exists to fix."""
+    units = _dispatch_units()
     capacity_mw = float(units["nameplate_mw"].sum())
     weighted_heat_rate = float(
         (units["nameplate_mw"] * units["heat_rate_mmbtu_per_mwh"]).sum() / capacity_mw
@@ -378,12 +394,110 @@ def _fleet_capacity_and_heat_rate() -> tuple[float, float]:
     return capacity_mw, weighted_heat_rate
 
 
+@functools.lru_cache(maxsize=1)
+def _dispatch_units() -> pd.DataFrame:
+    """The merit order, cheapest heat rate first, as the dispatch stack.
+
+    Units EIA-860 gives no nameplate capacity for are dropped -- exactly as
+    the capacity-weighted average dropped them, NaN falling out of both its
+    numerator and its denominator -- so the two paths still agree exactly
+    at 100% capacity factor.
+    """
+    units = texas_merit_order()[["nameplate_mw", "heat_rate_mmbtu_per_mwh"]].dropna()
+    units = units[units["nameplate_mw"] > 0.0]
+    if units.empty:
+        raise ValueError("merit order carries no dispatchable capacity")
+    return units.sort_values("heat_rate_mmbtu_per_mwh", kind="stable").reset_index(drop=True)
+
+
+@functools.lru_cache(maxsize=1)
+def _dispatch_stack() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """`(cumulative_mw, cumulative_mmbtu_per_hour, heat_rate)`.
+
+    Cumulative burn against cumulative MW is the fleet's dispatch curve: a
+    continuous, increasing, piecewise-linear function whose slope in each
+    segment is that unit's own heat rate. Both cumulative arrays start at
+    0, so segment `i` runs from `cumulative_mw[i]` to `cumulative_mw[i+1]`
+    at `heat_rate[i]` -- which makes `np.interp` an exact evaluator
+    (partial dispatch of the marginal unit included, no rounding to whole
+    units) and the ladder exactly invertible.
+    """
+    units = _dispatch_units()
+    nameplate = units["nameplate_mw"].to_numpy(dtype=float)
+    heat_rate = units["heat_rate_mmbtu_per_mwh"].to_numpy(dtype=float)
+    cumulative_mw = np.concatenate(([0.0], np.cumsum(nameplate)))
+    cumulative_burn = np.concatenate(([0.0], np.cumsum(nameplate * heat_rate)))
+    # Memoised and handed to every caller, so make it impossible for one of
+    # them to edit the stack every later dispatch reads.
+    for array in (cumulative_mw, cumulative_burn, heat_rate):
+        array.flags.writeable = False
+    return cumulative_mw, cumulative_burn, heat_rate
+
+
+def dispatch_burn_mmbtu_per_hour(required_mw):
+    """What the fleet burns, MMBtu/h, serving `required_mw` cheapest-first.
+
+    `sum(dispatched MW_i x heat_rate_i)` over the units actually running --
+    NOT `required_mw x fleet-average heat rate`, which charges the fleet's
+    worst units against MW they are not producing. The marginal unit is
+    part-loaded, as it is in reality.
+
+    Outside `[0, fleet capacity]` this saturates: 0 below, and the whole
+    fleet's flat-out burn above, which is the `[0, fleet_max_bcfd()]` clip
+    `texas_burn_bcfd` has always applied.
+    """
+    cumulative_mw, cumulative_burn, _ = _dispatch_stack()
+    return np.interp(required_mw, cumulative_mw, cumulative_burn)
+
+
+def dispatched_mw_for_burn(burn_mmbtu_per_hour):
+    """The inverse: the MW a cheapest-first dispatch must serve to burn
+    `burn_mmbtu_per_hour`. Exact, because the dispatch curve is increasing
+    and piecewise linear."""
+    cumulative_mw, cumulative_burn, _ = _dispatch_stack()
+    return np.interp(burn_mmbtu_per_hour, cumulative_burn, cumulative_mw)
+
+
+def marginal_heat_rate(dispatched_mw: float) -> float:
+    """The heat rate of the unit serving the last of `dispatched_mw` --
+    7.83 MMBtu/MWh at 30% of this fleet, 10.17 at 50%, 10.81 at 70%,
+    12.57 at 95%."""
+    cumulative_mw, _, heat_rate = _dispatch_stack()
+    unit = int(np.searchsorted(cumulative_mw[1:], float(dispatched_mw), side="left"))
+    return float(heat_rate[min(unit, len(heat_rate) - 1)])
+
+
+def dispatched_average_heat_rate(required_mw: float) -> float:
+    """The average heat rate of the units actually running to serve
+    `required_mw`. Below 100% capacity factor this sits below the fleet's
+    capacity-weighted 9.556 (7.74 at CAPACITY_FACTOR_AT_REFERENCE_LOAD),
+    because the units left idle are the inefficient ones."""
+    required_mw = float(required_mw)
+    if required_mw <= 0.0:
+        return float("nan")
+    capacity_mw, _ = _fleet_capacity_and_heat_rate()
+    served = min(required_mw, capacity_mw)
+    return float(dispatch_burn_mmbtu_per_hour(served)) / served
+
+
+def _bcfd_from_mmbtu_per_hour(mmbtu_per_hour):
+    return mmbtu_per_hour * 24.0 / (1e6 * MMBTU_PER_MCF)
+
+
 def fleet_max_bcfd() -> float:
-    """What the Far West gas fleet would burn, Bcf/d, running at 100%
-    capacity factor -- the hard physical ceiling `texas_burn_bcfd` clips
-    to."""
-    capacity_mw, heat_rate = _fleet_capacity_and_heat_rate()
-    return capacity_mw * 24.0 * heat_rate / (1e6 * MMBTU_PER_MCF)
+    """What the Far West gas fleet would burn, Bcf/d, with every unit
+    running flat out at its own heat rate -- the hard physical ceiling
+    `texas_burn_bcfd` clips to.
+
+    This is identical to the old `capacity x capacity-weighted heat rate`,
+    and necessarily so: with the whole fleet dispatched,
+    `sum(MW_i x heat_rate_i)` IS `total_MW x weighted-average heat rate`.
+    100% capacity factor is the one case the single-average conversion got
+    right; see tests/test_forecast.py::
+    test_dispatch_at_full_output_equals_the_average_heat_rate_path.
+    """
+    capacity_mw, _ = _fleet_capacity_and_heat_rate()
+    return float(_bcfd_from_mmbtu_per_hour(dispatch_burn_mmbtu_per_hour(capacity_mw)))
 
 
 def observed_burn_scale(history: pd.DataFrame, reference_load_mw: float) -> float:
@@ -396,9 +510,26 @@ def observed_burn_scale(history: pd.DataFrame, reference_load_mw: float) -> floa
     CALIBRATION_YEAR's, so it is compared against CALIBRATION_YEAR's mean
     load -- not against `reference_load_mw`, which is the whole fitting
     window's mean and sits far below it. Anchoring to the reference load
-    instead gives 0.954, implying the raw path is only 5% high; the honest
-    figure against 2025's own load is 0.685, i.e. 46% high. That gap is the
+    instead gives 1.135, implying the raw path is 14% *low*; the honest
+    figure against 2025's own load is 0.815, i.e. 23% high. That gap is the
     whole finding, so getting the denominator right is the point.
+
+    `scale` multiplies the capacity factor, so the correction is measured
+    in capacity-factor space: the MW a cheapest-first dispatch needs to
+    reproduce the observed burn, over the MW the raw path dispatches. With
+    the burn curve no longer linear in MW, a ratio of Bcf/d would not
+    reproduce the observed burn when fed back through `texas_burn_bcfd`;
+    this ratio does, exactly.
+
+    It was 0.685 before the load-to-burn step dispatched the merit order,
+    when every MW was charged the fleet's 9.556 average instead of the 8.43
+    the units actually running average at 2025's load. One consequence to
+    be explicit about: because efficient units burn less per MW, the same
+    observed 0.269 Bcf/d now implies 1,446 MW running (CF 0.539) rather
+    than the 0.453 `build_far_west_inputs.observed_capacity_factor` reads
+    off the flat fleet average -- above TODO.md's 45-50% cross-check band,
+    not inside it. CAPACITY_FACTOR_AT_REFERENCE_LOAD is left alone here
+    regardless; where the anchor should sit stays a product decision.
     """
     observed_bcfd = float(texas_monthly_burn(CALIBRATION_YEAR).mean())
     year_load = history.loc[str(CALIBRATION_YEAR), "target"].dropna()
@@ -407,28 +538,59 @@ def observed_burn_scale(history: pd.DataFrame, reference_load_mw: float) -> floa
             f"no load history in {CALIBRATION_YEAR} to calibrate against; "
             "the observed-burn calibration needs the year EIA-923 covers"
         )
-    raw_slope = CAPACITY_FACTOR_AT_REFERENCE_LOAD * fleet_max_bcfd() / reference_load_mw
-    observed_slope = observed_bcfd / float(year_load.mean())
-    return observed_slope / raw_slope
+    if observed_bcfd >= fleet_max_bcfd():
+        raise ValueError(
+            f"observed {CALIBRATION_YEAR} burn {observed_bcfd:.4f} Bcf/d is at or above "
+            f"the fleet's flat-out {fleet_max_bcfd():.4f} Bcf/d; no capacity factor "
+            "reproduces it, so the registered fleet is not the one that burned it"
+        )
+    capacity_mw, _ = _fleet_capacity_and_heat_rate()
+    raw_mw = (
+        CAPACITY_FACTOR_AT_REFERENCE_LOAD
+        * float(year_load.mean())
+        / reference_load_mw
+        * capacity_mw
+    )
+    observed_mw = float(
+        dispatched_mw_for_burn(observed_bcfd / _bcfd_from_mmbtu_per_hour(1.0))
+    )
+    return observed_mw / raw_mw
 
 
 def texas_burn_bcfd(load_mw, reference_load_mw: float, scale: float = 1.0):
     """Implied Far West Texas gas-fired generation burn, Bcf/d, from a
     predicted Far West zone load level.
 
-    A linear scaling, not a dispatch simulation -- see the module
-    docstring for why no dispatch-against-observed-burn calibration is
-    possible here. The fleet's capacity factor is assumed proportional to
-    zone load, anchored so `reference_load_mw` (the fitting history's own
-    mean load) implies CAPACITY_FACTOR_AT_REFERENCE_LOAD. Clipped to
-    [0, fleet_max_bcfd()] since the registered fleet cannot burn more than
-    its own 100%-CF ceiling regardless of how far load runs above the
-    reference level.
+    Two steps, and only the first is an assumption. The fleet's capacity
+    factor is assumed proportional to zone load, anchored so
+    `reference_load_mw` (the fitting history's own mean load) implies
+    CAPACITY_FACTOR_AT_REFERENCE_LOAD -- see the module docstring for why
+    there is no observed burn series to fit that anchor against. The
+    capacity factor then becomes a burn through the EIA-860/923 merit
+    order itself: `dispatch_burn_mmbtu_per_hour` dispatches the required MW
+    cheapest-heat-rate-first and sums each running unit's own MW x its own
+    heat rate.
+
+    It used to charge every MW the fleet's single capacity-weighted average
+    of 9.556 MMBtu/MWh, which threw the merit order away. Generators
+    dispatch cheapest-first, so below 100% capacity factor the running
+    units are the efficient end of a 7.00-12.57 range: at
+    CAPACITY_FACTOR_AT_REFERENCE_LOAD they average 7.74, not 9.556, and the
+    average overstated their burn by 19%. The average is right only when
+    the whole fleet runs flat out, and there the two paths agree exactly.
+
+    Still clipped to [0, fleet_max_bcfd()] -- now "every unit running at its
+    own heat rate" -- since the registered fleet cannot burn more than that
+    regardless of how far load runs above the reference level.
     """
-    fleet_max = fleet_max_bcfd()
-    slope = CAPACITY_FACTOR_AT_REFERENCE_LOAD * fleet_max / reference_load_mw * scale
-    burn = load_mw * slope
-    return np.clip(burn, 0.0, fleet_max)
+    capacity_mw, _ = _fleet_capacity_and_heat_rate()
+    capacity_factor = (
+        CAPACITY_FACTOR_AT_REFERENCE_LOAD * np.asarray(load_mw, dtype=float)
+        / reference_load_mw
+        * scale
+    )
+    required_mw = np.clip(capacity_factor * capacity_mw, 0.0, capacity_mw)
+    return _bcfd_from_mmbtu_per_hour(dispatch_burn_mmbtu_per_hour(required_mw))
 
 
 @functools.lru_cache(maxsize=1)

@@ -109,9 +109,10 @@ regardless of which load source backs it.
 ## The demand model (`forecast.py`, Task 6)
 
 **Recipe:** regress daily Far West zone load (MW) on a candidate set of
-regressors, convert the predicted load to an implied Texas gas-fired
-burn through the merit order's fleet capacity and heat rate, then add New
-Mexico's monthly Bcf/d as a flat additive term.
+regressors, turn the predicted load into a gas-fleet capacity factor,
+dispatch the merit order cheapest-heat-rate-first to that capacity factor
+for an implied Texas gas-fired burn, then add New Mexico's monthly Bcf/d
+as a flat additive term.
 
 ```python
 CANDIDATES = {
@@ -142,28 +143,43 @@ calls it rather than hardcoding a candidate.
 
 ### Converting predicted load to Texas gas burn
 
-**There is no observed historical time series of actual Far West Texas
-gas burn anywhere in this project's data.** EIA-860/923 gives the
-*registered* gas fleet's capacity (2,681.3 MW) and capacity-weighted heat
-rate (9.556 MMBtu/MWh, 0.594 Bcf/d at 100% CF) -- but that fleet is a
-small fraction of zone load (~7,500 MW); most Far West load is served by
-behind-the-meter generation and imports EIA-860 cannot see
-(`build_far_west_inputs.py`'s `TODO.md`). A merit-order dispatch against
-either gross or net (minus wind/solar) Far West load was tried and
-rejected: both exceed the fleet's 2,681 MW capacity in essentially every
-hour of 2025, which would pin the fleet at 100% CF always -- a constant,
-not a function of load -- flatly contradicting the TODO.md's independent
-cross-check (45-50% CF, ~0.27-0.30 Bcf/d, consistent with New Mexico's
-~32-34% share of total Permian power burn).
+The conversion is two steps, and only the first is an assumption.
 
-So `texas_burn_bcfd` is a plain linear scaling of predicted load, not a
-dispatch simulation and not a fit against a ground truth that does not
-exist: `CAPACITY_FACTOR_AT_REFERENCE_LOAD = 0.475` (the midpoint of that
-45-50% range) anchors the fleet's capacity factor at the fitting history's
-own mean load, scaled linearly from there and clipped to
-`fleet_max_bcfd()`. **Which point in 45-50% is right, and whether the
-relationship is even linear, is a product decision this code flags and
-does not resolve.**
+**Step 1, load → capacity factor, is assumed.** The *registered* gas fleet
+is 2,681.3 MW against a ~7,500 MW zone load; most Far West load is served
+by behind-the-meter generation and imports EIA-860 cannot see
+(`build_far_west_inputs.py`'s `TODO.md`), and there is no daily series of
+actual Far West gas burn to fit against. So
+`CAPACITY_FACTOR_AT_REFERENCE_LOAD = 0.475` (the midpoint of the 45-50%
+range TODO.md's independent cross-check implies) anchors the fleet's
+capacity factor at the fitting history's own mean load and scales linearly
+from there. **Which point in 45-50% is right, and whether capacity factor
+really moves linearly with zone load, is a product decision this code
+flags and does not resolve.**
+
+Note what this is *not*: dispatching the merit order against Far West zone
+load directly, gross or net of wind/solar, was tried and rejected, because
+either one exceeds 2,681 MW in essentially every hour of 2025 and would
+pin the fleet at 100% CF always -- a constant, not a function of load,
+flatly contradicting that same 45-50% cross-check. The capacity factor
+still comes from the anchor, not from zone load exceeding fleet capacity.
+
+**Step 2, capacity factor → burn, is the merit order.**
+`texas_burn_bcfd` dispatches the required MW in ascending heat rate and
+sums each running unit's own MW × its own heat rate, part-loading the
+marginal unit; `fleet_max_bcfd()` (0.5936 Bcf/d) is still the clip, now
+meaning every unit flat out at its own rate. This replaced charging every
+MW the fleet's single capacity-weighted **9.556 MMBtu/MWh**, which threw
+the merit order away: heat rates run **7.00-12.57**, and generators
+dispatch cheapest-first, so the marginal unit is 7.83 at 30% of the fleet,
+10.17 at 50%, 10.81 at 70% and 12.57 at 95%. At `0.475` the units actually
+running average **7.74 MMBtu/MWh, not 9.556** — the old path overstated
+their burn by 19%. The two agree exactly at 100% CF, where
+`Σ(MW_i × heat_rate_i) ≡ total_MW × weighted-average heat rate`; that
+identity is pinned by
+`tests/test_forecast.py::test_dispatch_at_full_output_equals_the_average_heat_rate_path`,
+and it is what makes the dispatch a refinement of the old conversion
+rather than a different model.
 
 New Mexico (Eddy + Lea) is `build_far_west_inputs.new_mexico_monthly_burn`,
 which only has 2025 (EIA-860/923's bundled workbook year). 2025's monthly
@@ -417,47 +433,64 @@ The placeholder is close, but it no longer has to be a placeholder — and
 the 34.3% NM share now agrees with the figure measured by a completely
 independent route, which is the cross-check the design asked for.
 
+One caveat that the merit-order dispatch makes visible: 0.4533 divides the
+observed burn by the fleet running flat out *at its average heat rate*. Read
+through the dispatch order instead — efficient units first, so fewer MMBtu
+per MW — the same 0.269 Bcf/d implies **1,446 MW running, a capacity factor
+of 0.539**, above the 45–50% band rather than inside it. Both numbers are
+arithmetic on the same measurement; they differ only in which heat rate the
+running MW are charged, and the dispatch-order one is the consistent
+companion to `texas_burn_bcfd`. `CAPACITY_FACTOR_AT_REFERENCE_LOAD` is
+deliberately left at 0.475 anyway — see below.
+
 ### The conversion is miscalibrated, and now that can be measured
 
 Running `texas_burn_bcfd` on **actual** 2025 load — no forecast error
 involved, just the load-to-burn step — against what EIA-923 says those
 plants actually burned:
 
-| 2025 | model from actual load | observed (EIA-923) | ratio |
-|---|---:|---:|---:|
-| Jan | 0.3823 | 0.2463 | 1.55 |
-| Feb | 0.3696 | 0.2439 | 1.52 |
-| Mar | 0.3681 | 0.2023 | 1.82 |
-| Apr | 0.3781 | 0.1630 | **2.32** |
-| May | 0.3883 | 0.2742 | 1.42 |
-| Jun | 0.3959 | 0.2649 | 1.49 |
-| Jul | 0.4060 | 0.2884 | 1.41 |
-| Aug | 0.4156 | 0.3421 | **1.21** |
-| Sep | 0.4103 | 0.3514 | 1.17 |
-| Oct | 0.3987 | 0.2982 | 1.34 |
-| Nov | 0.3994 | 0.2866 | 1.39 |
-| Dec | 0.3975 | 0.2672 | 1.49 |
-| **mean** | **0.3925** | **0.2690** | **1.46** |
+| 2025 | old: MW × 9.556 avg | now: merit-order dispatch | observed (EIA-923) | ratio now |
+|---|---:|---:|---:|---:|
+| Jan | 0.3823 | 0.3351 | 0.2463 | 1.36 |
+| Feb | 0.3696 | 0.3217 | 0.2439 | 1.32 |
+| Mar | 0.3681 | 0.3200 | 0.2023 | 1.58 |
+| Apr | 0.3781 | 0.3307 | 0.1630 | **2.03** |
+| May | 0.3883 | 0.3416 | 0.2742 | 1.25 |
+| Jun | 0.3959 | 0.3496 | 0.2649 | 1.32 |
+| Jul | 0.4060 | 0.3609 | 0.2884 | 1.25 |
+| Aug | 0.4156 | 0.3717 | 0.3421 | 1.09 |
+| Sep | 0.4103 | 0.3658 | 0.3514 | **1.04** |
+| Oct | 0.3987 | 0.3527 | 0.2982 | 1.18 |
+| Nov | 0.3994 | 0.3535 | 0.2866 | 1.23 |
+| Dec | 0.3975 | 0.3514 | 0.2672 | 1.32 |
+| **mean** | **0.3925** | **0.3462** | **0.2690** | **1.287** |
 
 Two problems, both visible here:
 
-1. **The level is 46% too high.** `texas_burn_bcfd` anchors capacity factor
-   to the *whole-window* mean load (2019–2026, ~5,800 MW). 2025 load averages
-   ~7,500 MW, so the ratio scales burn up accordingly.
-2. **The seasonal shape is wrong.** The conversion is nearly flat
-   (0.368–0.416) while observed burn swings 0.163–0.351 — it misses the
-   spring trough entirely.
+1. **The level is 29% too high — it was 46%.** Dispatching the merit order
+   cheapest-first instead of charging every MW the fleet average removed
+   roughly a third of the overstatement (1.46× → 1.287×), because at 2025's
+   load the running units average 8.43 MMBtu/MWh, not 9.556. The rest is
+   the capacity-factor anchor, which the dispatch does not touch:
+   `texas_burn_bcfd` anchors capacity factor to the *whole-window* mean load
+   (2019–2026, ~5,370 MW) while 2025 load averages ~7,478 MW, so the ratio
+   still scales burn up accordingly. `observed_burn_scale` moved from
+   **0.685 to 0.815** on the same measurement.
+2. **The seasonal shape is still wrong.** The conversion is nearly flat
+   (0.320–0.372) while observed burn swings 0.163–0.351 — it misses the
+   spring trough entirely. Dispatch order cannot fix this; the shape comes
+   from the load regression and the linear capacity-factor assumption.
 
-The cause of (1) is the structural fact the footprint work turned up:
-**Far West load grew 122% since 2019 but the gas fleet did not** — the new
-load is served by the wind, solar and storage build-out. Any conversion that
-scales burn proportionally with zone load will systematically over-forecast
-gas demand, which for a Waha basis trade overstates local demand and biases
-the basis forecast in one direction.
+The cause of what remains in (1) is the structural fact the footprint work
+turned up: **Far West load grew 122% since 2019 but the gas fleet did not** —
+the new load is served by the wind, solar and storage build-out. Any
+conversion that scales capacity factor proportionally with zone load will
+systematically over-forecast gas demand, which for a Waha basis trade
+overstates local demand and biases the basis forecast in one direction.
 
-**Not fixed here**, because how to recalibrate is a modelling choice
-reserved for Muxin. What has changed is that there is now a target to
-calibrate against: `texas_monthly_burn(year)` and
-`observed_capacity_factor(year)`. Fitting the conversion directly on
-observed burn, rather than anchoring an assumed capacity factor, is the
-obvious next step.
+**The anchor is still not fixed here**, because how to recalibrate the level
+is a modelling choice reserved for Muxin, and 0.475 is left exactly where
+TODO.md's cross-check put it. What the dispatch fix settles is only the
+MW → burn mapping; what is still open is the load → capacity factor one,
+against the target that does exist: `texas_monthly_burn(year)` and
+`observed_capacity_factor(year)`.

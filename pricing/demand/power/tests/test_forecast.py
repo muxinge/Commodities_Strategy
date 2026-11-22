@@ -15,11 +15,12 @@ from __future__ import annotations
 
 from datetime import date
 
+import numpy as np
 import pandas as pd
 import pytest
 
 import forecast as forecast_module
-from build_far_west_inputs import texas_monthly_burn
+from build_far_west_inputs import MMBTU_PER_MCF, texas_merit_order, texas_monthly_burn
 from contract import validate
 from forecast import (
     CANDIDATES,
@@ -199,9 +200,51 @@ def test_observed_calibration_reproduces_measured_burn():
     assert calibrated == pytest.approx(observed, rel=1e-6)
 
     raw = float(forecast_module.texas_burn_bcfd(year_load, reference_load_mw, 1.0))
-    assert raw / observed == pytest.approx(1.46, abs=0.02), (
-        f"raw path is {raw / observed:.3f}x observed burn, not the measured 1.46x"
+    assert raw / observed == pytest.approx(1.287, abs=0.02), (
+        f"raw path is {raw / observed:.3f}x observed burn, not the measured 1.287x"
     )
+    assert scale == pytest.approx(0.815, abs=0.005), (
+        f"observed-burn correction is {scale:.3f}, not the measured 0.815"
+    )
+
+
+def test_merit_order_dispatch_shrinks_the_observed_burn_correction():
+    """The before/after of the dispatch fix, on the only measured target
+    this component has.
+
+    Charging every MW the fleet's 9.556 average put the raw path 46% above
+    EIA-923's observed 2025 burn, a correction of 0.685. Dispatching
+    cheapest-first charges the units actually running -- 8.43 average at
+    2025's load, not 9.556 -- which burns less gas for the same MW, so the
+    raw path now runs 29% high and the correction is 0.815. Closer to 1.0
+    is the direction a real refinement has to move: the dispatch did not
+    change the fleet, the load, or the 0.475 capacity-factor anchor, so the
+    only thing it can have removed is error.
+
+    It does NOT reach 1.0, and nothing here claims it should. The remaining
+    29% is the structural gap the footprint work measured and this does not
+    touch: Far West load grew 122% since 2019 while the gas fleet did not,
+    so a capacity factor anchored proportionally to zone load still runs
+    hot on 2025. Pinned so a later change to the anchor cannot quietly
+    reuse the dispatch fix's credit.
+    """
+    history = forecast_module.history_for("archive")
+    reference_load_mw = float(history["target"].dropna().mean())
+    year_load = float(history.loc[str(forecast_module.CALIBRATION_YEAR), "target"].dropna().mean())
+
+    capacity_factor = (
+        forecast_module.CAPACITY_FACTOR_AT_REFERENCE_LOAD * year_load / reference_load_mw
+    )
+    average_path = _average_heat_rate_path_bcfd(capacity_factor)
+    dispatched = float(texas_burn_bcfd(year_load, reference_load_mw))
+    observed = float(texas_monthly_burn(forecast_module.CALIBRATION_YEAR).mean())
+
+    assert average_path / observed == pytest.approx(1.459, abs=0.01)
+    assert dispatched / observed == pytest.approx(1.287, abs=0.01)
+    assert abs(dispatched / observed - 1.0) < abs(average_path / observed - 1.0)
+
+    scale = forecast_module.observed_burn_scale(history, reference_load_mw)
+    assert 0.685 < scale < 1.0
 
 
 def test_source_vintage_is_a_date_not_a_configuration():
@@ -214,3 +257,122 @@ def test_source_vintage_is_a_date_not_a_configuration():
     )
     assert row["source_vintage"] == "2026-10-31"
     assert "archive" in row["method"] and "both" in row["method"] and "raw" in row["method"]
+
+
+# ---------------------------------------------------------------------------
+# Merit-order dispatch: how a capacity factor becomes a burn
+# ---------------------------------------------------------------------------
+
+MERIT_ORDER = texas_merit_order()[["nameplate_mw", "heat_rate_mmbtu_per_mwh"]].dropna()
+MERIT_ORDER = MERIT_ORDER.sort_values("heat_rate_mmbtu_per_mwh", kind="stable")
+FLEET_MW = float(MERIT_ORDER["nameplate_mw"].sum())
+FLEET_AVERAGE_HEAT_RATE = float(
+    (MERIT_ORDER["nameplate_mw"] * MERIT_ORDER["heat_rate_mmbtu_per_mwh"]).sum() / FLEET_MW
+)
+
+
+def _average_heat_rate_path_bcfd(capacity_factor: float) -> float:
+    """What the fleet burns at `capacity_factor` under the single
+    capacity-weighted-average heat rate the conversion used to charge every
+    dispatched MW: MW x average_heat_rate, with no regard for which units
+    are actually running. This is the old path, reproduced here so the new
+    one can be compared against it directly."""
+    return capacity_factor * FLEET_MW * 24.0 * FLEET_AVERAGE_HEAT_RATE / (1e6 * MMBTU_PER_MCF)
+
+
+def _load_for_capacity_factor(capacity_factor: float, reference_load_mw: float) -> float:
+    """The load `texas_burn_bcfd` maps to exactly `capacity_factor`."""
+    return (
+        capacity_factor
+        * reference_load_mw
+        / forecast_module.CAPACITY_FACTOR_AT_REFERENCE_LOAD
+    )
+
+
+def test_dispatch_burns_less_than_the_average_heat_rate_path_below_full_output():
+    """Generators dispatch cheapest-first, so the units running at any
+    capacity factor below 100% are the efficient ones. Charging every MW the
+    fleet average (7.00-12.57 range, 9.56 average) overstates their burn."""
+    reference = 7500.0
+    for capacity_factor in (0.1, 0.2, 0.3, 0.475, 0.5, 0.7, 0.95, 0.999):
+        load = _load_for_capacity_factor(capacity_factor, reference)
+        dispatched = float(texas_burn_bcfd(load, reference))
+        average_path = _average_heat_rate_path_bcfd(capacity_factor)
+        assert dispatched < average_path, (
+            f"CF {capacity_factor}: dispatch {dispatched:.6f} Bcf/d is not below "
+            f"the average-heat-rate path's {average_path:.6f} Bcf/d"
+        )
+
+
+def test_dispatch_at_full_output_equals_the_average_heat_rate_path():
+    """The identity that makes this a refinement rather than a new model.
+
+    With every unit running, sum(MW_i x heat_rate_i) IS
+    total_MW x capacity-weighted-average heat rate -- that is what a
+    capacity-weighted average means. So the dispatch reduces exactly to the
+    old single-slope conversion in the one case the old one was right, and
+    every difference below 100% CF is dispatch order, not a changed fleet or
+    a changed heat rate.
+    """
+    assert forecast_module.dispatch_burn_mmbtu_per_hour(FLEET_MW) == pytest.approx(
+        FLEET_MW * FLEET_AVERAGE_HEAT_RATE, rel=1e-12
+    )
+    assert fleet_max_bcfd() == pytest.approx(_average_heat_rate_path_bcfd(1.0), rel=1e-12)
+
+    reference = 7500.0
+    load = _load_for_capacity_factor(1.0, reference)
+    assert float(texas_burn_bcfd(load, reference)) == pytest.approx(
+        _average_heat_rate_path_bcfd(1.0), rel=1e-12
+    )
+
+
+def test_the_marginal_units_heat_rate_rises_with_dispatched_mw():
+    """Measured off output/far_west_merit_order.csv: the unit serving the
+    last dispatched MW is 7.83 MMBtu/MWh at 30% of the fleet, 10.17 at 50%,
+    10.81 at 70% and 12.57 at 95%. A dispatch that is not sorted
+    cheapest-first cannot reproduce that ladder."""
+    marginal = forecast_module.marginal_heat_rate
+    ladder = [marginal(cf * FLEET_MW) for cf in np.linspace(0.01, 1.0, 100)]
+    assert all(b >= a for a, b in zip(ladder, ladder[1:])), ladder
+    assert ladder[-1] > ladder[0]
+
+    assert marginal(0.30 * FLEET_MW) == pytest.approx(7.83, abs=0.01)
+    assert marginal(0.50 * FLEET_MW) == pytest.approx(10.17, abs=0.01)
+    assert marginal(0.70 * FLEET_MW) == pytest.approx(10.81, abs=0.01)
+    assert marginal(0.95 * FLEET_MW) == pytest.approx(12.57, abs=0.01)
+
+
+def test_the_marginal_unit_is_dispatched_part_loaded_not_whole_unit_rounded():
+    """Every unit, half-loaded: the burn is everything below it in the stack
+    plus exactly half of its own MW at its own heat rate. Pins both
+    off-by-one errors in the stack and any rounding to whole units."""
+    nameplate = MERIT_ORDER["nameplate_mw"].to_numpy(dtype=float)
+    heat_rate = MERIT_ORDER["heat_rate_mmbtu_per_mwh"].to_numpy(dtype=float)
+    cumulative_mw = np.concatenate(([0.0], np.cumsum(nameplate)))
+    cumulative_burn = np.concatenate(([0.0], np.cumsum(nameplate * heat_rate)))
+
+    for unit in range(len(nameplate)):
+        half_loaded_mw = cumulative_mw[unit] + nameplate[unit] / 2.0
+        expected = cumulative_burn[unit] + nameplate[unit] / 2.0 * heat_rate[unit]
+        assert forecast_module.dispatch_burn_mmbtu_per_hour(half_loaded_mw) == pytest.approx(
+            expected, rel=1e-12
+        ), f"unit {unit} ({nameplate[unit]:.1f} MW at {heat_rate[unit]:.3f}) half-loaded"
+
+    # One more MW inside a band costs exactly that band's heat rate.
+    inside_band = 0.30 * FLEET_MW
+    step = forecast_module.dispatch_burn_mmbtu_per_hour(
+        inside_band + 1.0
+    ) - forecast_module.dispatch_burn_mmbtu_per_hour(inside_band)
+    assert step == pytest.approx(forecast_module.marginal_heat_rate(inside_band), rel=1e-9)
+
+
+def test_the_dispatched_fleet_is_more_efficient_than_the_fleet_average():
+    """At CAPACITY_FACTOR_AT_REFERENCE_LOAD the running units average 7.74
+    MMBtu/MWh, not the fleet's 9.56. That 19% gap is what the single-slope
+    conversion was charging against every dispatched MW."""
+    assert FLEET_AVERAGE_HEAT_RATE == pytest.approx(9.556, abs=0.001)
+    dispatched = forecast_module.dispatched_average_heat_rate(
+        forecast_module.CAPACITY_FACTOR_AT_REFERENCE_LOAD * FLEET_MW
+    )
+    assert dispatched == pytest.approx(7.740, abs=0.01)
+    assert dispatched < FLEET_AVERAGE_HEAT_RATE
