@@ -17,6 +17,13 @@ fan it was rebuilt to replace, and 21/25 for the seasonless `q` that is known
 wrong, so it ranks a rejected model above the shipped one and certifies
 nothing. Both the pass and the refusal to count it are written to the file.
 
+That gate is also IN SAMPLE, so the file carries the holdout beside it:
+`out_of_sample` refits at each origin and scores only the month after,
+giving 6/11 = 0.55 against the gate's 0.72 and a MAE of $2.30 against $1.76
+for last month's print repeated. The CLI prints both shares for the same
+reason -- a run that announced only the passing one would be reporting
+calibration as prediction.
+
 THE NINE SCENARIOS ARE NOT NINE ASSUMPTIONS
 --------------------------------------------
 The contract wants nine scenarios and they are not all the same kind of
@@ -115,7 +122,9 @@ for _dir in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[2
 
 import contract  # noqa: E402
 
-from backtest import COVERAGE_BAND, COVERAGE_THRESHOLD, sign_accuracy  # noqa: E402
+from backtest import (  # noqa: E402
+    COVERAGE_BAND, COVERAGE_THRESHOLD, out_of_sample, sign_accuracy,
+)
 from backtest import coverage as coverage_gate  # noqa: E402
 from congestion import (  # noqa: E402
     CAPACITY_SURVEY_DATE, LOCAL_DEMAND_BCF_D, MIN_PRINTS_PER_MONTH, Q_MAX,
@@ -1018,6 +1027,12 @@ def chart(
 #: which once scored 16% -- and 21/25 for the seasonless `q`, which is known
 #: wrong because it predicted -$2.41 where +$1.97 realised. A gate that ranks
 #: a rejected model above the shipped one cannot certify the shipped one.
+#:
+#: And the 18/25 is IN SAMPLE, which this string has to say outright, because
+#: it is the number a consumer quotes. Refitting at each origin and scoring
+#: only the month after it -- `backtest.out_of_sample` -- gives 6/11 = 0.55
+#: and a MAE behind last month's print repeated. The holdout does not change
+#: the verdict; it is the strongest evidence for it.
 VALIDATED_REASON = (
     "FALSE, and deliberately not tracking the coverage gate. The gate passes "
     "-- 18/25 = 0.72 against a 0.70 threshold on a 90% band -- and that pass "
@@ -1032,11 +1047,27 @@ VALIDATED_REASON = (
     "$1.30-wide band does fail it, at 8/25 = 0.32. Sign accuracy is 15/23 "
     "against "
     "persistence's 12/23 -- three months on 23 paired observations, about one "
-    "standard error -- which is ahead, not a demonstration. Both numbers are "
-    "IN SAMPLE on the 25 months the curve and the basis line were fitted on, "
-    "and no holdout this panel supports would have the power to decide "
-    "anything. Validation would need out-of-sample months and the monthly "
-    "index the basis actually settles against; we have neither."
+    "standard error -- which is ahead, not a demonstration. Both of those "
+    "numbers are IN SAMPLE: the 25 months scored are the 25 the curve and "
+    "the basis line were fitted on, and each month's own residual is one of "
+    "the 25 atoms its fan resamples, so each month is partly being asked to "
+    "contain itself. THE HEADLINE 18/25 IS THEREFORE CALIBRATION, NOT "
+    "PREDICTION, and the prediction was measured: refitting at every origin "
+    "and scoring only the month after it gives 6/11 = 0.55 over "
+    "2025-12..2026-10, which FAILS the same 0.70 bar the in-sample figure "
+    "clears. Out of sample the model also LOSES TO PERSISTENCE on magnitude "
+    "-- MAE $2.30 against $1.76 for last month's print repeated ($2.44 for "
+    "the expanding mean) -- and calls the direction 5/11 = 0.45, the wrong "
+    "side of a coin. The fit itself refuses 4 of the 20 candidate training "
+    "windows outright, because the utilisation slope comes out negative on "
+    "10-13 months, and across the windows it does serve the slope swings "
+    "4.7x. See `out_of_sample` in this file for both limits on reading that "
+    "as a verdict: 11 origins and one seed are a thin measurement, and the "
+    "magnitude comparison carries a flat $3.00 Henry Hub where persistence "
+    "inherits the realised one. It does not change this field -- it is the "
+    "strongest evidence for it. Validation would need more out-of-sample "
+    "months and the monthly index the basis actually settles against; we "
+    "have neither."
 )
 
 
@@ -1284,8 +1315,10 @@ def tail_bound(basisfit: BasisFit) -> float:
 def _known_limits(
     floor_usd: float, gor_mcf_bbl: float, basis_bound: float
 ) -> list[str]:
-    """Nine limits, each measured. A consumer who reads only this list should
-    still know what the fan cannot do."""
+    """Ten limits, each measured. A consumer who reads only this list should
+    still know what the fan cannot do -- which is why the tenth is here: a
+    reader who stopped at nine would not know that the coverage figure beside
+    them is in-sample, nor that the holdout loses to persistence."""
     return [
         "THE FAN STOPS WIDENING ABOVE 87% UTILISATION. p05-p95 is $3.8225 at "
         "87%, 88%, 90%, 94% and 100% alike. Mechanism: q is capped at "
@@ -1355,6 +1388,25 @@ def _known_limits(
         f"(${OIL_NETBACK_USD_BBL:.0f}/bbl, a stated assumption). Rising GOR "
         "raises the floor toward zero -- curtailment arrives sooner rather "
         "than ever-deeper negative prices.",
+        "THE COVERAGE GATE IS IN SAMPLE, AND OUT OF SAMPLE THE MODEL LOSES "
+        "TO PERSISTENCE. The 18/25 = 0.72 in `coverage` is measured on the "
+        "same 25 months the curve and the basis line were fitted on, so it "
+        "is calibration and not prediction. Refitting at every origin and "
+        "scoring only the month after it -- the `out_of_sample` block -- "
+        "gives 6/11 = 0.55 over 2025-12..2026-10, which FAILS the same 0.70 "
+        "bar, with MAE $2.30 against $1.76 for last month's print repeated "
+        "($2.44 for the expanding mean) and direction 5/11 = 0.45. The fit "
+        "also REFUSES 4 of the 20 candidate training windows outright, "
+        "because the utilisation slope comes out negative on everything "
+        "through 2025-10, and across the windows it does serve the slope "
+        "swings 4.7x -- so the fitted parameters above are one draw from a "
+        "spread this panel does not pin down. Two bounds on reading that as "
+        "a verdict: 11 origins put about +-15 points of binomial noise on "
+        "the 0.55 (it is NOT Monte Carlo noise -- 6/11 at all of seeds 7, 1, "
+        "2, 3, 11 and 42), and the magnitude comparison carries a flat $3.00 "
+        "Henry Hub where persistence inherits the realised one, which cannot "
+        "be netted out without a monthly Henry Hub history this repo does "
+        "not have.",
     ]
 
 
@@ -1373,7 +1425,7 @@ def write_summary(
 ) -> Path:
     """Write `summary.json` -- the component's own account of itself.
 
-    Three things have to survive to disk, because a consumer reads the file
+    Four things have to survive to disk, because a consumer reads the file
     and not the source.
 
     **The parameter count.** Seven estimates on 25 observations, named one by
@@ -1389,6 +1441,15 @@ def write_summary(
     fan it was rebuilt to replace, and 21/25 for the seasonless `q` that is
     known wrong -- so it ranks a rejected model above this one and cannot
     validate anything. See `VALIDATED_REASON`.
+
+    **That the gate is IN SAMPLE, and what happens when it is not.** The
+    `coverage` block and the `out_of_sample` block ship side by side because
+    the comparison is the finding and neither number means much alone: 18/25
+    = 0.72 fitting on all 25 months and scoring all 25, against 6/11 = 0.55
+    refitting at each origin and scoring only the month after it, which fails
+    the same 0.70 bar. The holdout also carries the magnitude the gate
+    refuses to report in sample, against the baseline that makes it readable:
+    MAE $2.30 against $1.76 for last month's print repeated.
 
     **That every forecast month is an extrapolation.** The congestion slope is
     identified over 72.7-82.2% non-summer utilisation and the forecast rides
@@ -1426,6 +1487,24 @@ def write_summary(
         panel, qfit, basisfit, rng=rng, paths=paths, hh_reference=hh_reference
     )
     direction = sign_accuracy(panel, qfit, basisfit, hh_reference=hh_reference)
+    # A FRESH generator at the same seed, following `run` below: the
+    # out-of-sample share is quoted in `validated_reason` and in the README,
+    # so it has to be reproducible from the house seed on its own rather than
+    # depending on how many draws the gate happened to take first.
+    # Rebuilding from the caller's own SeedSequence is what makes it the same
+    # seed rather than merely a different one.
+    holdout = out_of_sample(
+        panel,
+        rng=np.random.default_rng(rng.bit_generator.seed_seq),
+        paths=paths,
+        # The scalar the gate scored on, recovered from the fit's own
+        # residuals when it was not stated. Taking it from the gate rather
+        # than defaulting means the two measurements cannot end up on
+        # different Henry Hub levels; a per-month reference arrives here as a
+        # list and `out_of_sample` refuses it, which is correct until one is
+        # actually wired in.
+        hh_reference=gate["hh_reference"],
+    )
 
     util = panel["util"].to_numpy(float)
     summer = panel["summer"].to_numpy(bool)
@@ -1494,6 +1573,11 @@ def write_summary(
         ),
         "paths_per_month": paths,
         "coverage": gate,
+        # Beside the gate, never instead of it, and the comparison is the
+        # finding: the gate is in sample and passes, the holdout is out of
+        # sample and fails. A file carrying only the first would publish
+        # calibration as though it were prediction.
+        "out_of_sample": holdout,
         "sign_accuracy": direction,
         # The bound a tail metric should hold, and the one the component got
         # wrong: it is on the BASIS and is forward-independent. The outright
@@ -1822,6 +1906,7 @@ def _main() -> None:
         curve_dir=Path(args.curve),
     )
     gate = body["coverage"]
+    holdout = body["out_of_sample"]
     print(
         f"waha price: {body['contract_rows']} contract rows over "
         f"{len(body['months'])} delivery months at "
@@ -1831,8 +1916,12 @@ def _main() -> None:
         f"{body['max_observed_utilisation']:.1%} ever observed; coverage gate "
         f"{'PASSES' if gate['passes'] else 'FAILS'} at {gate['inside']}/"
         f"{gate['months']} = {gate['share']:.2f} on a {gate['threshold']:.2f} "
-        f"bar, validated={body['validated']} (the gate is not validation -- "
-        f"see summary.json)"
+        f"bar IN SAMPLE, and out of sample "
+        f"{'PASSES' if holdout['passes'] else 'FAILS'} at "
+        f"{holdout['inside']}/{holdout['origins']} = {holdout['share']:.2f} "
+        f"with MAE ${holdout['mae']:.2f} against ${holdout['persistence_mae']:.2f} "
+        f"for persistence; validated={body['validated']} (neither gate is "
+        f"validation -- see summary.json)"
     )
 
 

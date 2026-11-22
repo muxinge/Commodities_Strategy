@@ -34,7 +34,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backtest import COVERAGE_BAND, COVERAGE_THRESHOLD, coverage, sign_accuracy
+from backtest import (
+    COVERAGE_BAND, COVERAGE_THRESHOLD, coverage, out_of_sample, sign_accuracy,
+)
 from congestion import fit, monthly_panel
 from price import fit_basis, simulate
 
@@ -458,3 +460,272 @@ def test_the_nominal_band_is_the_default_and_the_threshold_is_below_it(gate):
     assert gate["band"] == COVERAGE_BAND
     assert COVERAGE_THRESHOLD < COVERAGE_BAND / 100.0
     assert gate["passes"] is (gate["share"] >= COVERAGE_THRESHOLD)
+
+
+# --- out of sample ---------------------------------------------------------
+# Everything above this line is IN SAMPLE and says so. The tests below are
+# the holdout the module docstring used to say this panel could not support,
+# and the headline they pin is that the gate above is the flattering number:
+# 6/11 = 0.55 out of sample against 18/25 = 0.72 in sample, a model that
+# loses to persistence on magnitude, and a congestion fit that REFUSES four
+# of the twenty candidate training windows outright.
+
+
+@pytest.fixture(scope="module")
+def oos(panel):
+    """The shipped configuration: an expanding window from the first training
+    size the congestion fit will accept, seed 7, 20,000 paths, a $3.00 Henry
+    Hub reference -- the same scalar the in-sample gate recovers."""
+    return out_of_sample(panel, rng=np.random.default_rng(7), hh_reference=HH)
+
+
+def test_the_out_of_sample_share_is_lower_than_the_in_sample_gate(oos, gate):
+    """The point of the whole addition, and the reason it is a test rather
+    than a comment in a docstring.
+
+    The component's headline coverage is calibration: the curve and the basis
+    line are fitted on all 25 months and then every one of those 25 months is
+    scored. Re-fitting at each origin and scoring only the month after it
+    takes the same statistic from 18/25 = 0.72 to **6/11 = 0.55**, which is
+    below the 0.70 bar the in-sample number clears. If a future change ever
+    makes the holdout score the higher of the two, something has leaked
+    across the origin and this assertion is the thing that says so."""
+    assert gate["in_sample"] is True
+    assert oos["in_sample"] is False
+    assert oos["share"] < gate["share"]
+    assert gate["share"] == pytest.approx(0.72, abs=1e-9)
+    assert oos["share"] == pytest.approx(6 / 11, abs=1e-4)
+    assert gate["passes"] is True
+    assert oos["passes"] is False
+
+
+def test_the_out_of_sample_fan_contains_six_of_eleven_months(oos):
+    """PINNED, not merely under the threshold. `share < COVERAGE_THRESHOLD`
+    was satisfied for two commits in this component while three places
+    published a figure the construction does not produce."""
+    assert oos["origins"] == 11
+    assert oos["inside"] == 6
+    assert oos["window"] == "2025-12..2026-10"
+    assert oos["share"] == pytest.approx(0.5455, abs=1e-4)
+    assert oos["share"] < COVERAGE_THRESHOLD
+    assert oos["inside"] == sum(row["inside"] for row in oos["per_month"])
+    assert oos["band"] == COVERAGE_BAND
+
+
+def test_the_model_loses_to_persistence_out_of_sample(oos):
+    """The magnitude error the in-sample gate deliberately does not report,
+    measured where it can be: against the two free baselines.
+
+    Model MAE **$2.30**, last month's print repeated **$1.76**, the expanding
+    mean of the training months **$2.44**. The model beats the mean and loses
+    to persistence, so on the one comparison that costs nothing to make, this
+    component adds nothing to a number anybody can read off yesterday's
+    screen. `beats_persistence` is False and is pinned False."""
+    assert oos["mae"] == pytest.approx(2.2974, abs=1e-3)
+    assert oos["persistence_mae"] == pytest.approx(1.7648, abs=1e-3)
+    assert oos["expanding_mean_mae"] == pytest.approx(2.4383, abs=1e-3)
+    assert oos["mae"] > oos["persistence_mae"]
+    assert oos["mae"] < oos["expanding_mean_mae"]
+    assert oos["beats_persistence"] is False
+
+
+def test_the_congestion_fit_refuses_four_of_the_candidate_windows(oos):
+    """A real result about the data, not a defect: `congestion.fit` raises on
+    training sizes 10, 11, 12 and 13 because the fitted utilisation slope
+    comes out NEGATIVE there -- congestion falling as the pipes fill. The
+    module's own sign guard refuses to serve that curve, which is correct,
+    and it means a quarter of the candidate windows produce no forecast at
+    all. Recorded with the guard's own message so the slope it refused is in
+    the artefact rather than only in this test."""
+    refused = oos["refused_windows"]
+    assert [window["train_months"] for window in refused] == [10, 11, 12, 13]
+    assert oos["candidate_windows"] == 20
+    for window in refused:
+        assert "congestion falling as the pipes fill" in window["reason"]
+    assert ["-37.617", "-45.852", "-13.708", "-20.532"] == [
+        window["reason"].split("slope is ")[1].split(",")[0]
+        for window in refused
+    ]
+
+
+def test_min_train_is_14_because_12_and_13_do_not_fit_at_all(panel, oos):
+    """Why the window starts at 14 and not at 12, which is what a reader of
+    "11 origins out of 25 months" will ask.
+
+    It is not a choice about statistical power. 12 and 13 months do not
+    produce a curve: `congestion.fit` raises on both. 14 is the first
+    training size at or above 10 that fits, so it is the first origin that
+    can be scored at all."""
+    assert oos["min_train"] == 14
+    note = oos["min_train_note"]
+    assert "12" in note and "13" in note
+    with pytest.raises(ValueError, match="congestion falling"):
+        fit(panel.iloc[:12])
+    with pytest.raises(ValueError, match="congestion falling"):
+        fit(panel.iloc[:13])
+    assert fit(panel.iloc[:14]).slope > 0.0
+
+
+def test_a_lower_min_train_buys_no_origins_at_all(panel, oos):
+    """The same point from the other side, and the stronger form of it:
+    asking for origins from 12 months of training returns the IDENTICAL
+    measurement, because both extra origins are refused by the fit before a
+    single path is drawn. Not a near-identical one -- the refused windows
+    consume no draws, so the generator state at every scored origin is the
+    same and the rows match exactly."""
+    low = out_of_sample(
+        panel, min_train=12, rng=np.random.default_rng(7), hh_reference=HH
+    )
+    assert low["origins"] == oos["origins"] == 11
+    assert low["per_month"] == oos["per_month"]
+    assert [w["train_months"] for w in low["refused_windows"]] == [10, 11, 12, 13]
+
+
+def test_the_direction_call_is_worse_than_a_coin_flip_out_of_sample(oos):
+    """15 of 23 in sample, **5 of 11** out of it -- 0.45, the wrong side of a
+    coin. One horizon, never pooled, and 11 observations, so this is a
+    measurement with a +-15 point binomial sd on it and not a demonstration
+    that the sign is backwards. It is reported because the in-sample 0.652 is
+    the only statistic in this module that prefers the seasoned curve, and
+    the holdout does not reproduce it."""
+    assert oos["direction_correct"] == 5
+    assert oos["direction_share"] == pytest.approx(5 / 11, abs=1e-4)
+    assert oos["direction_share"] < 0.5
+
+
+def test_the_two_misses_that_priced_a_bound_month_that_paid(oos):
+    """2026-06 predicted **-$2.81** against **+$0.17** realised and 2026-07
+    **-$2.49** against **+$1.69**. They are NOT the same failure, and the
+    assertions below pin the difference because the first draft of this
+    section called them both "the summer months that did not bind" and only
+    one of them is that.
+
+    2026-07 is: a summer month at 84.8% utilisation, a refitted `q` of 0.885,
+    and a realised share of **exactly zero** -- not one negative print in 22
+    days. It is the largest miss of the eleven at $4.18, and it is this
+    component's documented expensive error arriving out of sample.
+
+    2026-06 is not. It is a NON-summer month, **47.6% of its days printed
+    negative**, and the `q` of 0.942 that produced the forecast came from the
+    steepest window in the sweep. The frequency call was roughly half right
+    and the month still averaged positive while the model's entire 90% band
+    sat below zero. What missed there is the basis level at a given share."""
+    rows = {row["month"]: row for row in oos["per_month"]}
+    june, july = rows["2026-06"], rows["2026-07"]
+
+    assert june["predicted_price"] == pytest.approx(-2.81, abs=0.01)
+    assert june["realised_price"] == pytest.approx(0.17, abs=0.01)
+    assert july["predicted_price"] == pytest.approx(-2.49, abs=0.01)
+    assert july["realised_price"] == pytest.approx(1.69, abs=0.01)
+    assert june["inside"] is False
+    assert july["inside"] is False
+
+    # The distinction the prose got wrong once: only 2026-07 printed no
+    # negative day, and 2026-06 is not even a summer month.
+    assert july["summer"] is True
+    assert july["realised_share"] == 0.0
+    assert june["summer"] is False
+    assert june["realised_share"] == pytest.approx(0.476, abs=1e-3)
+    # 2026-06's whole band is below zero against a positive print.
+    assert june["p_high"] < 0.0
+    assert june["realised_price"] > 0.0
+    # And 2026-07, not 2026-06, is the largest miss of the eleven.
+    assert july["abs_error"] == max(row["abs_error"] for row in oos["per_month"])
+    assert july["abs_error"] == pytest.approx(4.18, abs=0.01)
+
+
+def test_the_fitted_curve_is_not_stable_across_the_training_windows(oos):
+    """Finding A, which bounds how much any of the above may be read as a
+    measurement of ONE model: there is no one model.
+
+    Across the windows the holdout actually forecasts from, the utilisation
+    slope runs **19.55 at n=14 to 92.12 at n=20 and back to 40.92 at n=25**,
+    a 4.7x range -- and including the short windows that do fit it is 7.1x.
+    The season term is worse than unstable on the shortest windows: it comes
+    out POSITIVE at n=6..9, i.e. summer makes binding MORE likely, which is
+    the wrong sign and the opposite of the mechanism the term exists for. It
+    only reaches the shipped -5.91 at the full panel."""
+    fits = {window["train_months"]: window for window in oos["window_fits"]}
+    assert fits[14]["slope"] == pytest.approx(19.55, abs=0.01)
+    assert fits[20]["slope"] == pytest.approx(92.12, abs=0.01)
+    assert fits[25]["slope"] == pytest.approx(40.92, abs=0.01)
+    low, high = oos["slope_range"]
+    assert (low, high) == (fits[14]["slope"], fits[20]["slope"])
+    assert oos["slope_swing"] == pytest.approx(4.71, abs=0.01)
+    assert all(fits[n]["summer_coef"] > 0.0 for n in (6, 7, 8, 9))
+    assert fits[25]["summer_coef"] == pytest.approx(-5.91, abs=0.01)
+    assert fits[14]["summer_coef"] == pytest.approx(0.04, abs=0.01)
+    # half-binding utilisation over the same windows: 94.1% at n=14 is a
+    # curve saying the pipes essentially never bind, 78.4% at n=20 is a
+    # curve saying they bind well below where the panel's months sit.
+    assert fits[14]["half_bind_util"] == pytest.approx(0.941, abs=1e-3)
+    assert fits[20]["half_bind_util"] == pytest.approx(0.784, abs=1e-3)
+    assert fits[25]["half_bind_util"] == pytest.approx(0.793, abs=1e-3)
+
+
+def test_eleven_origins_and_one_seed_are_themselves_a_thin_measurement(oos):
+    """The note has to say what the number cannot carry. 11 origins put a
+    +-15 point binomial sd on the 0.55, the two MAEs are 11 paired absolute
+    errors apiece, and the whole thing is one seed. It is a measurement that
+    the in-sample gate is the flattering one, not a verdict on the model."""
+    assert oos["origins"] == 11
+    note = oos["note"]
+    assert "11" in note
+    assert "6/11" in note and "18/25" in note
+    assert "persistence" in note
+
+
+def test_the_out_of_sample_share_does_not_move_across_seeds(panel, oos):
+    """The in-sample gate IS seed-sensitive at its margin -- 18/25 at seeds
+    7, 2 and 3 and 19/25 at 1 and 11 -- which is why the holdout had to be
+    checked for the same thing before 0.55 was published anywhere.
+
+    It does not move. 6/11 and 5/11 at seeds 1 and 2 as well as at 7, with
+    MAE inside a cent of it. So the thin part of this measurement is the
+    eleven origins, not the Monte Carlo: the share is what the construction
+    measures rather than what one draw of it gave."""
+    for seed in (1, 2):
+        other = out_of_sample(
+            panel, rng=np.random.default_rng(seed), hh_reference=HH
+        )
+        assert other["inside"] == oos["inside"] == 6
+        assert other["direction_correct"] == oos["direction_correct"] == 5
+        assert other["beats_persistence"] is False
+        assert other["mae"] == pytest.approx(oos["mae"], abs=0.01)
+        # The two baselines are deterministic: no draw enters them at all.
+        assert other["persistence_mae"] == oos["persistence_mae"]
+        assert other["expanding_mean_mae"] == oos["expanding_mean_mae"]
+
+
+def test_the_out_of_sample_backtest_is_deterministic_under_a_fixed_seed(panel):
+    first = out_of_sample(
+        panel, rng=np.random.default_rng(7), paths=2_000, hh_reference=HH
+    )
+    second = out_of_sample(
+        panel, rng=np.random.default_rng(7), paths=2_000, hh_reference=HH
+    )
+    assert first["per_month"] == second["per_month"]
+    assert first["inside"] == second["inside"]
+
+
+def test_a_per_month_henry_hub_reference_is_refused_rather_than_broadcast(panel):
+    """Each origin re-fits the basis on its own training months, so a
+    per-month reference would have to be sliced the same way the panel is.
+    Broadcasting one month's reference across a 14-month training window
+    would centre every fitted basis on the wrong Henry Hub, which is the
+    error `_hh_reference` exists upstream to catch. Refused until a monthly
+    Henry Hub history is actually wired in."""
+    with pytest.raises(ValueError, match="scalar"):
+        out_of_sample(
+            panel,
+            rng=np.random.default_rng(7),
+            paths=100,
+            hh_reference=np.full(len(panel), HH),
+        )
+
+
+def test_an_origin_outside_the_panel_is_refused(panel):
+    with pytest.raises(ValueError, match="origin"):
+        out_of_sample(
+            panel, min_train=len(panel), rng=np.random.default_rng(7), paths=100
+        )

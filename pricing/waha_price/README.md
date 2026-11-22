@@ -14,8 +14,10 @@ CVaR, position sizing and hedge ratios are deliberately absent: this
 component's job is to hand the risk model a distribution, not a verdict.
 
 **`validated: false`.** The coverage gate passes and the pass is not worth
-anything, for a reason that was measured rather than suspected. Read *Why
-`validated` is false* before using any number here.
+anything, for a reason that was measured rather than suspected — and the gate
+is in-sample. Out of sample the model **does not beat persistence**. Read
+*Why `validated` is false* and *The gate is in-sample* before using any
+number here.
 
 ## The three stages, and why there are three
 
@@ -238,10 +240,12 @@ shifted by the intercept, and containment reduces to whether that month's
 residual is an extreme order statistic of the sample it belongs to. (Ten
 months printed *no negative day at all*, which is a different count and the
 one the `congestion` fit's clip discussion refers to; five is the number of
-months the fitted `q` says essentially cannot bind.) There is no holdout, and
-on 25 months
-there is no honest way to build one: a 5-month holdout scores the band on
-five draws, where binomial noise alone is ±20 points.
+months the fitted `q` says essentially cannot bind.) A *fixed* holdout is not
+worth building on 25 months — a 5-month one scores the band on five draws,
+where binomial noise alone is ±20 points — but an expanding window is a
+different object and it has now been run. **It is the lower number: 6/11 =
+0.55.** The next section is that measurement, and it should be read before
+either figure above is quoted.
 
 Every fitted parameter is listed in `summary.json`, with the constants that
 were *chosen* beside them so the budget cannot be met by relabelling:
@@ -272,6 +276,148 @@ The chosen list only works if it is complete, and three entries were missing
   moves the gate more than the threshold beside it: **13/25** on a 50% band,
   18/25 on 80% and on the shipped 90%, **24/25 = 0.96** on 95%. The headline
   can be taken from a fail to a near-perfect pass by editing a constant.
+
+## The gate is in-sample. Out of sample it loses to persistence
+
+The 18/25 above is **calibration, not prediction**. `congestion.fit` and
+`price.fit_basis` are estimated on all 25 panel months, and then every one of
+those same 25 months is simulated and scored. Nothing was held back, so
+nothing was predicted.
+
+Twenty-five months of realised Waha spot support a real backtest, and
+`backtest.out_of_sample` runs it: an **expanding window**, re-fitting both the
+congestion curve and the basis line at each origin on the months strictly
+before it, simulating the next month from that fit alone, and scoring the
+print the model had not seen. $3.00 Henry Hub, 20,000 paths, seed 7, each
+month drawn at its own print count. Eleven origins, **2025-12 to 2026-10**.
+
+| | in sample | out of sample |
+|---|---:|---:|
+| coverage, 90% band | 18/25 = **0.72** — passes the 0.70 bar | 6/11 = **0.55** — **fails** it |
+| MAE | not reported, by design | **$2.30** |
+| persistence (last month's print repeated) | — | **$1.76** |
+| expanding mean of the training months | — | $2.44 |
+| direction against last month | 15/23 = 0.652 | 5/11 = **0.45** |
+
+**The model loses to persistence.** On the one baseline that costs nothing —
+repeat last month's average — this component adds nothing. It beats the
+expanding mean, which is the weaker of the two free baselines and the one
+nobody would use. The direction call is on the wrong side of a coin,
+where in sample it was the only statistic in the component that preferred the
+seasoned curve.
+
+### The fit refuses 4 of the 20 candidate windows outright
+
+Before any of that can be scored there has to be a curve, and on four
+consecutive training sizes there is not. `congestion.fit` **raises**:
+
+| training months | trained through | fitted utilisation slope | |
+|---:|---|---:|---|
+| 10 | 2025-07 | **−37.617** | refused |
+| 11 | 2025-08 | **−45.852** | refused |
+| 12 | 2025-09 | **−13.708** | refused |
+| 13 | 2025-10 | **−20.532** | refused |
+
+Congestion *falling* as the pipes fill is a sign error or a broken
+denominator, so the module's own guard declines to serve it. That guard is
+working. It is also a result about the data: **on everything through 2025-10
+there is no usable congestion curve here at all**, and adding 2025-11 is what
+makes one appear. The four refusals are the four windows that end inside the
+2025 summer, which is the stretch the curve is least able to explain. It is
+why the window starts at 14 and not at 12 — and asking for origins from 12 months returns the
+*identical* measurement, because both extra origins are refused before a path
+is drawn. (The sweep's floor of 6 is a choice, and the conservative one: 4
+and 5 months refuse for the same reason, so 4-of-20 understates the refusals
+rather than inflating them.)
+
+### Where it does fit, it is not one model
+
+| training months | slope | `summer_coef` | half-binding utilisation |
+|---:|---:|---:|---:|
+| 6 | +137.95 | **+5.44** | 77.2% |
+| 9 | +29.17 | **+5.32** | 88.8% |
+| 14 | +19.55 | +0.04 | 94.1% |
+| 20 | **+92.12** | −3.52 | 78.4% |
+| 25 (shipped) | +40.92 | −5.91 | 79.3% |
+
+The utilisation slope swings **4.7×** across the windows the holdout forecasts
+from, and 7.1× including the short ones that fit. The season term is worse
+than unstable: it comes out **positive** on every window below 15 months —
+summer making binding *more* likely, the reverse of the mechanism the term
+exists for and the reverse of its shipped sign. Half-binding utilisation
+moves from 94.1% (a curve saying the pipes essentially never bind) to 78.4%
+(a curve saying they bind below where most of the panel sits).
+
+So the eleven origins are eleven different curves, and the shipped slope of
+40.9 is one draw from a spread this panel does not pin down. Every number in
+`summary.json`'s `fitted_parameters` should be read with that range beside it.
+
+### Where it misses
+
+Five of the eleven, and they are two different failures rather than one:
+
+| month | `q` at that origin | realised share | predicted | realised | p05 | p95 | error |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 2025-12 | 0.09 | 0.714 | +1.66 | −1.10 | −0.96 | +2.99 | $2.76 |
+| 2026-03 | 0.50 | 1.000 | +0.06 | −3.81 | −2.10 | +2.25 | $3.87 |
+| 2026-04 | 0.86 | 1.000 | −2.00 | −5.90 | −3.35 | +1.23 | $3.90 |
+| 2026-06 | 0.94 | 0.476 | **−2.81** | **+0.17** | −4.30 | **−0.37** | $2.98 |
+| 2026-07 | 0.89 | **0.000** | **−2.49** | **+1.69** | −4.29 | +0.99 | **$4.18** |
+
+**The largest miss, 2026-07, is this component's documented expensive error
+reappearing out of sample.** 84.8% utilisation, a refitted `q` saying 0.89 of
+days should bind, and **not one negative print in 22 days.** That is the same
+high-utilisation summer month the seasonless curve got wrong by $4.38 in
+sample; the season term is in the model now, but at that origin it is only
+**−3.29** against the shipped **−5.91**, little more than half the suppression
+the full panel ends up with.
+
+**2026-06 is a different and sharper failure.** It is a non-summer month, its
+`q` of 0.94 comes from the steepest window in the whole sweep (slope 92.12 at
+n=20), and the frequency call was not absurd — **47.6% of its days did print
+negative.** The month still averaged **+$0.17** while the model's entire 90%
+band sat below zero, p95 **−$0.37**. So the miss there is in the basis level
+at a given share, not in the congestion curve: half a month of binding days
+did not cost what the fitted line says half a month of binding days costs.
+
+2026-03, 2026-04 and 2025-12 miss the other way, too shallow, with
+2026-03 and 2026-04 below a p05 that a bootstrap of 17 and 18 residuals
+cannot reach past its own worst draw.
+
+The two statistics also disagree, which is the in-sample warning about
+over-wide fans showing up again: **2026-08 is scored inside the band on a
+$3.78 error.** A band wide enough to contain a month it missed by nearly four
+dollars is not evidence of a working forecast.
+
+### What this measurement is not
+
+**Eleven origins.** Binomial noise alone puts about ±15 points on the 0.55
+and the two MAEs are eleven paired absolute errors apiece, so this is a thin
+measurement pointed in one direction only: it says the in-sample gate is the
+flattering number. It is not a verdict on the model, and it is not the basis
+for a claim that the model is worse than persistence in general.
+
+What it is *not* thin in is the Monte Carlo. Unlike the in-sample gate —
+which is seed-sensitive at its margin, 18/25 at seeds 7, 2 and 3 and 19/25 at
+1 and 11 — the holdout does not move: **6/11 at every one of seeds 7, 1, 2,
+3, 11 and 42**, direction 5/11 at all six, and MAE between $2.297 and $2.306.
+The 0.55 is what this construction measures, not what one draw of it
+happened to give. All eleven origins are also a single horizon — one month
+ahead, never pooled across horizons, which is the error that once inflated a
+t-statistic to −2.06 elsewhere in this project.
+
+**The magnitude comparison is not a clean test of the basis model.** Every
+origin simulates against a flat $3.00 Henry Hub while persistence inherits
+whatever Henry Hub actually did, so part of the $2.30 is Henry Hub's own
+movement over 2025-12 to 2026-10 rather than this component's error. Netting
+that out needs the monthly Henry Hub history `price.py` says this repo does
+not have. It is not measured and is not netted out, and the $2.30 is reported
+as it stands.
+
+`validated` stays **false**, as it already was. Nothing here changes that
+call — it is the strongest evidence for it the component has. Both blocks
+ship in `summary.json`, side by side, because the comparison is the finding;
+the CLI prints both shares for the same reason.
 
 ## Known limits
 
@@ -379,6 +525,14 @@ assumption, never measured). Rising GOR also raises the floor toward zero —
 more gas per barrel spreads the oil revenue thinner, so curtailment arrives
 sooner rather than ever-deeper negative prices.
 
+**10. The coverage gate is in-sample, and out of sample the model loses to
+persistence.** 18/25 = 0.72 is calibration; refitting at each origin gives
+**6/11 = 0.55**, which fails the same bar, on an MAE of **$2.30** against
+**$1.76** for last month's print repeated. The fit refuses 4 of the 20
+candidate windows outright and its slope swings 4.7× across the rest. See
+*The gate is in-sample* above, and the `out_of_sample` block in
+`summary.json`, for both limits on reading that as a verdict.
+
 ## The one month nothing here explains
 
 **2024-11 printed 44.4% negative days at 73.4% utilisation**, where the
@@ -402,7 +556,7 @@ summer-flagged value. November is not summer.)
 | `src/dispersion.py` | the overdispersed month-level share draw; serves a saturated `q` as the constant it is |
 | `src/price.py` | basis given share, the Henry Hub leg, the residual bootstrap, the floor clip, `simulate` |
 | `src/publish.py` | the nine scenarios, contract rows, the paths file, `monte_carlo.png`, `regime`, `summary.json` |
-| `src/backtest.py` | the gate: coverage and sign accuracy, and what neither can distinguish |
+| `src/backtest.py` | the gate: in-sample coverage and sign accuracy, the expanding-window holdout, and what none of them can distinguish |
 
 One command produces everything that ships:
 
@@ -414,7 +568,8 @@ One command produces everything that ships:
 It writes `waha_price.csv` (the contract rows, validated on the way out),
 `waha_price_paths.csv` (one row per path per month, in the column names
 `pricing/pricing-output-fixture` uses), `monte_carlo.png` and
-`summary.json`, and prints the coverage result beside `validated=False`.
+`summary.json`, and prints both coverage results — in-sample and
+out-of-sample — beside `validated=False`.
 `--paths` and `--seed` default to 20,000 and 7.
 
 ### Two things a consumer of `waha_price_paths.csv` has to know

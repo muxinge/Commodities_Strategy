@@ -809,13 +809,57 @@ def test_the_published_collapse_limit_is_not_the_pre_fix_monte_carlo_residue(
 def test_the_summary_runs_the_gate_itself_rather_than_being_told_the_answer(
     summary_body
 ):
-    """`write_summary` computes coverage and sign accuracy from the panel it
-    is given. Accepting them as arguments would let a caller publish a gate
-    result measured on months the model was never scored against."""
+    """`write_summary` computes coverage, sign accuracy and the out-of-sample
+    backtest from the panel it is given. Accepting them as arguments would let
+    a caller publish a result measured on months the model was never scored
+    against."""
     assert summary_body["coverage"]["months"] == 25
     assert summary_body["coverage"]["in_sample"] is True
     assert summary_body["sign_accuracy"]["n"] <= 25
-    assert "coverage" not in inspect.signature(publish.write_summary).parameters
+    taken = inspect.signature(publish.write_summary).parameters
+    assert "coverage" not in taken
+    assert "out_of_sample" not in taken
+
+
+def test_the_summary_carries_the_out_of_sample_block_beside_the_coverage_one(
+    summary_body
+):
+    """The headline a consumer reads is in sample, and until this block
+    existed the file did not say so and offered nothing to compare it with.
+
+    Both blocks ship, side by side, because the comparison IS the finding:
+    6/11 = 0.55 out of sample against 18/25 = 0.72 in sample, failing the
+    same bar the in-sample figure clears, with the model's magnitude error
+    behind last month's print repeated."""
+    gate = summary_body["coverage"]
+    oos = summary_body["out_of_sample"]
+    assert oos["origins"] == 11
+    assert oos["inside"] == 6
+    assert oos["share"] == pytest.approx(0.5455, abs=1e-4)
+    assert oos["in_sample"] is False
+    assert gate["in_sample"] is True
+    assert oos["share"] < gate["share"]
+    # The gate passes and the holdout fails, on the same panel and the same
+    # 0.70 bar. Both verdicts are in the file.
+    assert gate["passes"] is True
+    assert oos["passes"] is False
+    assert oos["threshold"] == gate["threshold"]
+    assert oos["mae"] > oos["persistence_mae"]
+    assert oos["beats_persistence"] is False
+    assert [w["train_months"] for w in oos["refused_windows"]] == [10, 11, 12, 13]
+
+
+def test_the_validated_reason_says_the_headline_is_in_sample(summary_body):
+    """`validated` was already false; this is about the artefact stating WHY
+    the 18/25 beside it is not a prediction. A consumer reads this string, so
+    the out-of-sample figure and the loss to persistence have to be in it and
+    not only in the block above."""
+    reason = summary_body["validated_reason"]
+    assert summary_body["validated"] is False
+    assert "6/11" in reason
+    assert "18/25" in reason
+    assert "IN SAMPLE" in reason or "in sample" in reason
+    assert "persistence" in reason.lower()
 
 
 # --- the CLI ---------------------------------------------------------------
