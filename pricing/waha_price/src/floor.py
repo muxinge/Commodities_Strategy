@@ -163,14 +163,24 @@ def shut_in_floor(
     oil_netback: float = OIL_NETBACK_USD_BBL,
     gor_value: float | None = None,
 ) -> float:
-    """The most negative Waha basis at which producing is still rational,
-    $/MMBtu.
+    """The most negative Waha OUTRIGHT price at which producing is still
+    rational, $/MMBtu.
 
     Shutting in avoids the negative gas price but forgoes the oil the gas
     came up with, so the cost of avoiding a marginal Mcf is `oil_netback /
     GOR` dollars, converted from per-Mcf to per-MMBtu. Below that, shutting
     in pays; above it, eating the negative price pays, which is why -$9.52
     printed without production stopping.
+
+    **Outright, not basis.** The producer weighs what the gas actually
+    fetches at the wellhead against the oil revenue forgone, and what it
+    fetches is Henry Hub plus the basis, not the basis alone. So callers clip
+    `hh_forward + basis` at this number, which is what `price.simulate` does:
+    at a $3.00 forward this -$12.89 floor corresponds to a basis floor of
+    about -$15.89, and it moves with the forward while the outright floor
+    does not. Clipping the basis at -$12.89 instead would bound the model
+    $3 too tight and would make the bound depend on Henry Hub, which plays no
+    part in the shut-in decision.
 
     `oil_netback` is an assumption (see `OIL_NETBACK_USD_BBL`) and the floor
     is linear in it, so sweep it rather than defending one value.

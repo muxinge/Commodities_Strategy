@@ -258,17 +258,24 @@ def test_the_fan_does_not_collapse_where_the_forecast_actually_runs(qfit, basisf
 def test_off_summer_the_band_stops_reading_utilisation_at_87_percent(
     qfit, basisfit
 ):
-    """A limitation, pinned so it is noticed rather than rediscovered. Across
-    87%, 90%, 94% and 100% utilisation the p05-p95 width agrees to the eighth
-    decimal -- $3.82248744, and bit-identical from 88.8% up, where q reaches
-    its cap -- so over the whole band the live forecast runs in, the central
-    interval does not respond to utilisation at all. The median still moves
-    below the cap; the width does not.
+    """A limitation, pinned so it is noticed rather than rediscovered. The
+    demonstrated effect is GRANULARITY: at 87%, 88% and 88.5% utilisation q
+    is 0.9592, 0.9725 and 0.9775 -- three genuinely different share
+    distributions -- and the p05-p95 width is the same to the eighth decimal,
+    $3.82248744, because both edges of the band land inside the same residual
+    atom and stay there as q moves.
+
+    The utilisations are deliberately all BELOW the cap. Above 88.8% `q`
+    returns exactly Q_MAX, so `simulate` is fed an identical input and
+    returns a bit-identical array; equality there is input identity and
+    proves nothing about the fan. The consequence is the same either way --
+    across 87-94% the central interval does not respond to utilisation -- but
+    only the sub-cap points are evidence for it.
 
     In summer the same utilisations give three different widths, which is
     what shows this is the share saturating rather than the code ignoring its
     argument."""
-    flat = [_width(qfit, basisfit, u) for u in (0.87, 0.90, 0.94, 1.00)]
+    flat = [_width(qfit, basisfit, u) for u in (0.87, 0.88, 0.885)]
     for width in flat[1:]:
         assert width == pytest.approx(flat[0], abs=1e-8)
 
@@ -285,7 +292,7 @@ def test_the_lower_edge_of_the_live_band_is_one_of_the_panel_residuals(
     residual. The p05 lands on one of them, which is to say the lower edge of
     the quoted interval is a residual order statistic and carries no share
     information whatsoever. The p95 is the only edge the share draw still
-    moves, and it moves it by $1.56.
+    moves, and it moves it $1.60 above the residuals' own p95.
 
     This is the sharp version of the test above: it says *why* the width is
     frozen, so that a change in Q_MAX or in the residual count shows up here
@@ -306,9 +313,8 @@ def test_the_lower_edge_of_the_live_band_is_one_of_the_panel_residuals(
 
     lo, hi = np.percentile(out, [5, 95])
     assert np.abs(lo - atoms).min() < 1e-9
-    assert hi - np.percentile(basisfit.residuals[
-        np.random.default_rng(7).integers(0, basisfit.n, 20_000)
-    ], 95) - bound == pytest.approx(1.56, abs=0.2)
+    lift = hi - (bound + np.percentile(basisfit.residuals, 95))
+    assert lift == pytest.approx(1.60, abs=0.2)
 
 
 def test_the_simulation_is_finite_beyond_the_observed_range(qfit, basisfit):

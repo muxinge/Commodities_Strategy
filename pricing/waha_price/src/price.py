@@ -79,9 +79,11 @@ than the history it is calibrated on -- the wrong direction for a forecast
 extrapolating past its support.
 
 Worse, and this is the thing to carry out of this module: **the band stops
-moving at 87% utilisation.** The p05-p95 width is $3.82248744 at 87%, 88%,
-90%, 94% and 100% -- the same to the eighth decimal, and bit-identical from
-88.8% up where q reaches its cap -- so across the entire band the forecast
+moving at 87% utilisation.** The p05-p95 width is $3.82248744 at 87%, 88%
+and 88.5%, where q is 0.9592, 0.9725 and 0.9775 -- three genuinely different
+share distributions agreeing to the eighth decimal. Above 88.8% q is pinned
+at its cap, so the identity there is trivial and proves nothing; 87-88.5% is
+where the effect is real. Either way, across the entire band the forecast
 actually runs in, the central interval does not read
 utilisation at all. The reason is granularity, not the Q_MAX cap. At q = 0.98
 the Beta's concentration is 0.633, which puts **61% of draws at a share of
@@ -93,8 +95,9 @@ atom and stay there as q moves. Specifically:
 - the **p05 is a residual order statistic** at a fully bound month and
   nothing else -- -$4.169 is exactly the bootstrap's own p05 shifted by
   intercept + slope + forward;
-- the **p95 is lifted $1.56** by the 3.8% of paths that draw a low share,
-  which is the only place the share distribution still does any work.
+- the **p95 is lifted $1.60** above the residuals' own p95 by the 3.8% of
+  paths that draw a low share, which is the only place the share
+  distribution still does any work.
 
 So the Q_MAX cap buys width in the tails rather than in the central band: the
 p02-p98 width is $5.55 at 90% against $7.20 at 80%, a 23% narrowing instead
