@@ -133,6 +133,19 @@ def gor(release: str | Path | None = None) -> float:
     Currently 4.49, up from 3.84 at the start of the release. That rise is
     not incidental: it is the Permian gassing up as wells age, and it raises
     the floor toward zero over the forecast horizon.
+
+    **"Trailing" means trailing the release, not trailing today.** STEO
+    publishes actuals and a projection in one file, and its last twelve months
+    -- the window this averages -- currently sit entirely in the PROJECTION
+    period (2027-01..2027-12), not in observed history. That is deliberate,
+    not an oversight: the floor bounds a forward price forecast, so the
+    relevant ratio is the one expected in the months being forecast, not the
+    one measured in months already settled. Averaging the release's first
+    twelve months, which are actuals, would give 3.84 and a floor of -$15.07.
+
+    The consequence to carry downstream: **-$12.89 is not a constant of
+    nature.** It is one number read off one STEO vintage, and it moves
+    whenever EIA revises its Permian crude or marketed-gas projection.
     """
     wide = _read_release(release)
     ratio = (wide["marketed_gas_bcfd"] * 1e6) / (wide["crude_mbd"] * 1e6)
