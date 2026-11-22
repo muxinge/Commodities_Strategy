@@ -15,7 +15,7 @@ regression guard for exactly that error.
 """
 import pytest
 
-from congestion import fit, monthly_panel
+from congestion import Q_MAX, fit, monthly_panel
 
 
 def test_half_the_days_bind_near_the_measured_threshold():
@@ -50,6 +50,24 @@ def test_q_is_bounded_in_the_unit_interval_beyond_the_observed_range():
     f = fit(monthly_panel())
     for u in (0.95, 1.00, 1.20):
         assert 0.0 <= f.q(u, summer=False) <= 1.0
+
+
+def test_q_never_claims_certainty_beyond_the_observed_range():
+    """Seven non-summer months sit between 81.3% and 82.2% utilisation --
+    essentially one level -- and their shares run 0.476, 0.588, 0.714, 0.895,
+    1.000, 1.000, 1.000. The data says that utilisation does not determine
+    the share, so a logit extrapolated past its support must not claim a
+    point mass it never observed.
+
+    This matters downstream, not just philosophically. `dispersion` draws the
+    realised share from a Beta whose variance is proportional to q(1-q), so
+    q = 1.0 is a draw with ZERO spread -- and the forecast spends almost all
+    of its time in the 87-94% band where an unclamped q saturates. The fan
+    would collapse to the residual bootstrap alone, at precisely the
+    utilisations nobody has observed."""
+    f = fit(monthly_panel())
+    assert f.q(0.95, summer=False) <= Q_MAX
+    assert f.q(1.20, summer=False) <= Q_MAX
 
 
 def test_the_panel_carries_the_measured_daily_counts():

@@ -148,6 +148,29 @@ MIN_PRINTS_PER_MONTH = 10
 #: months rather than the steeper one.
 SHARE_CLIP = 1e-3
 
+#: Ceiling on `q`. A logit run past the top of its support goes to 1.0 fast
+#: -- 0.998 at 95% utilisation -- and 1.0 is a claim of CERTAINTY that this
+#: panel flatly contradicts. Seven non-summer months sit between 81.3% and
+#: 82.2% utilisation, essentially one level, and their shares are 0.476,
+#: 0.588, 0.714, 0.895, 1.000, 1.000, 1.000. Utilisation plainly does not
+#: determine the share even where the data IS, so asserting that it does
+#: where the data is not would be inventing a measurement.
+#:
+#: The cost of not capping is paid downstream, not here. `dispersion` draws
+#: the realised monthly share from a Beta whose variance is proportional to
+#: q(1-q), so q = 1.0 draws a constant with ZERO spread -- and the live
+#: forecast runs at 87-94% utilisation, where an unclamped q is saturated
+#: almost everywhere. The price fan would quietly narrow to the residual
+#: bootstrap alone, in exactly the regime the model exists to speak about.
+#:
+#: 0.98 rather than something nearer 1.0 because the Beta's width scales with
+#: q(1-q): at 0.98 that is 0.0196, which is small but not nothing, and the
+#: panel offers no evidence for a tighter ceiling. Only the top is clamped --
+#: the lower end needs no floor, since the panel's zero-binding months are
+#: real observations and q going to zero costs the fan nothing it has not
+#: measured.
+Q_MAX = 0.98
+
 
 def monthly_panel(
     csv: str | Path | None = None,
@@ -236,6 +259,11 @@ class QFit:
         exactly the error this module exists to prevent: it predicted -$2.41
         where +$1.97 realised. Stating the season is one word; getting it
         wrong cost 74 points of coverage.
+
+        The result is capped at `Q_MAX`, and only at the top. See that
+        constant: an uncapped q reaches 0.998 by 95% utilisation, which is a
+        claim of certainty this panel contradicts at the one level where it
+        can be checked, and which collapses the downstream fan to nothing.
         """
         z = (
             self.intercept
@@ -246,9 +274,11 @@ class QFit:
         # utilisations this curve is extrapolated to, `exp(-z)` is large
         # enough to raise rather than saturate.
         if z >= 0.0:
-            return 1.0 / (1.0 + math.exp(-z))
-        odds = math.exp(z)
-        return odds / (1.0 + odds)
+            value = 1.0 / (1.0 + math.exp(-z))
+        else:
+            odds = math.exp(z)
+            value = odds / (1.0 + odds)
+        return min(value, Q_MAX)
 
 
 def fit(panel: pd.DataFrame) -> QFit:
