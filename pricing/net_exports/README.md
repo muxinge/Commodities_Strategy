@@ -164,36 +164,76 @@ pipelines cannot physically move — and would put a fabricated discrepancy of
 roughly 2.4 Bcf/d into the one column that exists to catch a component being
 wrong.
 
-**The congestion mechanism is not detectable, and the seasonal model is
-better.** Over a 35-month reconstruction, 2023-10 → 2026-08 (dry supply from
-EIA's Permian STEO history, local demand held at 1.8 Bcf/d, storage at zero):
+**The constraint does not behave as a constraint. It behaves as a convex
+congestion premium that bites well below nameplate.** This is the component's
+central finding, and it replaces an earlier conclusion that said the
+mechanism was undetectable. Both statements are true of different
+measurements, and the difference is the lesson:
+
+*On the near-dated monthly forward basis* — the original test — there is
+nothing. Over 35 reconstructed months, 2023-10 → 2026-08:
 
 | | |
 |---|---:|
 | utilisation | 69.6% – 84.7%, mean **77.8%** |
-| binding months | **0 of 35** |
-| max constrained volume | **0.000 Bcf/d** |
+| binding months (flow > capacity) | **0 of 35** |
 | worst basis months flagged (2026-04 at −5.74, 2026-05 at −5.51) | **0** |
 | headroom still free in those two months | **4.45 / 4.47 Bcf/d** |
 | headroom → basis regression | R² **0.029**, p 0.33 |
-| plain spring dummy on detrended basis | R² **0.388** |
+| forward basis → utilisation | R² **0.020**, wrong sign |
 
-**This was re-measured after the capacity series was corrected, not merely
-re-worded.** The Gulf Coast Express expansion (+0.57 Bcf/d, 2026-06) was
-missing from `IN_SERVICE`, and because the series walks *backwards* from a
-measured anchor, omitting a step does not lower today — it raises every month
-before it. That inflated the whole scored window in exactly the direction that
-suppresses binding. Adding it lifts utilisation by about 1.7 points (mean
-76.2% → 77.8%) and narrows the headroom at the two collapse months from
-5.02/5.04 to 4.45/4.47 Bcf/d. Binding still never fires: it would take
-roughly **4.5 Bcf/d** more supply, not 0.57.
+*On 25 months of realised Waha **spot*** — 500 daily prints, 2024-10 →
+2026-10, 181 of them below zero — the relationship is there, correctly
+signed, and visible with no regression at all. Sorting the 16 non-summer
+months into utilisation tertiles:
 
-And the sign is wrong, not merely weak. The **highest**-utilisation months
-(2026-07 at 84.7%, 2026-08 at 83.7%) carry the **tightest** basis (−1.47,
-−1.14), while the worst basis (2026-04, −5.74) sits at *lower* utilisation,
-82.0%. In spring, outages cut capacity so flow falls *and* basis collapses
-together — flow is co-determined with basis by capacity, not a cause of it. A
-step-function capacity series has no outages, so it cannot see this.
+| tertile | months | utilisation | mean Waha spot | days below zero |
+|---|---:|---:|---:|---:|
+| low | 6 | 74.4% | **+1.57** | 11% |
+| mid | 5 | 78.8% | +0.65 | 43% |
+| high | 5 | 82.0% | **−3.15** | **92%** |
+
+Monotonic in both columns, and **convex**: 74 → 79% costs $0.92, 79 → 82%
+costs $3.80. Fitted with a summer control, utilisation takes a coefficient of
+**−24.6 $/MMBtu per unit** at **t = −2.17** (R² 0.218; adding curvature gives
+R² 0.294 with a `util²` coefficient of +513).
+
+**Three things went wrong in the original test, and each one is instructive.**
+
+1. **The forward curve cannot price a congestion event it does not yet know
+   about.** A price set before the month begins reflects expected conditions;
+   congestion is realised and largely driven by unscheduled derates. Spot is
+   the correct instrument for a physical constraint.
+2. **Summer is an omitted variable, and it is confounded with utilisation**
+   (corr +0.387). July–October carries both the highest utilisation *and* the
+   highest prices, because West Texas power burn and Gulf Coast demand pull
+   gas out of the basin. Regressing on utilisation alone drags the slope
+   toward zero and can flip it. 2026-04 printed negative on 21 of 21 days at
+   82% utilisation; 2026-08 printed **+1.97 at 84%**. Without the seasonal
+   control those two months look like evidence that fuller pipes mean higher
+   prices.
+3. **A binary `binding` flag cannot represent a ramp.** It fires only above
+   100%, utilisation never exceeds 85%, and so it never fires — while the
+   price has already collapsed $4.70 between the low and high tertiles. We
+   modelled a cliff; the data shows a curve. This is ordinary in power
+   markets, where congestion prices rise long before a line reaches its
+   nameplate rating, because the binding limit is a security limit rather
+   than a thermal one.
+
+So the component now ships **`utilisation` in the sidecar as a continuous
+feature**, which is what the pricing model should consume. `binding` and
+`constrained_volume` remain, and remain zero.
+
+**How much weight this carries.** Not much yet, and `validated` stays false.
+n = 25 months (16 non-summer, 5–6 per tertile); utilisation is **94%
+correlated with time** over this sample, so it is nearly indistinguishable
+from any trending variable; R² 0.22 leaves 78% unexplained; and this
+specification was reached after trying roughly six on the same 25 points,
+which inflates the apparent significance by an amount no single p-value
+reports. It is a lead worth testing properly on data we do not have, not a
+result. What makes it worth more than the earlier null is that the tertile
+pattern is monotonic, convex, correctly signed, and matches what congestion
+pricing does everywhere else.
 
 **Nor can the EBB data fix it.** Transwestern's board is scrapable, keyless,
 and reaches back to at least 2023-04, and derates are real — 9 of 12 sampled

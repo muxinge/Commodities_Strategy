@@ -221,6 +221,11 @@ def sidecar(frame: pd.DataFrame, daily_capacity: pd.Series) -> pd.DataFrame:
     matters: a regime that switches within a month cannot be represented by
     a monthly mean, which is exactly why the monthly headroom regression
     found nothing.
+
+    `utilisation` ships beside them because that is the variable the price
+    actually responds to. It is continuous and the response is convex, so a
+    binary `binding` flag -- which cannot fire below nameplate -- discards
+    the signal entirely.
     """
     rows = []
     for period, row in frame.iterrows():
@@ -231,6 +236,15 @@ def sidecar(frame: pd.DataFrame, daily_capacity: pd.Series) -> pd.DataFrame:
             "capacity_bcf_d": round(float(row.capacity), 6),
             "wants_to_leave_bcf_d": round(float(row.wants_to_leave), 6),
             "net_exports_bcf_d": round(float(row.net_exports), 6),
+            # Continuous, because the congestion premium measured on 25
+            # months of Waha spot is a convex RAMP in this number, not a
+            # cliff at nameplate: non-summer utilisation tertiles run
+            # +1.57 / +0.65 / -3.15 $/MMBtu with 11% / 43% / 92% of days
+            # below zero. `binding` fires only above 100% and so carries
+            # none of that -- see README, "what the loading curve shows".
+            "utilisation": round(
+                float(row.net_exports) / float(row.capacity), 6
+            ) if float(row.capacity) else 0.0,
             "constrained_volume_bcf_d": round(float(row.constrained_volume), 6),
             "curtailed_supply_bcf_d": round(float(row.curtailed_supply), 6),
             "binding_days": binding_days,

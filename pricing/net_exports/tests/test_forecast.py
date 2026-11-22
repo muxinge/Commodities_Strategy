@@ -441,3 +441,25 @@ def test_a_run_without_a_drop_records_that_the_gate_could_not_run():
     assert body["reconciliation"] is None
     assert "no NAGF drop" in body["reconciliation_note"]
     assert body["validated"] is False
+
+
+# --- utilisation as a continuous feature, not a binary cliff ---------------
+
+
+def test_the_sidecar_emits_utilisation():
+    """Measured on 25 months of Waha SPOT: the congestion premium is a
+    convex RAMP in utilisation, not a cliff at nameplate. Non-summer
+    utilisation tertiles run +1.57 / +0.65 / -3.15 $/MMBtu with 11% / 43% /
+    92% of days below zero -- monotonic, with no regression at all. A binary
+    `binding` flag that fires only above 100% cannot carry that, so the
+    pricing model needs the continuous level."""
+    daily_capacity = pd.Series(
+        25.0, index=pd.date_range("2026-12-01", "2027-05-31", freq="D")
+    )
+    side = sidecar(_frame(), daily_capacity)
+    assert "utilisation" in side.columns
+    first = side.iloc[0]
+    assert first.utilisation == pytest.approx(
+        first.net_exports_bcf_d / first.capacity_bcf_d, abs=1e-6
+    )
+    assert 0.0 < first.utilisation < 1.0

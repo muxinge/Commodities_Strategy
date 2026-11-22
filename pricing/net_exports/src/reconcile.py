@@ -21,6 +21,17 @@ carries the bar it has to beat: a plain spring dummy explains R² 0.388 of
 detrended basis, while the headroom regression this component's mechanism
 rests on managed R² 0.029 at p 0.33 over 35 months. An indicator that does
 not beat the dummy has not earned the data it cost.
+
+**It still does not beat it, and that verdict is about the BINARY
+indicator.** A later measurement on 25 months of realised Waha *spot* found
+the premium is a convex ramp in utilisation -- correctly signed, monotonic
+across non-summer tertiles (+1.57 / +0.65 / -3.15 $/MMBtu), and significant
+at t = -2.17 once summer is controlled for. `binding` fires only above
+nameplate and utilisation never passes 85%, so it carries none of that, which
+is why the sidecar now emits `utilisation` as a continuous feature. None of
+it changes `validated`: n = 25, utilisation is 94% collinear with time, and
+the specification was reached by search. See README, "What was measured, and
+what failed".
 """
 from __future__ import annotations
 

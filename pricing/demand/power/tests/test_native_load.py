@@ -130,7 +130,7 @@ def test_spring_forward_day_yields_23_hourly_readings(tmp_path, monkeypatch):
     monkeypatch.setattr(native_load, "CACHE_DIR", tmp_path)
     _build_2019_fixture(tmp_path / "native_load_2019.xlsx")
 
-    frame = hourly_load(date(2019, 1, 1), date(2019, 11, 3), today=date(2026, 11, 13))
+    frame = hourly_load(date(2019, 1, 1), date(2019, 11, 3), today=date.today())
     day = frame.loc["2019-03-10"]
     assert len(day) == 23
 
@@ -142,7 +142,7 @@ def test_fall_back_day_yields_25_hourly_readings(tmp_path, monkeypatch):
     monkeypatch.setattr(native_load, "CACHE_DIR", tmp_path)
     _build_2019_fixture(tmp_path / "native_load_2019.xlsx")
 
-    frame = hourly_load(date(2019, 1, 1), date(2019, 11, 3), today=date(2026, 11, 13))
+    frame = hourly_load(date(2019, 1, 1), date(2019, 11, 3), today=date.today())
     day = frame.loc["2019-11-03"]
     assert len(day) == 25
 
@@ -154,7 +154,7 @@ def test_ordinary_day_yields_24_hourly_readings(tmp_path, monkeypatch):
     monkeypatch.setattr(native_load, "CACHE_DIR", tmp_path)
     _build_2019_fixture(tmp_path / "native_load_2019.xlsx")
 
-    frame = hourly_load(date(2019, 1, 1), date(2019, 11, 3), today=date(2026, 11, 13))
+    frame = hourly_load(date(2019, 1, 1), date(2019, 11, 3), today=date.today())
     day = frame.loc["2019-06-15"]
     assert len(day) == 24
 
@@ -167,7 +167,7 @@ def test_hour_ending_24_maps_to_23_00_same_day_not_next_day_midnight(tmp_path, m
     rows = _hour_rows("01/01/2019", ["01/01/2019 23:00", "01/01/2019 24:00"])
     _write_workbook(tmp_path / "native_load_2019.xlsx", "HourEnding", rows)
 
-    frame = hourly_load(date(2019, 1, 1), date(2019, 1, 1), today=date(2026, 11, 13))
+    frame = hourly_load(date(2019, 1, 1), date(2019, 1, 1), today=date.today())
 
     assert list(frame.index) == [
         pd.Timestamp("2019-01-01 22:00:00"),
@@ -192,7 +192,7 @@ def test_hour_ending_cell_stored_as_real_datetime_parses_like_its_string_twin(
     ws.append([dt.datetime(2019, 12, 1, 1, 0), 0, 0, FAR_WEST_MW, 0, 0, 0, 0, WEST_MW, ERCOT_MW])
     wb.save(tmp_path / "native_load_2019.xlsx")
 
-    frame = hourly_load(date(2019, 12, 1), date(2019, 12, 1), today=date(2026, 11, 13))
+    frame = hourly_load(date(2019, 12, 1), date(2019, 12, 1), today=date.today())
 
     assert list(frame.index) == [pd.Timestamp("2019-12-01 00:00:00")]
 
@@ -205,11 +205,11 @@ def test_hour_ending_cell_stored_as_real_datetime_parses_like_its_string_twin(
 def test_hour_ending_with_space_parses_identically_to_hourending(tmp_path, monkeypatch):
     monkeypatch.setattr(native_load, "CACHE_DIR", tmp_path)
     _build_2019_fixture(tmp_path / "native_load_2019.xlsx", hour_col="HourEnding")
-    frame_no_space = hourly_load(date(2019, 1, 1), date(2019, 11, 3), today=date(2026, 11, 13))
+    frame_no_space = hourly_load(date(2019, 1, 1), date(2019, 11, 3), today=date.today())
 
     monkeypatch.setattr(native_load, "CACHE_DIR", tmp_path / "other")
     _build_2019_fixture((tmp_path / "other") / "native_load_2019.xlsx", hour_col="Hour Ending")
-    frame_with_space = hourly_load(date(2019, 1, 1), date(2019, 11, 3), today=date(2026, 11, 13))
+    frame_with_space = hourly_load(date(2019, 1, 1), date(2019, 11, 3), today=date.today())
 
     pd.testing.assert_frame_equal(frame_no_space, frame_with_space)
 
@@ -229,7 +229,7 @@ def test_missing_fwest_column_raises_naming_columns_found(tmp_path, monkeypatch)
     wb.save(tmp_path / "native_load_2019.xlsx")
 
     with pytest.raises(ValueError, match="FWEST"):
-        hourly_load(date(2019, 1, 1), date(2019, 1, 1), today=date(2026, 11, 13))
+        hourly_load(date(2019, 1, 1), date(2019, 1, 1), today=date.today())
 
 
 def test_missing_hour_column_raises_naming_columns_found(tmp_path, monkeypatch):
@@ -241,7 +241,7 @@ def test_missing_hour_column_raises_naming_columns_found(tmp_path, monkeypatch):
     wb.save(tmp_path / "native_load_2019.xlsx")
 
     with pytest.raises(ValueError, match="HourEnding|Hour Ending"):
-        hourly_load(date(2019, 1, 1), date(2019, 1, 1), today=date(2026, 11, 13))
+        hourly_load(date(2019, 1, 1), date(2019, 1, 1), today=date.today())
 
 
 # ---------------------------------------------------------------------------
@@ -255,7 +255,7 @@ def test_requested_year_absent_from_listing_raises(tmp_path, monkeypatch):
     monkeypatch.setattr(native_load, "_fetch_listing_html", lambda: LISTING_HTML_FIXTURE)
 
     with pytest.raises(ValueError, match="2030"):
-        hourly_load(date(2030, 1, 1), date(2030, 1, 2), today=date(2026, 11, 13))
+        hourly_load(date(2030, 1, 1), date(2030, 1, 2), today=date.today())
 
 
 # ---------------------------------------------------------------------------
@@ -266,14 +266,14 @@ def test_requested_year_absent_from_listing_raises(tmp_path, monkeypatch):
 
 def test_end_past_archive_coverage_raises_naming_last_available_timestamp(tmp_path, monkeypatch):
     monkeypatch.setattr(native_load, "CACHE_DIR", tmp_path)
-    today = date(2026, 11, 13)
+    today = date.today()
     rows = _hour_rows("10/31/2026", _ordinary_day_labels("10/31/2026"))
     _write_workbook(tmp_path / "native_load_2026.xlsx", "Hour Ending", rows)
     # The cache file's mtime is "now" (today, per the system clock), so it
     # is fresh and no network/listing call is needed for this test.
 
     with pytest.raises(ValueError, match="2026-10-31"):
-        hourly_load(date(2026, 10, 1), date(2026, 11, 13), today=today)
+        hourly_load(date(2026, 10, 1), date.today(), today=today)
 
 
 # ---------------------------------------------------------------------------
@@ -313,7 +313,7 @@ def _patch_download(monkeypatch, tmp_path):
 
 def test_year_frame_fetches_and_caches_when_no_cache_exists(tmp_path, monkeypatch):
     calls = _patch_download(monkeypatch, tmp_path)
-    today = date(2026, 11, 13)
+    today = date.today()
     native_load._ensure_cached_workbook(2019, today)
     assert calls == [2019]
     assert (tmp_path / "native_load_2019.xlsx").exists()
@@ -321,7 +321,7 @@ def test_year_frame_fetches_and_caches_when_no_cache_exists(tmp_path, monkeypatc
 
 def test_historical_year_cache_reused_regardless_of_age(tmp_path, monkeypatch):
     calls = _patch_download(monkeypatch, tmp_path)
-    today = date(2026, 11, 13)
+    today = date.today()
     native_load._ensure_cached_workbook(2019, today)  # populate cache
 
     cache_file = tmp_path / "native_load_2019.xlsx"
@@ -334,28 +334,30 @@ def test_historical_year_cache_reused_regardless_of_age(tmp_path, monkeypatch):
 
 def test_current_year_cache_reused_within_7_days(tmp_path, monkeypatch):
     calls = _patch_download(monkeypatch, tmp_path)
-    today = date(2026, 11, 13)
-    native_load._ensure_cached_workbook(2026, today)
+    today = date.today()
+    year = today.year  # the current year, whenever this runs
+    native_load._ensure_cached_workbook(year, today)
 
-    cache_file = tmp_path / "native_load_2026.xlsx"
+    cache_file = tmp_path / f"native_load_{year}.xlsx"
     six_days_ago = time.time() - 6 * 24 * 3600
     os.utime(cache_file, (six_days_ago, six_days_ago))
 
-    native_load._ensure_cached_workbook(2026, today)  # < 7 days old -> no re-fetch
-    assert calls == [2026]
+    native_load._ensure_cached_workbook(year, today)  # < 7 days old -> no re-fetch
+    assert calls == [year]
 
 
 def test_current_year_cache_refetches_once_older_than_7_days(tmp_path, monkeypatch):
     calls = _patch_download(monkeypatch, tmp_path)
-    today = date(2026, 11, 13)
-    native_load._ensure_cached_workbook(2026, today)
+    today = date.today()
+    year = today.year
+    native_load._ensure_cached_workbook(year, today)
 
-    cache_file = tmp_path / "native_load_2026.xlsx"
+    cache_file = tmp_path / f"native_load_{year}.xlsx"
     eight_days_ago = time.time() - 8 * 24 * 3600
     os.utime(cache_file, (eight_days_ago, eight_days_ago))
 
-    native_load._ensure_cached_workbook(2026, today)  # > 7 days old -> re-fetch
-    assert calls == [2026, 2026]
+    native_load._ensure_cached_workbook(year, today)  # > 7 days old -> re-fetch
+    assert calls == [year, year]
 
 
 # ---------------------------------------------------------------------------

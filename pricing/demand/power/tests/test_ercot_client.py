@@ -179,7 +179,7 @@ def _patch_fetch(monkeypatch, tmp_path):
 
 def test_year_frame_fetches_and_caches_when_no_cache_exists(tmp_path, monkeypatch):
     calls = _patch_fetch(monkeypatch, tmp_path)
-    frame = ercot_client._year_frame(2020, today=date(2026, 11, 13))
+    frame = ercot_client._year_frame(2020, today=date.today())
     assert calls == [2020]
     assert (tmp_path / "ercot_load_2020.csv").exists()
     assert len(frame) == 3
@@ -187,7 +187,7 @@ def test_year_frame_fetches_and_caches_when_no_cache_exists(tmp_path, monkeypatc
 
 def test_year_frame_reuses_historical_cache_regardless_of_age(tmp_path, monkeypatch):
     calls = _patch_fetch(monkeypatch, tmp_path)
-    today = date(2026, 11, 13)
+    today = date.today()
     ercot_client._year_frame(2020, today=today)  # populate cache
 
     cache_file = tmp_path / "ercot_load_2020.csv"
@@ -200,23 +200,25 @@ def test_year_frame_reuses_historical_cache_regardless_of_age(tmp_path, monkeypa
 
 def test_year_frame_refetches_current_year_when_cache_older_than_a_day(tmp_path, monkeypatch):
     calls = _patch_fetch(monkeypatch, tmp_path)
-    today = date(2026, 11, 13)
-    ercot_client._year_frame(2026, today=today)  # populate cache, today is in 2026
+    today = date.today()
+    year = today.year  # the current year, whenever this runs
+    ercot_client._year_frame(year, today=today)  # populate cache
 
-    cache_file = tmp_path / "ercot_load_2026.csv"
+    cache_file = tmp_path / f"ercot_load_{year}.csv"
     old = time.time() - 2 * 24 * 3600
     os.utime(cache_file, (old, old))
 
-    ercot_client._year_frame(2026, today=today)  # stale cache for the *current* year -> refetch
-    assert calls == [2026, 2026]
+    ercot_client._year_frame(year, today=today)  # stale current-year cache -> refetch
+    assert calls == [year, year]
 
 
 def test_year_frame_uses_fresh_cache_for_current_year(tmp_path, monkeypatch):
     calls = _patch_fetch(monkeypatch, tmp_path)
-    today = date(2026, 11, 13)
-    ercot_client._year_frame(2026, today=today)
-    ercot_client._year_frame(2026, today=today)  # cache is < 1 day old -> no second fetch
-    assert calls == [2026]
+    today = date.today()
+    year = today.year
+    ercot_client._year_frame(year, today=today)
+    ercot_client._year_frame(year, today=today)  # cache < 1 day old -> no second fetch
+    assert calls == [year]
 
 
 # ---------------------------------------------------------------------------
@@ -227,7 +229,7 @@ def test_year_frame_uses_fresh_cache_for_current_year(tmp_path, monkeypatch):
 def test_hourly_load_spans_years_and_filters_to_requested_range(tmp_path, monkeypatch):
     _patch_fetch(monkeypatch, tmp_path)
     frame = ercot_client.hourly_load(
-        date(2020, 1, 1), date(2021, 1, 1), today=date(2026, 11, 13)
+        date(2020, 1, 1), date(2021, 1, 1), today=date.today()
     )
     assert list(frame.columns) == ["far_west_mw", "west_mw", "ercot_total_mw"]
     assert frame.index.tz is None
@@ -237,7 +239,7 @@ def test_hourly_load_spans_years_and_filters_to_requested_range(tmp_path, monkey
 
 def test_hourly_load_only_fetches_years_it_needs(tmp_path, monkeypatch):
     calls = _patch_fetch(monkeypatch, tmp_path)
-    ercot_client.hourly_load(date(2020, 3, 1), date(2020, 6, 1), today=date(2026, 11, 13))
+    ercot_client.hourly_load(date(2020, 3, 1), date(2020, 6, 1), today=date.today())
     assert calls == [2020]
 
 
