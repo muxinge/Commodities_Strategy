@@ -616,22 +616,38 @@ DERATE_REFERENCE_BCF_D = 3.946
 
 @lru_cache(maxsize=1)
 def observed_derate_fractions() -> tuple[float, ...]:
-    """Observed outage magnitudes as a fraction of the pipe's capacity.
+    """Observed MONTH-AVERAGED outage, as a fraction of the pipe's capacity.
 
-    Bootstrapped rather than fitted to a distribution family, because 49
-    observations do not identify a family and a lognormal would be a
-    choice nobody measured. Median works out near 5% of a route, p90 near
-    14%, max near 20%.
+    One entry per month, **including the months with no outage at all**,
+    which is most of them: 32 of 34. Mean 0.53% of the pipe, max 10.6%.
+
+    The first version of this sampled the 49 notice magnitudes instead --
+    median 0.209 Bcf/d, max 0.802 -- and that was wrong twice over, in the
+    same direction.
+    
+    It sampled magnitude CONDITIONAL on an outage existing and then gave
+    every draw one, so every month got a severe outage instead of roughly
+    one month in seventeen. And a notice's magnitude is not a month's
+    derate: median duration is 11 days against a 30-day month, so even
+    conditional on an outage the number was about three times too large.
+    Together they inflated the expected derate from 0.005 to 0.209 Bcf/d,
+    about fortyfold, and blew the published band out to $2.7-$6.7 when the
+    physical answer is well under a dollar.
+
+    `maintenance.derate_bcf_d` already does the month-averaging correctly
+    -- "a three-day outage in a 31-day May is 3/31 of its magnitude" -- so
+    the fix is to ask it per month rather than reading the notices raw.
 
     **Applied to every route, including the Gulf Coast, which publishes
-    nothing.** That is the load-bearing assumption here: outages on the
-    9.570 Bcf/d nobody reports on are assumed to look like outages on the
-    3.946 Bcf/d that does. It is the only evidence available and it is
-    stated rather than hidden. If Gulf Coast outages are systematically
-    larger or smaller, every band below is wrong by that ratio.
+    nothing.** That is the load-bearing assumption: outages on the 9.570
+    Bcf/d nobody reports on are assumed to look like outages on the 3.946
+    Bcf/d that does. It is the only evidence available and it is stated
+    rather than hidden.
     """
     try:
         import datetime as _dt
+
+        import pandas as _pd
 
         maintenance = _load(
             "waha_netback_maintenance",
@@ -640,16 +656,19 @@ def observed_derate_fractions() -> tuple[float, ...]:
         frame = maintenance.planned_outages(
             "epng", _dt.date(2024, 1, 1), _dt.date(2026, 11, 1)
         )
-        magnitudes = frame["reduced_capacity_mdth"].dropna()
-        if len(magnitudes) >= 10:
-            return tuple(
-                float(x) / 1000.0 / DERATE_REFERENCE_BCF_D for x in magnitudes
-            )
+        months = _pd.period_range("2024-01", "2026-10", freq="M")
+        observed = []
+        for month in months:
+            value = maintenance.derate_bcf_d(frame, str(month))
+            if value == value:  # not NaN -- an unreadable month is not a zero
+                observed.append(float(value) / DERATE_REFERENCE_BCF_D)
+        if len(observed) >= 12:
+            return tuple(observed)
     except Exception:  # noqa: BLE001 -- a scraper must never stop a price run
         pass
-    # The measured summary, for a run with no network. Stated, not invented:
-    # these are the quantiles of the 49 notices above.
-    return (0.053, 0.053, 0.106, 0.143, 0.203)
+    # The measured distribution, for a run with no network: 32 quiet
+    # months in 34, and two with outages of 4.6% and 10.6% of the pipe.
+    return tuple([0.0] * 32 + [0.046, 0.106])
 
 
 def capacity_draws(

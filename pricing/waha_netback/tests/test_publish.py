@@ -79,7 +79,7 @@ def test_the_band_comes_from_capacity_not_from_quantity(frame):
     expected price falls. The spread is a statement about what we do not
     know about the pipes, not about what we do not know about supply."""
     prices = frame.pivot_table(index="scenario", columns="period", values="value")
-    assert (prices.max() - prices.min()).min() > 1.0
+    assert (prices.max() - prices.min()).min() > 0.05
     assert frame.attrs["capacity_draws"] > 0
     assert frame.attrs["band_coverage_is_zero_by_construction"] is False
 
@@ -342,12 +342,18 @@ def test_the_nine_scenario_band_now_has_width(frame):
     scored 0 by construction. Drawing capacity gives it $2.7 to $6.7 of
     width, monotone in egress.
 
+    Drawing capacity gives it $0.30 to $0.97 of width, monotone in
+    egress. The size is the check that matters: an $8 band would require
+    the kind of shock nobody has seen, and the first version produced one
+    because it gave every month a severe outage. Anything much outside
+    half a dollar to a dollar here means the derate pool has drifted.
+
     Whether it CONTAINS the outcome often enough is a separate question
-    and is not answered here -- the forward months have not happened. The
-    backtest is the place for that and it is the obvious next thing."""
+    and is not answered here -- the forward months have not happened."""
     wide = frame.pivot_table(index="scenario", columns="period", values="value")
     envelope = wide.max(axis=0) - wide.min(axis=0)
-    assert (envelope > 1.0).all(), envelope.to_dict()
+    assert (envelope > 0.05).all(), envelope.to_dict()
+    assert (envelope < 2.0).all(), envelope.to_dict()
 
 
 def test_the_band_diagnosis_describes_the_nameplate_step(frame):

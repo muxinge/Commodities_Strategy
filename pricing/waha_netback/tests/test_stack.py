@@ -452,3 +452,21 @@ def test_the_unmodelled_additions_dwarf_the_gap_to_the_boundary():
     )
     assert unmodelled == pytest.approx(4.7, abs=0.01)
     assert unmodelled > 2.17 * 2
+
+
+def test_the_derate_pool_counts_the_quiet_months():
+    """The bug that blew the band out to $8 and the guard against it
+    returning.
+
+    The pool must be one entry per MONTH, including the months with no
+    outage -- 32 of 34 of them. Sampling the 49 notice magnitudes instead
+    gave every draw an outage, which is about one month in seventeen in
+    reality, and a notice's magnitude is not a month's derate either:
+    median duration is 11 days in a 30-day month. Together that inflated
+    the expected derate roughly fortyfold."""
+    pool = stack.observed_derate_fractions()
+    assert len(pool) >= 12
+    quiet = sum(1 for x in pool if x == 0.0)
+    assert quiet / len(pool) > 0.75, f"{quiet}/{len(pool)} quiet months"
+    assert sum(pool) / len(pool) < 0.02
+    assert max(pool) < 0.25
