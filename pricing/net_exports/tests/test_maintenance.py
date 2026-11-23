@@ -88,6 +88,21 @@ def _refusing(exc=OSError("connection reset")):
     return fetch
 
 
+def _mostly_refusing(payload=None, serve_first=1):
+    """A fetcher that serves the first `serve_first` requests and then
+    fails, so some notices load and most do not -- the case that used to
+    produce no warning at all."""
+    state = {"n": 0}
+
+    def fetch(url):
+        state["n"] += 1
+        if state["n"] <= serve_first:
+            return CAL_2024 if payload is None else payload
+        raise OSError("connection reset")
+
+    return fetch
+
+
 @pytest.fixture(autouse=True)
 def _isolate_cache(tmp_path, monkeypatch):
     """Point every offline test at an empty notice cache of its own.
@@ -446,10 +461,42 @@ def test_a_month_with_no_notices_is_a_zero_derate_not_an_error():
     assert derate_bcf_d(frame, "2024-07") == 0.0
 
 
-def test_the_derate_of_an_empty_frame_is_zero():
+def test_the_derate_of_a_failed_scrape_is_not_zero():
+    """This test used to assert 0.0, which pinned the defect.
+
+    An empty frame from a scrape where every fetch failed means "we could
+    not read the notices", not "there were no outages". Returning 0.0
+    reports an unmeasured month as a clear one -- and `planned_outages`
+    already warns, but this project runs its suites with `-W ignore`, so a
+    warning is not a barrier where it matters. NaN propagates instead: a
+    capacity series that silently gains 0.458 Bcf/d because a web page
+    timed out is the failure this whole module is written against."""
+    import math
+
     with pytest.warns(UserWarning, match="skipped"):
         frame = planned_outages("epng", *MAY_2024, fetch=_refusing())
-    assert derate_bcf_d(frame, "2024-05") == 0.0
+    with pytest.warns(UserWarning, match="could not be read|unreadable"):
+        value = derate_bcf_d(frame, "2024-05")
+    assert math.isnan(value)
+
+
+def test_the_derate_of_a_genuinely_empty_month_is_zero():
+    """The case that must stay 0.0: the scrape succeeded and the month
+    simply has no outage. Distinguished from the failure above by
+    `attrs["skipped"]` being empty."""
+    frame = planned_outages("epng", *MAY_2024, fetch=_serving(CAL_2024))
+    assert frame.attrs["skipped"] == []
+    assert derate_bcf_d(frame, "2024-07") == 0.0
+
+
+def test_a_partly_failed_scrape_warns_even_though_some_notices_loaded():
+    """Nineteen of twenty notices failing while one succeeds produced no
+    warning at all, and a derate understated by 95% reads as a quiet
+    month."""
+    frame = planned_outages("epng", *MAY_2024, fetch=_mostly_refusing())
+    assert frame.attrs["skipped"]
+    with pytest.warns(UserWarning, match="partial|skipped"):
+        derate_bcf_d(frame, "2024-05")
 
 
 # --- what is and is not covered -------------------------------------------

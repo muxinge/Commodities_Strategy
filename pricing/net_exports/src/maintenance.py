@@ -899,9 +899,42 @@ def derate_bcf_d(frame: pd.DataFrame, month) -> float:
     **this warns when the month contains any such row** — a silent zero would
     report an unmeasured outage as no outage, which is the failure the whole
     module is written against.
+
+    **An unreadable scrape returns NaN, not 0.0.** An empty frame whose
+    `attrs["skipped"]` is non-empty means "we could not read the notices",
+    and reporting that as no outage is the same failure one layer down.
     """
     period = pd.Period(month, freq="M")
     days = pd.date_range(period.start_time.normalize(), periods=period.days_in_month)
+
+    #: An empty frame means two completely different things and the caller
+    #: cannot tell them apart from the frame alone: "the scrape succeeded
+    #: and this month has no outage" (0.0) and "we could not read the
+    #: notices" (unknown). `planned_outages` already warns on the second,
+    #: but this project runs its suites with `-W ignore`, so a warning is
+    #: not a barrier where it matters. NaN is, because it propagates: a
+    #: capacity series that silently gains half a Bcf/d because a web page
+    #: timed out is the failure this module exists to prevent.
+    skipped = list(frame.attrs.get("skipped", []))
+    if skipped and frame.empty:
+        warnings.warn(
+            f"{period}: the notices could not be read -- "
+            f"{len(skipped)} skipped and nothing loaded -- so this month's "
+            f"derate is UNKNOWN, not zero. Returning NaN. First reason: "
+            f"{skipped[0][1] if isinstance(skipped[0], tuple) else skipped[0]}",
+            UserWarning,
+            stacklevel=2,
+        )
+        return float("nan")
+    if skipped:
+        warnings.warn(
+            f"{period}: {len(skipped)} notice(s) were skipped and the rest "
+            f"loaded, so this derate is a partial reading and a LOWER "
+            f"bound. A month where most notices failed and one succeeded "
+            f"reads as a quiet month otherwise.",
+            UserWarning,
+            stacklevel=2,
+        )
     if frame.empty:
         return 0.0
     ends = frame.effective_end.fillna(frame.effective_start)
