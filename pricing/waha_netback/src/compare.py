@@ -139,7 +139,24 @@ def targets(months) -> pd.DataFrame:
             "daily_mean": daily_mean(months),
         }
     )
-    frame.attrs["dropped"] = list(curves.CORRUPT_DAYS)
+    #: Per column, because the filter is not applied to all three and an
+    #: undifferentiated "dropped" list claimed it was. The corrupt days are
+    #: a BWAHM (monthly basis contract) fault -- the whole curve moving by
+    #: -$13.3 on one day -- so `settles` filters them and the settlement
+    #: index inherits that. The daily spot series is a different security
+    #: and carries no such fault, so nothing is dropped from the two
+    #: targets built on it.
+    frame.attrs["dropped"] = {
+        "index_px": list(curves.CORRUPT_DAYS),
+        "bidweek": [],
+        "daily_mean": [],
+    }
+    frame.attrs["dropped_note"] = (
+        "the corrupt-day filter applies to the monthly basis contracts the "
+        "settlement index is built from, not to the daily spot series the "
+        "bidweek proxy and mean-of-daily are built from -- those are a "
+        "different security with no such fault."
+    )
     frame.attrs["headline"] = (
         "index_px where present; bidweek elsewhere, with its $0.34 median "
         "difference from the identity stated"
@@ -310,75 +327,163 @@ def scoreable_months() -> list[str]:
     return sorted(months)[1:]
 
 
-def head_to_head(*, wti_midland: float = 66.0) -> dict:
-    """Both models' metric sets, on the months each can actually cover.
+@functools.lru_cache(maxsize=1)
+def baseline_out_of_sample() -> dict:
+    """`waha_price`'s own point-in-time holdout, run once.
 
-    **No verdict, and none was pre-committed.** What this returns is two
-    metric blocks and the four facts that stop the first block being read
-    as a win: the netback figure is a nowcast, the LP is indistinguishable
-    from one of its own rungs, the destination price alone correlates as
-    well, and the quantity signal the model exists to use is one the
-    structure cannot express.
+    Imported by path under a private name so the two components stay
+    independent: neither imports the other, and both read the same panel.
     """
-    months = scoreable_months()
-    frame = targets(months)
-    scored = netback_history(months).set_index("month")
+    import datetime
+
+    import numpy as np
+
+    # backtest.py does a bare `import congestion`, so its own src/ has to
+    # be importable before it loads. Appended rather than prepended: this
+    # component must not shadow anything already on the path.
+    waha_price_src = str(_PRICING_DIR / "waha_price" / "src")
+    if waha_price_src not in sys.path:
+        sys.path.append(waha_price_src)
+    backtest = _load(
+        "compare_backtest", _PRICING_DIR / "waha_price" / "src" / "backtest.py"
+    )
+    return backtest.out_of_sample(
+        _panel(),
+        hh_forward=3.00,
+        rng=np.random.default_rng(42),
+        paths=4000,
+        today=datetime.date(2026, 11, 21),
+    )
+
+
+def head_to_head(*, target: str = "index_px") -> dict:
+    """Both models, on the months they share and the target they share.
+
+    **Three things make a naive comparison of these two numbers wrong, and
+    an earlier version of this function disclosed one of them.**
+
+    The HORIZON differs and always will: the netback model is a nowcast,
+    handed the month's realised supply, demand, storage and Gulf Coast
+    price; `waha_price` forecasts one to six months ahead from the STEO
+    vintage each origin could see. That is a real difference in difficulty
+    and the easier question gets the better number.
+
+    The WINDOW differed and no longer does. The netback model can price
+    2022-02..2025-04, bounded above by the Henry Hub gap; `waha_price`'s
+    holdout runs 2024-07..2026-08, bounded below by the first STEO archive
+    release carrying the Permian breakout. Only the ten months they share
+    are scored here.
+
+    The TARGET differed and no longer does. `waha_price`'s own backtest
+    scores against the mean of the month's daily prints; the contract
+    settles against the Inside FERC monthly index, and the two differ by
+    about $0.80 on average. Both models are scored against the index, and
+    the baseline is scored against mean-of-daily beside it so the size of
+    that choice is visible rather than argued about.
+    """
+    netback_months = set(scoreable_months())
+    oos = baseline_out_of_sample()
+    pairs = [row for row in oos["per_pair"] if row["month"] in netback_months]
+    shared = sorted({row["month"] for row in pairs}, key=lambda m: (m[:4], m[5:]))
+    if not shared:
+        raise ValueError(
+            "the two models share no delivery month. The netback model is "
+            "bounded above by the Henry Hub gap and waha_price below by the "
+            "STEO archive; if those stop overlapping there is no "
+            "head-to-head to report."
+        )
+
+    frame = targets(shared)
+    actual = frame[target]
+    daily = frame["daily_mean"]
+
+    scored = netback_history(shared).set_index("month")
     scored.index = pd.PeriodIndex(scored.index, freq="M")
+    netback_metrics = metrics(
+        scored["predicted"], actual, previous=actual.shift(1)
+    )
+
+    #: Every origin-horizon pair whose delivery month is shared, rescored
+    #: against the index. The pairs overlap heavily -- ten months seen from
+    #: up to six origins each -- so the effective sample is ten, not the
+    #: pair count, and that is said rather than left to be inferred.
+    index_by_month = {str(m): v for m, v in actual.items()}
+    daily_by_month = {str(m): v for m, v in daily.items()}
+    predicted = pd.Series(
+        [row["predicted_price"] for row in pairs],
+        index=range(len(pairs)),
+        dtype=float,
+    )
+    realised_index = pd.Series(
+        [index_by_month[row["month"]] for row in pairs], index=predicted.index
+    )
+    realised_daily = pd.Series(
+        [daily_by_month[row["month"]] for row in pairs], index=predicted.index
+    )
+    baseline_metrics = metrics(predicted, realised_index)
+    baseline_on_daily = metrics(predicted, realised_daily)
 
     gulf = pd.Series(
         {pd.Period(k, freq="M"): v for k, v in _settled_gulf_prices().items()}
     ).reindex(scored.index)
     rung_only = gulf - scored["residual_spread"]
 
-    blocks = {}
-    for name in ("index_px", "bidweek", "daily_mean"):
-        blocks[name] = metrics(
-            scored["predicted"],
-            frame[name],
-            previous=frame[name].shift(1),
-            seasonal=frame[name].shift(12),
-        )
-
     return {
-        "months": [str(m) for m in scored.index],
-        "window": f"{months[0]}..{months[-1]}",
-        "netback": blocks,
+        "months": shared,
+        "target": target,
+        "netback": {
+            "months": shared,
+            "target": target,
+            "horizon": "nowcast",
+            "metrics": netback_metrics,
+        },
+        "baseline": {
+            "months": shared,
+            "target": target,
+            "horizon": "1-6 months ahead, point in time",
+            "pairs": len(pairs),
+            "effective_sample": len(shared),
+            "metrics": baseline_metrics,
+            "metrics_on_daily_mean": baseline_on_daily,
+            "target_note": (
+                f"the same predictions score MAE "
+                f"{baseline_metrics['mae']:.4f} against the settlement "
+                f"index and {baseline_on_daily['mae']:.4f} against the mean "
+                f"of daily prints, which is the target waha_price's own "
+                f"backtest uses. The difference is the cost of the target "
+                f"choice alone, with the model held fixed."
+            ),
+        },
         "netback_is_a_nowcast": True,
         "comparability_note": (
-            "The netback figures are a NOWCAST: each month is priced from "
-            "its own realised supply, demand, storage and Gulf Coast price. "
-            "waha_price's out-of-sample MAE of $2.27 is a one-to-six-month-"
-            "ahead FORECAST off the STEO vintage each origin could see. The "
-            "two are not comparable and the better number is the easier "
-            "question."
+            "The netback model is handed the month's realised supply, "
+            "demand, storage and Gulf Coast price. waha_price forecasts one "
+            "to six months ahead from the STEO vintage each origin could "
+            "see. Same months and same target now, but NOT the same "
+            "question, and the easier question gets the better number."
         ),
         "lp_adds_nothing": {
             "identical_months": int(
                 (scored["predicted"] - rung_only).abs().lt(1e-9).sum()
             ),
             "of": len(scored),
-            "dual_mae": metrics(scored["predicted"], frame["index_px"])["mae"],
-            "rung_only_mae": metrics(rung_only, frame["index_px"])["mae"],
-            "destination_price_alone_corr": metrics(gulf, frame["index_px"])[
-                "correlation"
-            ],
+            "dual_mae": netback_metrics["mae"],
+            "rung_only_mae": metrics(rung_only, actual)["mae"],
+            "destination_price_alone_corr": metrics(gulf, actual)["correlation"],
             "what_it_means": (
-                "egress runs 12.95 to 18.78 Bcf/d against 25.25 of capacity, "
-                "so no route ever fills and the dual is the residual rung's "
-                "netback in every month but one. The model is measuring "
-                "Waha = HSC - $0.53, a basis identity with one fitted "
-                "constant."
+                "no route ever fills over this window, so the dual is the "
+                "residual rung's netback and the model is measuring "
+                "Waha = Gulf Coast price minus a fitted constant."
             ),
         },
         "signal_the_structure_cannot_use": {
             "corr_egress_to_waha_discount": float(
-                scored["must_leave"].corr(frame["index_px"].reindex(scored.index) - gulf)
+                scored["must_leave"].corr(actual.reindex(scored.index) - gulf)
             ),
             "what_it_means": (
                 "the mechanism is real -- more gas chasing the same pipes "
-                "means a wider discount, correctly signed at -0.54. The "
-                "five-route step function cannot express it, because egress "
-                "never leaves one step. Same fact as the zero-width fan."
+                "means a wider discount. The five-route step function "
+                "cannot express it, because egress never leaves one step."
             ),
         },
         "verdict_is_precommitted": False,

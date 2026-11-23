@@ -81,8 +81,13 @@ def test_the_bidweek_proxy_corroborates_the_index(months):
 def test_the_corrupt_bloomberg_days_are_filtered_and_named(months):
     """2022-11-11 moves the whole Waha curve by -$13.3 on every delivery
     month at once, which no market does."""
-    dropped = compare.targets(months).attrs["dropped"]
-    assert any("2022-11-11" in str(d) for d in dropped)
+    attrs = compare.targets(months).attrs["dropped"]
+    assert any("2022-11-11" in str(d) for d in attrs["index_px"])
+    # And the honest half: the filter does NOT apply to the two targets
+    # built from the daily spot series, which is a different security with
+    # no such fault. An undifferentiated list claimed it did.
+    assert attrs["bidweek"] == []
+    assert attrs["daily_mean"] == []
 
 
 def test_the_metric_set_matches_the_old_models(actual, scored):
@@ -180,3 +185,110 @@ def test_the_fitted_spread_never_sees_the_month_it_prices(scored):
     before each scored month, so it moves across the sample. A constant
     spread would mean the fit saw everything."""
     assert scored["residual_spread"].nunique() > 1
+
+
+# --------------------------------------------------------------------------
+# The actual head-to-head
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def duel():
+    return compare.head_to_head()
+
+
+def test_both_models_are_scored_on_identical_months(duel):
+    """The comparison I first reported differed in THREE ways and
+    disclosed one. The horizon difference was stated; the window and the
+    target were not.
+
+    The netback model can price 2022-02..2025-04 (bounded by the Henry Hub
+    gap); waha_price's holdout runs 2024-07..2026-08 (bounded below by the
+    STEO archive). They overlap on ten months, and ten months is what a
+    head-to-head may use."""
+    assert duel["baseline"]["months"] == duel["netback"]["months"]
+    assert duel["months"] == duel["netback"]["months"]
+    assert len(duel["months"]) == 10
+    assert duel["months"][0] == "2024-07"
+    assert duel["months"][-1] == "2025-04"
+
+
+def test_both_models_are_scored_against_the_same_target(duel):
+    """And the second undisclosed difference. waha_price's own backtest
+    scores against the mean of daily prints, which this plan's measured
+    facts identify as the WRONG target -- off by about $0.80 from the
+    settlement index the contract actually settles on. Scoring one model
+    against the index and the other against mean-of-daily is not a
+    comparison."""
+    assert duel["baseline"]["target"] == duel["netback"]["target"]
+    assert duel["baseline"]["target"] == "index_px"
+
+
+def test_the_target_choice_is_shown_to_matter(duel):
+    """Reported rather than asserted: the same waha_price predictions
+    scored against both targets, so a reader can see what the old model's
+    choice of target was worth to it."""
+    on_index = duel["baseline"]["metrics"]["mae"]
+    on_daily_mean = duel["baseline"]["metrics_on_daily_mean"]["mae"]
+    assert on_index != on_daily_mean
+    assert duel["baseline"]["target_note"]
+
+
+def test_the_horizon_difference_is_stated_not_implied(duel):
+    """One is a nowcast and one is a one-to-six-month forecast. That is a
+    real difference in difficulty and it is the first thing the result
+    says, because the easier question gets the better number."""
+    assert duel["netback"]["horizon"] == "nowcast"
+    assert "1-6" in duel["baseline"]["horizon"]
+    assert duel["netback_is_a_nowcast"] is True
+
+
+def test_no_verdict_is_declared(duel):
+    assert duel["verdict_is_precommitted"] is False
+    assert "verdict" not in duel
+
+
+def test_the_long_window_r2_is_a_window_effect_not_skill(duel, actual, scored):
+    """The number I first reported was +0.812 over 39 months. On the ten
+    months the two models actually share it is NEGATIVE.
+
+    Both are true and the difference is the window, not the model. The
+    39-month window spans 2022's high prices through 2024's collapse, so a
+    model that tracks the level at all scores a high R² on it. The ten
+    shared months have far less level variation, and against that the
+    netback model explains less than the realised mean does.
+
+    A headline R² measured over a window chosen for data availability is a
+    statement about the window. The matched-window figure is the one a
+    comparison may use."""
+    long_window = compare.metrics(scored["predicted"], actual)["r2"]
+    matched = duel["netback"]["metrics"]["r2"]
+    assert long_window > 0.75
+    assert matched < 0.0
+    assert duel["netback"]["metrics"]["n"] == 10
+
+
+def test_both_models_are_poor_on_the_matched_window(duel):
+    """The honest summary of the head-to-head. The netback model's MAE is
+    lower ($1.40 against $1.76) and its correlation higher (+0.63 against
+    +0.36), but BOTH have a negative R² -- each explains less than the
+    realised mean would -- and the forecast model barely separates from a
+    flat line at its own mean. A lower MAE between two models that both
+    fail the same basic test is a ranking, not a result."""
+    netback = duel["netback"]["metrics"]
+    baseline = duel["baseline"]["metrics"]
+    assert netback["mae"] < baseline["mae"]
+    assert netback["r2"] < 0.0
+    assert baseline["r2"] < 0.0
+    assert baseline["mae"] >= baseline["flat_line_mae"] * 0.97
+
+
+def test_scoring_the_old_model_on_the_right_target_makes_it_look_worse(duel):
+    """Worth stating because it runs against the grain: the settlement
+    index is the correct target, and moving to it costs the old model
+    about fourteen cents of MAE with the model held fixed. Its original
+    target was not merely wrong, it was wrong in the flattering
+    direction."""
+    on_index = duel["baseline"]["metrics"]["mae"]
+    on_daily = duel["baseline"]["metrics_on_daily_mean"]["mae"]
+    assert on_index > on_daily

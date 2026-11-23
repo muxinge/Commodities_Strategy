@@ -20,32 +20,52 @@ is a different object that shares no vocabulary with this one.
 
 **The model does not work, and the reason is now precisely identified.**
 
-Scored against the settlement index over 39 months (2022-02 → 2025-04) it
-looks excellent: MAE $0.748, RMSE $1.060, correlation +0.934, R² +0.812,
-sd(predicted) $2.20 against sd(realised) $2.48. The repaired `waha_price`
-scores MAE $2.27, correlation +0.13, R² −1.09 on its own out-of-sample
+### The head-to-head, on matched months and a matched target
+
+Ten delivery months, 2024-07 to 2025-04 — the only months both models can
+cover. Both scored against the settlement index.
+
+| | netback (nowcast) | waha_price (1–6 mo forecast) |
+|---|---:|---:|
+| MAE | **$1.404** | $1.764 |
+| RMSE | $1.754 | $2.165 |
+| correlation | +0.634 | +0.361 |
+| R² | **−0.659** | **−1.189** |
+| sd(predicted) | 0.763 | 0.257 |
+| flat line at own mean | 1.657 | 1.768 |
+
+**Both are poor.** Each has a negative R² — each explains less than the
+realised mean would — and the forecast model barely separates from a flat
+line. The netback model ranks higher on MAE and correlation, but a ranking
+between two models that both fail the same basic test is not a result.
+
+Three things make even that ranking generous to the netback model.
+
+**It is a nowcast.** It is handed the month's *realised* supply, demand,
+storage and Gulf Coast price. `waha_price` forecasts one to six months ahead
+from the STEO vintage each origin could actually see. The easier question
+gets the better number.
+
+**Its headline R² was a window effect.** Over the 39 months it can price on
+its own (2022-02 → 2025-04) it scores MAE $0.748 and **R² +0.812**. That
+window spans 2022's high prices through 2024's collapse, so anything
+tracking the level scores well on it. On the ten shared months, which have
+far less level variation, the same model scores **R² −0.659**. A headline
+measured over a window chosen for data availability is a statement about the
 window.
 
-Three facts dispose of that comparison.
+**The optimisation contributes nothing.** The dual equals
+`gulf_coast_price − fitted_spread` in **10 of the 10** shared months (38 of
+39 over the long window). Egress runs 12.95–18.78 Bcf/d against 25.25 Bcf/d
+of capacity, so no route ever fills. What the model measures is
+**Waha ≈ Gulf Coast price − $0.53**: a basis identity with one fitted
+constant. Over the long window, the destination price *alone* — no spread,
+no LP — correlates **+0.936**, marginally higher than the full model.
 
-**It is a nowcast, not a forecast.** Each month is priced from its own
-*realised* supply, demand, storage and Gulf Coast price. `waha_price`'s
-$2.27 is a one-to-six-month-ahead forecast from the STEO vintage each
-origin could actually see. A nowcast beating a forecast is arithmetic.
-
-**The optimisation contributes about one cent.** The dual equals
-`gulf_coast_price − fitted_spread` in **38 of the 39 months**. Scoring
-that rung alone gives MAE $0.761 against the LP's $0.748 and R² +0.811
-against +0.812. Egress runs 12.95–18.78 Bcf/d against 25.25 Bcf/d of
-capacity, so no route ever fills, and the dual is one rung's netback
-throughout. What the number measures is **Waha ≈ HSC − $0.53**: a basis
-identity with one fitted constant.
-
-**The destination price alone does as well.** Houston Ship Channel with no
-spread and no LP correlates **+0.936** with the Waha index — marginally
-*higher* than the full model's +0.934. The fitted spread is a level shift
-that removes bias, which is what lifts R² from +0.670 to +0.812. It adds
-no co-movement, because it is a constant.
+One note that runs against the grain: the settlement index is the correct
+target, and moving `waha_price` onto it costs it about **14 cents** of MAE
+with the model held fixed. Its original target, the mean of daily prints,
+was not merely wrong but wrong in the flattering direction.
 
 ### What is worth keeping
 
@@ -67,6 +87,11 @@ could use the quantity signal needs either finer routes or a distribution
 over capacity. Both are modelling decisions nobody has authorised, and
 neither is in this component.
 
+`compare.head_to_head()` produces the table above and will not let the two
+models be scored on different months or different targets; an earlier
+version of this README compared a 39-month index score against a 26-month
+daily-mean score and disclosed only the horizon difference.
+
 ## The routes
 
 | route | Bcf/d | destination | netback basis |
@@ -75,7 +100,7 @@ neither is in this component.
 | desert_southwest | 3.399 | El Paso San Juan | observed price, **measured** FERC tariff |
 | residual | 12.285 | none | **fitted** spread to the Gulf Coast |
 | flare | 0.323 | none | observed cost range, averaged |
-| shut_in | unbounded | none | oil netback at NRI |
+| shut_in | unbounded | none | oil netback at NRI, **at that day's oil price** |
 
 Capacities are measured off the NAGF `Origin_Dest` survey over 23 complete
 days and sum to 25.254 Bcf/d.
@@ -118,7 +143,7 @@ days and sum to 25.254 Bcf/d.
 8. **`runs/supply.csv` publishes STEO *marketed* gas** under the contract's
    `Supply` name — 31.201 Bcf/d for 2026-12 where dry is 23.806 — so this
    component applies `DRY_FACTOR` itself. A strict-xfail guard in
-   `pricing/tests/test_history.py` turns red the day that is corrected.
+   `pricing/tests/test_balance_history.py` turns red the day that is corrected.
 
 ## Running it
 
