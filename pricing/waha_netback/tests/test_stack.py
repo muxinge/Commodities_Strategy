@@ -1,0 +1,295 @@
+"""The disposal routes and what each one earns the producer.
+
+This is NOT a merit order. A merit order ranks generators by the marginal
+cost of producing the next unit, and nothing here is a cost of production:
+Permian associated gas arrives because somebody is drilling for oil, and
+arrives whether or not anyone wants the gas. What this module ranks is the
+**economic profit a producer derives from getting rid of it** -- what the
+gas earns at each destination after the tariff, against what it costs to
+flare it or to stop producing the oil.
+
+The distinction is not pedantic. It is why the price can be negative at
+all: a producer with nowhere to put gas will pay to have it taken, up to
+the point where shutting the well and forgoing the oil is cheaper. A merit
+order cannot produce a negative price; a disposal problem produces one
+whenever every route is full.
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+SRC = Path(__file__).resolve().parents[1] / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+import stack  # noqa: E402
+from stack import (  # noqa: E402
+    DESERT_SOUTHWEST_BCF_D,
+    GULF_COAST_BCF_D,
+    NET_REVENUE_INTEREST,
+    RESIDUAL_BCF_D,
+    available_capacity,
+    netbacks,
+    oil_netback,
+    shut_in_netback,
+)
+
+#: Destination prices for a tight month, $/MMBtu. Gulf Coast is the Houston
+#: Ship Channel level; the Desert Southwest is El Paso San Juan, which trades
+#: at a discount to Henry Hub and is why that route is the second rung and
+#: not the first.
+PRICES = {"gulf_coast": 3.05, "desert_southwest": 2.10}
+WTI_MIDLAND = 66.0
+
+#: What the residual route earns, $/MMBtu. REQUIRED of every caller and
+#: never defaulted: 49% of takeaway has no observable destination price, and
+#: a default here would be the same mistake as the flat local demand this
+#: project just spent a day removing. `fit_residual_netback` produces it from
+#: slack months; this is a test value, chosen to sit below the priced pipes
+#: and above the flare rung.
+RESIDUAL = 1.20
+
+
+def test_the_routes_sort_by_what_the_gas_earns_not_by_what_it_cost_to_produce():
+    """The ordering claim, stated as the thing it is. Each route's number is
+    revenue at the destination less the tariff to reach it -- a profit from
+    disposal, descending. Nothing in the sort reads a production cost,
+    because the gas is a by-product and its production cost is already sunk
+    in the oil well."""
+    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL)
+    values = list(frame.netback_usd_mmbtu)
+    assert values == sorted(values, reverse=True)
+    assert frame.attrs["quantity"] == "economic profit from disposal, $/MMBtu"
+
+
+def test_the_gulf_coast_earns_more_than_the_desert_southwest():
+    """9.570 Bcf/d of Gulf Coast capacity against 3.399 to the Desert
+    Southwest, and the Gulf Coast destination prices higher. If this ever
+    inverted, the stack would fill the small route first and the dual would
+    be wrong in every tight month."""
+    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL).set_index("route")
+    assert (
+        frame.at["gulf_coast", "netback_usd_mmbtu"]
+        > frame.at["desert_southwest", "netback_usd_mmbtu"]
+    )
+
+
+def test_flaring_earns_less_than_any_pipe_and_more_than_shutting_in():
+    """The two rungs below the pipes, in the only order they can be in. A
+    producer flares rather than shuts in because flaring forgoes the gas
+    revenue and keeps the oil; shutting in forgoes the oil too, and the oil
+    is worth about fifty times the gas per barrel-equivalent."""
+    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL).set_index("route")
+    pipes = frame.loc[["gulf_coast", "desert_southwest"], "netback_usd_mmbtu"].min()
+    assert frame.at["flare", "netback_usd_mmbtu"] < pipes
+    assert frame.at["shut_in", "netback_usd_mmbtu"] < frame.at["flare", "netback_usd_mmbtu"]
+
+
+def test_the_shut_in_floor_uses_net_revenue_interest():
+    """The operator forgoes their NET share of the oil and stops paying
+    royalty on it, so the loss is scaled by NRI. Working interest gives
+    -$12.93, NRI gives -$9.96, and the worst Waha daily print on record is
+    -$9.52 -- about 40 cents above the NRI floor and three dollars above the
+    working-interest one. The data picks NRI."""
+    assert shut_in_netback(wti_midland=WTI_MIDLAND) == pytest.approx(-9.96, abs=0.15)
+    assert shut_in_netback(wti_midland=WTI_MIDLAND) < -9.52
+
+
+def test_nri_and_the_oil_netback_are_separate_constants():
+    """So they cannot quietly merge into one fudge factor that explains any
+    floor you like."""
+    import ast
+    import inspect
+
+    assert NET_REVENUE_INTEREST == 0.77
+    # The docstring is allowed to mention it -- and should, since a reader
+    # needs to know where the interest went. The CODE may not read it.
+    tree = ast.parse(inspect.getsource(oil_netback).strip())
+    names = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+    assert "NET_REVENUE_INTEREST" not in names
+
+
+def test_the_oil_netback_is_the_stated_form():
+    """`(WTI_Midland - 2.00) * (1 - 0.052) - 0.50`: a flat gathering and
+    quality deduct, then severance, then a variable marketing deduct. At $66
+    that is $60.17, a ratio of 0.912, which sits inside the 96-99% of WTI
+    Cushing that operators report realising -- the two deducts and the
+    Midland differential together."""
+    assert oil_netback(66.0) == pytest.approx(60.172, abs=0.001)
+    assert oil_netback(66.0) / 66.0 == pytest.approx(0.912, abs=0.002)
+
+
+def test_only_the_usage_component_of_the_tariff_enters_the_netback():
+    """The reservation charge is sunk: it is paid whether or not gas flows,
+    so including it would wrongly demote a route that is already paid for.
+    `tariffs.OBJECTIVE_COLUMNS` enforces this upstream and the frame
+    declares it here, so a reader can see the demand charge was left out on
+    purpose rather than forgotten."""
+    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL)
+    assert frame.attrs["tariff_basis"] == "usage + EPC + fuel retention; reservation excluded"
+
+
+def test_the_capacities_sum_to_the_measured_takeaway():
+    """25.254 Bcf/d, measured off the NAGF Origin_Dest survey over 23
+    complete days. The three route capacities must account for all of it:
+    a route left out is gas the stack thinks has nowhere to go."""
+    total = GULF_COAST_BCF_D + DESERT_SOUTHWEST_BCF_D + RESIDUAL_BCF_D
+    assert total == pytest.approx(25.254, abs=0.01)
+
+
+def test_the_residual_route_is_declared_as_fitted_not_observed():
+    """Mexico, Mid-Continent and Other Intrastate are 12.285 Bcf/d, 49% of
+    takeaway, and none of the three has an independent destination price --
+    Mexico settles against Waha itself, and NAGF reports Other Intrastate's
+    destination as `***Unspecified***`. Its netback is fitted from slack
+    months, which is a weaker claim than the other two routes make, and the
+    frame has to say so."""
+    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL).set_index("route")
+    assert frame.at["residual", "basis"] == "fitted"
+    assert frame.at["gulf_coast", "basis"] == "observed"
+
+
+def test_a_derate_is_refused_for_a_route_with_no_maintenance_source():
+    """EPNG and Transwestern publish outage notices and are 4.9 of 25.254
+    Bcf/d. The 9.570 Bcf/d Gulf Coast swing route publishes NOTHING --
+    Whistler and Matterhorn post no notices at all, GCX and PHP post empty
+    pages. Accepting a Gulf Coast derate would be inventing an observation,
+    and inventing it in the direction that makes the model look better in
+    exactly the spring months it currently misses."""
+    with pytest.raises(ValueError, match="no maintenance source"):
+        netbacks(
+            "2026-05",
+            PRICES,
+            wti_midland=WTI_MIDLAND,
+            residual_netback=RESIDUAL,
+            derates={"gulf_coast": 1.0},
+        )
+
+
+def test_a_derate_is_accepted_where_a_source_exists_and_reduces_capacity():
+    frame = netbacks(
+        "2026-05",
+        PRICES,
+        wti_midland=WTI_MIDLAND,
+        residual_netback=RESIDUAL,
+        derates={"desert_southwest": 0.5},
+    ).set_index("route")
+    assert frame.at["desert_southwest", "capacity_bcf_d"] == pytest.approx(
+        DESERT_SOUTHWEST_BCF_D - 0.5
+    )
+
+
+def test_a_derate_cannot_drive_capacity_negative():
+    with pytest.raises(ValueError, match="exceeds"):
+        netbacks(
+            "2026-05",
+            PRICES,
+            wti_midland=WTI_MIDLAND,
+            residual_netback=RESIDUAL,
+            derates={"desert_southwest": 99.0},
+        )
+
+
+def test_the_flare_route_is_capped_at_the_most_ever_observed():
+    """0.3228 Bcf/d, the highest Permian flared-plus-vented month in the RRC
+    summary tables. That is 1.3% of takeaway, and it is a revealed LOWER
+    bound on what is permitted, not a legal ceiling -- Rule 32's actual
+    limit is granted per permit and is not published. Capping at the
+    observed maximum is the conservative reading: it is the cushion between
+    full pipes and shut-in, and it being this thin is why the price falls
+    off a cliff rather than drifting down."""
+    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL).set_index("route")
+    assert frame.at["flare", "capacity_bcf_d"] == pytest.approx(0.3228, abs=0.001)
+    assert frame.at["flare", "capacity_bcf_d"] / 25.254 < 0.02
+
+
+def test_the_shut_in_route_absorbs_whatever_is_left():
+    """A producer can always stop producing, so the last route has no
+    capacity limit. Without it the LP would be infeasible in any month
+    where supply exceeds every other route combined, and an infeasible LP
+    publishes no price at all."""
+    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL).set_index("route")
+    assert frame.at["shut_in", "capacity_bcf_d"] > 25.254
+
+
+def test_a_route_whose_destination_has_no_price_is_dropped_not_zeroed():
+    """A zero destination price would make the route look like the most
+    expensive disposal available and its netback like the cheapest, which
+    is the error that puts a priced rung in the wrong half of the stack."""
+    frame = netbacks(
+        "2026-05", {"gulf_coast": 3.05}, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL
+    )
+    assert "desert_southwest" not in set(frame.route)
+    assert "unpriced" in " ".join(frame.attrs["dropped"]).lower()
+
+
+def test_available_capacity_refuses_a_route_it_does_not_know():
+    with pytest.raises(ValueError, match="unknown route"):
+        available_capacity("2026-05", derates={"not_a_route": 0.1})
+
+
+def test_the_residual_netback_has_no_default():
+    """49% of takeaway has no observable destination price. A default here
+    would be the same defect as the flat 1.8 Bcf/d of local demand that
+    `waha_price` carried for its whole life: a number nobody measured,
+    sitting in the middle of the model, impossible to see from the outside."""
+    import inspect
+
+    parameter = inspect.signature(netbacks).parameters["residual_netback"]
+    assert parameter.default is inspect.Parameter.empty
+
+
+def test_a_residual_netback_above_the_priced_pipes_is_refused():
+    """If the fit ever says the unpriced 49% earns MORE than the Gulf Coast,
+    the stack's whole structure is wrong -- gas would be leaving by the route
+    nobody can price in preference to the one everybody can. That is a
+    finding to report, not an ordering to silently accept."""
+    with pytest.raises(ValueError, match="above"):
+        netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=99.0)
+
+
+def test_the_residual_netback_is_fitted_from_months_that_did_not_bind():
+    """A month with zero negative daily prints is the observable signature
+    of capacity not binding. In such a month the marginal route IS the
+    residual -- Gulf Coast and Desert Southwest together are 12.97 Bcf/d
+    against roughly 21 of egress, so the residual is always partly in use
+    and is what the last Mcf clears against. The Waha price in those months
+    therefore measures the residual netback directly.
+
+    This is the model's weakest link and the frame says so: the normal-month
+    level is fitted to normal-month prices, so the model earns its keep on
+    the TIGHT months, where the cliff structure does the work."""
+    import pandas as pd
+
+    panel = pd.DataFrame(
+        {
+            "month": pd.PeriodIndex(
+                ["2025-06", "2025-07", "2025-08", "2026-03", "2026-04"], freq="M"
+            ),
+            # Three slack months, two that bound solidly.
+            "share": [0.0, 0.0, 0.0, 1.0, 1.0],
+            "price": [1.54, 1.39, 0.77, -3.30, -5.71],
+        }
+    )
+    fitted = stack.fit_residual_netback(panel)
+    assert fitted == pytest.approx(1.39, abs=0.01)
+    assert stack.fit_residual_netback.__doc__ is not None
+
+
+def test_a_panel_with_no_slack_month_cannot_fit_the_residual():
+    """Every month binding means the residual was never marginal, so the
+    panel contains no observation of what it earns. Returning a number
+    anyway would be inventing the 49% of takeaway nobody can price."""
+    import pandas as pd
+
+    panel = pd.DataFrame(
+        {
+            "month": pd.PeriodIndex(["2026-03", "2026-04"], freq="M"),
+            "share": [1.0, 1.0],
+            "price": [-3.30, -5.71],
+        }
+    )
+    with pytest.raises(ValueError, match="no slack month"):
+        stack.fit_residual_netback(panel)
