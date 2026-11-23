@@ -1,0 +1,214 @@
+"""Nine scenarios, each priced from its own published quantities.
+
+The defect that motivated this whole component: `waha_price` separated four
+of its nine scenarios by two constants lifted from a fixture, +/-0.80 Bcf/d
+of production and +/-0.35 of demand, so four of the nine published prices
+were exactly as wide as two numbers nobody had estimated. Here the
+high_production price is solved from the supply component's own
+high_production path, and nothing in this module may shift a quantity.
+"""
+
+import datetime
+import sys
+from pathlib import Path
+
+import pytest
+
+SRC = Path(__file__).resolve().parents[1] / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+PRICING = Path(__file__).resolve().parents[3] / "pricing"
+if str(PRICING) not in sys.path:
+    sys.path.insert(0, str(PRICING))
+
+import publish  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def frame():
+    return publish.scenario_frame()
+
+
+def test_each_scenario_enters_the_lp_with_its_own_quantities(frame):
+    """The defect this component exists to remove. high_production must
+    enter the LP as the supply component's own high_production path, not as
+    base shifted by a constant."""
+    wide = frame.pivot_table(index="scenario", columns="period", values="must_leave")
+    month = wide.columns[0]
+    assert wide.at["high_production", month] > wide.at["base", month]
+    assert wide.at["low_production", month] < wide.at["high_production", month]
+    assert wide[month].nunique() > 1
+
+
+def test_the_published_fan_has_zero_width_because_the_stack_is_a_step(frame):
+    """THE CENTRAL FINDING ABOUT THIS COMPONENT, pinned so it cannot be
+    discovered by surprise downstream.
+
+    The dual of an LP over five fixed-capacity routes is a STEP function of
+    how much gas has to leave. Inside a step it is exactly constant. The
+    nine scenarios' quantities span 21.0 to 23.1 Bcf/d, and every one of
+    them lands inside the residual route's 12.285 Bcf/d step, so all nine
+    publish the IDENTICAL price -- a fan of width $0.0000 in every month.
+
+    This is not a bug in the arithmetic and it is not fixed by scaling
+    anything. It is what a coarse disposal stack does, and it cuts both
+    ways: it is exactly why the model can produce the cliff that
+    `waha_price` could not, and it is why it has no gradient at all with
+    respect to quantity until a boundary is crossed. Making it produce a
+    band would mean either finer routes or a distribution over capacity,
+    and both are modelling decisions this plan did not authorise.
+
+    The plan expected the fan to be NARROWER than waha_price's $3.82. It is
+    zero."""
+    prices = frame.pivot_table(index="scenario", columns="period", values="value")
+    widths = (prices.max() - prices.min()).round(6)
+    assert (widths == 0.0).all(), widths.to_dict()
+    assert frame.attrs["fan_width_usd"] == 0.0
+
+
+def test_the_zero_width_is_declared_in_the_summary_not_only_in_a_test():
+    """A consumer reading nine identical numbers deserves to be told why
+    from the output, not from the test suite."""
+    body = publish.summary()
+    text = " ".join(str(v) for v in body["limits"])
+    assert "step" in text.lower()
+    assert "zero" in text.lower() or "0.0000" in text
+
+
+def test_more_gas_leaving_the_basin_never_raises_the_price(frame):
+    """The mechanism, as a monotonicity. More gas chasing the same routes
+    reaches further down the stack, and the marginal route earns less. If
+    this ever inverted, the stack would be sorted the wrong way."""
+    must = frame.pivot_table(index="scenario", columns="period", values="must_leave")
+    value = frame.pivot_table(index="scenario", columns="period", values="value")
+    for month in must.columns:
+        if must.at["high_production", month] > must.at["base", month]:
+            assert value.at["high_production", month] <= value.at["base", month] + 1e-9
+
+
+def test_warm_sends_more_gas_out_in_the_heating_months(frame):
+    """Warm means less gas burned heating buildings in the basin, so MORE
+    of it has to leave. The sign flips by late spring, when the binding
+    weather sensitivity becomes cooling load -- the demand component gets
+    that right and a model that imposed one sign all year would have the
+    weather view backwards for a third of the year."""
+    must = frame.pivot_table(index="scenario", columns="period", values="must_leave")
+    heating = [m for m in must.columns if m.endswith(("-11", "-12", "-01", "-02", "-03"))]
+    # Four, not five: 2026-11 is dropped for having no forward price.
+    assert len(heating) >= 4
+    for month in heating:
+        assert must.at["warm", month] > must.at["cold", month], month
+
+
+def test_the_fan_width_is_inherited_not_invented(frame):
+    """`waha_price` drew its band from a fitted Beta over binding days plus
+    two fixture constants. This one's spread is whatever the components
+    disagree by, carried through the LP, with no distributional assumption
+    anywhere -- which on the current stack comes out at zero. See
+    `test_the_published_fan_has_zero_width_because_the_stack_is_a_step`."""
+    assert frame.attrs["spread_source"] == "component_scenarios"
+    assert "no distributional assumption" in frame.attrs["spread_note"].lower()
+
+
+def test_the_month_with_no_forward_price_is_dropped_not_floored(frame):
+    """2026-11 is the current month: its Henry Hub contract has already
+    settled, so it is not on the forward strip. Every destination here is a
+    basis to Henry Hub, so without it both priced routes drop AND the
+    residual drops with them -- its netback is a spread to the Gulf Coast
+    price -- leaving flaring and shut-in against 22.2 Bcf/d of gas. It
+    printed -$9.96, the shut-in floor, and read as the tightest month in the
+    strip when it was a missing input. Dropped and named now."""
+    assert "2026-11" in frame.attrs["months_without_a_forward_price"]
+    assert "2026-11" not in set(frame.period)
+
+
+def test_every_contract_scenario_is_published(frame):
+    """All nine, because a consumer reading eight finds a gap and a
+    consumer reading a repeated base reads a view of nil rather than no
+    view at all."""
+    import contract
+
+    assert set(frame.scenario) == set(contract.SCENARIOS)
+
+
+def test_the_contract_validates_and_the_vintage_is_the_input_date(frame):
+    """`source_vintage` is when the INPUTS were published, never the run
+    date. Setting it to the run date is what nullified
+    `contract.require_fresh` in this project once already: a stale input
+    looks fresh forever if the component stamps today's date on it."""
+    import contract
+
+    rows = publish.to_contract(
+        frame, datetime.date(2026, 11, 22), datetime.date(2026, 11, 11)
+    )
+    contract.validate(rows, "WahaNetback")
+    assert set(rows.source_vintage) == {"2026-11-11"}
+    assert set(rows.issued_at) == {"2026-11-22"}
+
+
+def test_the_published_price_carries_the_route_that_set_it(frame):
+    """A price with no marginal route is a number; a price that names the
+    route is a claim a reader can check against the pipe."""
+    assert frame.marginal_route.notna().all()
+    assert set(frame.marginal_route) <= {
+        "gulf_coast",
+        "desert_southwest",
+        "residual",
+        "flare",
+        "shut_in",
+    }
+
+
+def test_a_degenerate_month_is_flagged_in_the_published_method(frame):
+    """Where the answer sits on a capacity boundary the dual is ambiguous
+    by a dollar or more. If any month is on the edge, its method string has
+    to say so rather than letting a reader trade a knife edge unknowingly."""
+    edge = frame[frame.degenerate]
+    for note in edge.method:
+        assert "boundary" in note.lower()
+
+
+def test_the_implied_capacity_diagnostic_never_feeds_the_forecast():
+    """It is a reported MEASUREMENT, not an input. If it fed the forecast
+    the model would be fitting itself to the answer -- and the answer it
+    would fit to is the one quantity nobody publishes."""
+    body = publish.summary()
+    assert "implied_available_capacity" in body
+    assert body["implied_capacity_is_an_input"] is False
+
+
+def test_the_implied_capacity_says_what_the_gulf_coast_must_have_been():
+    """The only read available on the 9.570 Bcf/d of takeaway with no public
+    maintenance source: invert the stack and ask what capacity would have
+    made the dual match the printed price.
+
+    2025-03 rather than 2026-04 because of the Henry Hub gap -- see the
+    refusal test below. 2025-03 printed +$0.072 with 52% of its days
+    negative, so it is a month where something was binding."""
+    implied = publish.implied_available_capacity("2025-03", observed_index=0.072)
+    assert implied["route"] == "gulf_coast"
+    assert implied["is_an_input"] is False
+    assert implied["must_leave_source"] == "observed balance"
+    assert implied["bcf_d"] <= publish.stack.GULF_COAST_BCF_D
+
+
+def test_the_diagnostic_refuses_a_month_it_cannot_price():
+    """Spring 2026 is the window this diagnostic exists for -- 2026-04
+    printed -$5.71 and nobody can say whether a Gulf Coast outage caused it
+    -- and it is inside the Henry Hub gap, so there is no destination price
+    to invert against.
+
+    Returning nameplate capacity would read as "no outage was needed to
+    explain this price", which is the opposite of what a missing input
+    means. It refuses and names the pull that would fix it."""
+    with pytest.raises(ValueError, match="Henry Hub"):
+        publish.implied_available_capacity("2026-04", observed_index=-5.71)
+
+
+def test_the_summary_names_the_limits_rather_than_only_the_result():
+    body = publish.summary()
+    text = " ".join(str(v) for v in body.get("limits", []))
+    assert "19" in text or "4.9" in text
+    assert "gulf coast" in text.lower()
+    assert "fitted" in text.lower()
+    assert body["validated"] is False

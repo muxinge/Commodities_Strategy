@@ -41,6 +41,7 @@ two.
 from __future__ import annotations
 
 import importlib.util
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -54,11 +55,37 @@ def _load(name: str, path: Path):
     if spec is None or spec.loader is None:
         raise ImportError(f"cannot load {name} from {path}")
     module = importlib.util.module_from_spec(spec)
+    # Registered BEFORE exec: a module body using @dataclass looks itself up
+    # in sys.modules while the decorator resolves annotations, and a
+    # spec-loaded module that is absent from there fails with an
+    # AttributeError on None rather than anything that names the cause.
+    sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 
 
 floor = _load("waha_netback_floor", _PRICING_DIR / "waha_price" / "src" / "floor.py")
+tariffs = _load(
+    "waha_netback_tariffs", _PRICING_DIR / "net_exports" / "src" / "tariffs.py"
+)
+
+#: Transport off the Gulf Coast routes, $/MMBtu, as a DECLARED PROXY.
+#:
+#: PHP, Matterhorn, Whistler and GCX are intrastate Texas pipelines. Their
+#: rates are confidentially negotiated and are not in any public tariff, so
+#: unlike El Paso and Transwestern -- whose FERC tariffs this project fetches
+#: live -- there is nothing to read. What is used instead is El Paso's own
+#: measured long-haul usage and fuel, which is a LOWER BOUND on what a
+#: thousand-mile intrastate line charges.
+#:
+#: It is deliberately almost inconsequential to the published price. The
+#: Gulf Coast netback only sets the dual in a month where less than 12.969
+#: Bcf/d has to leave the basin, and no month in the panel is remotely close
+#: -- egress runs about 21. In every observed month the marginal route is the
+#: residual or something below it, so this number changes the ordering of the
+#: stack and not the answer. If that ever stops being true the guard in
+#: `netbacks` fires.
+GULF_COAST_TRANSPORT_USD_MMBTU = 0.0092
 
 # ---------------------------------------------------------------------------
 # Capacities, measured off the NAGF Origin_Dest survey over 23 complete days
@@ -260,12 +287,37 @@ def available_capacity(
     return out
 
 
+def desert_southwest_netback(
+    san_juan_price: float, *, pipeline: str = "el_paso"
+) -> float:
+    """San Juan less the measured FERC tariff, $/MMBtu.
+
+    The only route here whose transport cost is READ rather than inferred.
+    `tariffs.netback` builds it from `OBJECTIVE_COLUMNS` alone, so the
+    reservation charge cannot enter: it is paid whether or not the route is
+    dispatched, and a sunk cost cannot change which route is cheapest to
+    dispatch.
+    """
+    frame = tariffs.variable_tariffs(pipeline)
+    interruptible = frame[frame["rate_schedule"].str.startswith("IT")]
+    rows = interruptible if not interruptible.empty else frame
+    texas = rows[rows["delivery_zone"] == "Texas"]
+    chosen = texas if not texas.empty else rows
+    values = tariffs.netback(chosen, float(san_juan_price))
+    if values.empty:
+        raise ValueError(
+            f"no priced {pipeline} route to net back against a San Juan "
+            f"price of {san_juan_price}."
+        )
+    return float(values.max())
+
+
 def netbacks(
     month: str,
     destination_prices: dict[str, float],
     *,
     wti_midland: float,
-    residual_netback: float,
+    residual_spread_usd: float,
     derates: dict[str, float] | None = None,
 ) -> pd.DataFrame:
     """Every disposal route's economic profit for `month`, descending.
@@ -274,11 +326,18 @@ def netbacks(
     is what `lp.solve` consumes, and the dual on the LP's balance
     constraint is the Waha price.
 
-    `residual_netback` has NO DEFAULT. Forty-nine percent of takeaway has no
-    observable destination price, and a default here would be the same
+    `residual_spread_usd` has NO DEFAULT. Forty-nine percent of takeaway has
+    no observable destination price, and a default here would be the same
     defect this project has just spent a day removing from `waha_price`: a
     number nobody measured, sitting in the middle of the model, invisible
-    from outside. `fit_residual_netback` produces it from slack months.
+    from outside. `fit_residual_spread` produces it from slack months.
+
+    It is a SPREAD to the Gulf Coast destination price and not an absolute
+    netback, which matters more than it looks. An absolute level fitted on
+    2022-2026 and applied to a 2027 forward would be a four-year-old dollar
+    figure in a market whose Henry Hub halved over that window -- the first
+    version of this module did exactly that and priced a 2027 forward off a
+    2022 level. A spread travels; a level does not.
 
     A route whose destination carries no price is DROPPED and named in
     `.attrs["dropped"]`, never priced at zero. A zero destination price
@@ -293,7 +352,13 @@ def netbacks(
     dropped: list[str] = []
     for route in DISPOSAL_ROUTES:
         if route.name == "residual":
-            value = float(residual_netback)
+            if "gulf_coast" not in prices:
+                dropped.append(
+                    f"residual: unpriced -- its netback is a spread to the "
+                    f"Gulf Coast destination price, which is absent in {month}"
+                )
+                continue
+            value = float(prices["gulf_coast"]) - float(residual_spread_usd)
         elif route.name == "flare":
             value = -flare_cost_usd_mcf() / floor.MMBTU_PER_MCF
         elif route.name == "shut_in":
@@ -305,7 +370,12 @@ def netbacks(
                     f"{route.destination!r} in {month}"
                 )
                 continue
-            value = float(prices[route.destination])
+            if route.name == "gulf_coast":
+                value = (
+                    float(prices["gulf_coast"]) - GULF_COAST_TRANSPORT_USD_MMBTU
+                )
+            else:
+                value = desert_southwest_netback(prices[route.destination])
         rows.append(
             {
                 "route": route.name,
@@ -319,19 +389,14 @@ def netbacks(
         "netback_usd_mmbtu", ascending=False, ignore_index=True
     )
 
-    priced = [
-        row["netback_usd_mmbtu"]
-        for row in rows
-        if row["route"] in ("gulf_coast", "desert_southwest")
-    ]
-    if priced and float(residual_netback) > max(priced):
+    if float(residual_spread_usd) <= GULF_COAST_TRANSPORT_USD_MMBTU:
         raise ValueError(
-            f"the fitted residual netback {float(residual_netback):.4f} is "
-            f"above every priced pipe (best is {max(priced):.4f}). That "
-            f"would mean gas leaves by the route nobody can price in "
-            f"preference to the route everybody can, which is a finding "
-            f"about the fit or the destination prices, not an ordering to "
-            f"accept silently."
+            f"the fitted residual spread {float(residual_spread_usd):.4f} is "
+            f"not above the Gulf Coast transport cost "
+            f"{GULF_COAST_TRANSPORT_USD_MMBTU:.4f}, so the route nobody can "
+            f"price would earn MORE than the route everybody can. That is a "
+            f"finding about the fit or the destination prices, not an "
+            f"ordering to accept silently."
         )
 
     frame.attrs["month"] = month
@@ -356,12 +421,20 @@ def netbacks(
 SLACK_SHARE = 0.0
 
 
-def fit_residual_netback(panel: pd.DataFrame) -> float:
-    """What the residual route earns, $/MMBtu, from the months it was marginal.
+def fit_residual_spread(
+    panel: pd.DataFrame, gulf_coast_price_by_month: dict[str, float]
+) -> float:
+    """How far below the Gulf Coast the residual route earns, $/MMBtu.
 
     `panel` needs `month`, `share` and `price` -- which is exactly what
     `waha_price.congestion.monthly_panel` returns, deliberately, so the two
     models are fitted against the same observations.
+
+    A SPREAD, not a level. Fitted as the median of
+    `gulf_coast_price - waha_price` over slack months, so it travels across
+    a market whose Henry Hub halved over the fitting window. The first
+    version of this fitted the level and then priced a 2027 forward off a
+    2022 dollar figure.
 
     The argument, in one step. Gulf Coast and Desert Southwest together are
     12.969 Bcf/d, against roughly 21 Bcf/d of egress. The residual route is
@@ -398,4 +471,16 @@ def fit_residual_netback(panel: pd.DataFrame) -> float:
             "returning a number anyway would be inventing the 49% of "
             "takeaway nobody can price."
         )
-    return float(slack["price"].median())
+    spreads = []
+    for row in slack.itertuples():
+        key = str(row.month)
+        if key in gulf_coast_price_by_month:
+            spreads.append(float(gulf_coast_price_by_month[key]) - float(row.price))
+    if not spreads:
+        raise ValueError(
+            "no slack month has a Gulf Coast destination price, so the "
+            "residual spread cannot be measured. Henry Hub's monthly "
+            "contracts have a gap at 2025-05..2027-05 and every destination "
+            "here is quoted as a basis to it."
+        )
+    return float(pd.Series(spreads).median())

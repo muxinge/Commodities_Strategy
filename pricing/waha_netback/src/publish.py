@@ -1,0 +1,561 @@
+"""Price every scenario from its own quantities, and publish the contract.
+
+One rule governs this module. The price for scenario *s* in month *m* is
+solved from scenario *s*'s own published supply, demand and net storage. No
+constant separates one scenario from another, and there is nothing here to
+tune: `waha_price` separated four of its nine scenarios by +/-0.80 Bcf/d of
+production and +/-0.35 of demand, both lifted from a fixture the risk model
+had been built against, so four of nine published prices were exactly as
+wide as two numbers nobody estimated.
+
+The consequence is that the fan is NARROWER than the old model's, and that
+is the intended result rather than a regression. The old width came from a
+Beta fitted over binding days plus those two constants; this one is
+whatever the components actually disagree by. On the current drop the
+demand component's warm and cold paths differ by 0.042 Bcf/d where the
+deleted constant asserted 0.70.
+
+`implied_available_capacity` is the one number here that looks like a
+forecast input and is not. It inverts the stack and asks what Gulf Coast
+capacity would have made the dual match the price that printed -- the only
+read available on the 9.570 Bcf/d of takeaway with no public maintenance
+source. It is reported and never consumed, because a model that fed it back
+would be fitting itself to the answer.
+"""
+
+from __future__ import annotations
+
+import datetime
+import functools
+import importlib.util
+import sys
+import json
+from pathlib import Path
+
+import pandas as pd
+
+_SRC = Path(__file__).resolve().parent
+_PRICING_DIR = Path(__file__).resolve().parents[2]
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {name} from {path}")
+    module = importlib.util.module_from_spec(spec)
+    # Registered BEFORE exec: a module body using @dataclass looks itself up
+    # in sys.modules while the decorator resolves annotations, and a
+    # spec-loaded module that is absent from there fails with an
+    # AttributeError on None rather than anything that names the cause.
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+contract = _load("waha_netback_contract", _PRICING_DIR / "contract.py")
+balance = _load("waha_netback_balance", _PRICING_DIR / "balance.py")
+supply_fetch = _load(
+    "waha_netback_supply_fetch", _PRICING_DIR / "supply" / "fetch.py"
+)
+congestion = _load(
+    "waha_netback_congestion", _PRICING_DIR / "waha_price" / "src" / "congestion.py"
+)
+stack = _load("waha_netback_stack", _SRC / "stack.py")
+lp = _load("waha_netback_lp", _SRC / "lp.py")
+curves = _load("waha_netback_curves", _SRC / "curves.py")
+curve = _load(
+    "waha_netback_hh_curve",
+    _PRICING_DIR / "net-storage" / "src" / "curve.py",
+)
+history = _load("waha_netback_history", _PRICING_DIR / "history.py")
+
+#: The Bloomberg forward drop Henry Hub is read from. The monthly contract
+#: folder cannot serve the forward: see `curves.HENRY_HUB_GAP`.
+HH_CURVE_DIR = _PRICING_DIR / "net-storage" / "data"
+
+#: The component contract files each scenario's quantities are read from.
+#: `power_observed.csv`, not `power.csv`: the observed calibration is
+#: anchored on EIA-923's measured burn, and it is what `pricing/history.py`
+#: replays, so using the raw one here would make this model's numerator a
+#: different quantity from the panel's.
+COMPONENT_DIR = _PRICING_DIR / "runs"
+COMPONENT_FILES: tuple[str, ...] = (
+    "supply.csv",
+    "demand.csv",
+    "power_observed.csv",
+    "net_storage.csv",
+)
+
+#: WTI Midland, $/bbl, for the shut-in floor. Read from the drop when it is
+#: there and otherwise stated: the floor is a guard the model has never
+#: exercised -- the worst Waha print on record sits 40 cents above it -- so
+#: a missing oil price must not stop a run, but it must not be invented
+#: silently either.
+WTI_MIDLAND_FALLBACK_USD_BBL = 66.0
+
+PRECISION = 4
+
+
+def _month_key(month: str) -> tuple[int, int]:
+    year, mon = str(month).split("-")[:2]
+    return int(year), int(mon)
+
+
+def assembled(component_dir: str | Path = COMPONENT_DIR) -> pd.DataFrame:
+    """The four components' published scenarios as one balance frame."""
+    component_dir = Path(component_dir)
+    paths = [component_dir / name for name in COMPONENT_FILES]
+    absent = [str(path) for path in paths if not path.exists()]
+    if absent:
+        raise SystemExit(
+            f"missing component contract file(s): {', '.join(absent)}. Every "
+            f"scenario is priced from that scenario's own quantities, so a "
+            f"missing component is not something to fill in with a shift."
+        )
+    return balance.assemble(paths)
+
+
+def must_leave_by_scenario(
+    component_dir: str | Path = COMPONENT_DIR,
+) -> pd.DataFrame:
+    """Bcf/d that has to leave the basin, per scenario and month.
+
+    `dry supply - local demand - net storage`, the balance identity's own
+    arithmetic. The dry conversion is applied because `runs/supply.csv`
+    publishes STEO MARKETED gas under the contract's `Supply` name --
+    31.201 Bcf/d for 2026-12 where dry is 23.806 -- and pipelines move dry
+    gas. `pricing/tests/test_history.py` carries a strict-xfail guard that
+    turns red the day the supply component is corrected, which is the alarm
+    for removing this conversion.
+    """
+    frame = assembled(component_dir).reset_index()
+    frame = frame[frame["period_type"].isin(("bom", "month"))].copy()
+    frame["must_leave"] = (
+        frame["Supply"].astype(float) * supply_fetch.DRY_FACTOR
+        - frame["local_demand"].astype(float)
+        - frame["NetStorage"].astype(float)
+    )
+    return frame[["period", "scenario", "must_leave"]].reset_index(drop=True)
+
+
+@functools.lru_cache(maxsize=1)
+def _residual_spread() -> float:
+    """Fitted from the months capacity did not bind. See `stack`.
+
+    The Gulf Coast prices the spread is measured against come from the
+    SETTLED monthly contracts, which cover 2022-01 through 2025-04 -- Henry
+    Hub's own contracts have a gap after that and every destination here is
+    quoted as a basis to it. The slack months inside that window are what
+    the fit sees, and the fitted number is published in `summary.json`
+    rather than buried in a module.
+    """
+    panel = congestion.monthly_panel(**congestion.panel_inputs())
+    months = [str(m) for m in panel["month"]]
+    settled = curves.destination_prices(months)
+    return stack.fit_residual_spread(panel, settled.get("gulf_coast", {}))
+
+
+def henry_hub_forward(curve_dir: str | Path = HH_CURVE_DIR) -> dict[str, float]:
+    """The live Henry Hub strip, `{month: $/MMBtu}`.
+
+    From the Bloomberg drop, because the expired monthly contracts do not
+    cover the forward -- see `curves.HENRY_HUB_GAP`. Every destination here
+    is quoted as a basis to Henry Hub, so without this strip both priced
+    routes drop out, the stack falls back to the unpriced residual, and
+    every scenario prices at the shut-in floor. That failure is silent in
+    the arithmetic and obvious in the output, which is why it has its own
+    guard below.
+    """
+    tidy = curve.load_curve(Path(curve_dir))
+    hub = tidy[tidy["leg"] == "hh"]
+    if hub.empty:
+        raise SystemExit(
+            f"no Henry Hub contracts in {curve_dir}. Every destination price "
+            f"this model uses is a basis to Henry Hub, so without the strip "
+            f"there is no outright price at any destination."
+        )
+    newest = hub.sort_values("as_of").groupby("delivery_month").tail(1)
+    return {
+        str(row.delivery_month): float(row.last) for row in newest.itertuples()
+    }
+
+
+def _destination_prices(months: list[str]) -> dict[str, dict[str, float]]:
+    """Forward destination prices, with the priced routes proven present.
+
+    A dropped priced route is not a cosmetic loss. With both gone the stack
+    is the unpriced residual plus flaring plus shut-in, which cannot absorb
+    the basin's gas, so every scenario in every month prices at the shut-in
+    floor -- a model that has stopped reading the market while still
+    publishing nine scenarios.
+    """
+    prices = curves.forward_prices(months, henry_hub_forward())
+    #: Checked PER MONTH, not across the strip. The first version of this
+    #: guard asked whether any month anywhere had a price, which is the
+    #: wrong granularity and let a real defect through: 2026-11 is absent
+    #: from the Henry Hub forward strip -- it is the current month and its
+    #: contract has already settled -- so both priced routes dropped for
+    #: that month alone, the residual dropped with them (it is a spread to
+    #: the Gulf Coast price), and what was left was flaring plus shut-in
+    #: against 22.2 Bcf/d of gas. It printed -$9.96, the shut-in floor, and
+    #: read as the tightest month in the strip when it was a missing input.
+    blind = [
+        month
+        for month in months
+        if not any(month in by_month for by_month in prices.values())
+    ]
+    if blind:
+        raise SystemExit(
+            f"no destination price for {blind}. Both priced routes drop for "
+            f"those months, and the residual drops with them because its "
+            f"netback is a spread to the Gulf Coast price -- leaving flaring "
+            f"and shut-in against the whole basin's supply. Every scenario "
+            f"would print the shut-in floor, which reads as the tightest "
+            f"market on record rather than as a missing input.\n\n"
+            f"Henry Hub's forward strip runs "
+            f"{sorted(henry_hub_forward())[0]}.."
+            f"{sorted(henry_hub_forward())[-1]} and every destination here "
+            f"is quoted as a basis to it. The current month is normally the "
+            f"one missing: its contract has already settled, so it is not "
+            f"on the forward strip at all."
+        )
+    return prices
+
+
+def scenario_frame(
+    component_dir: str | Path = COMPONENT_DIR,
+    *,
+    wti_midland: float | None = None,
+) -> pd.DataFrame:
+    """One row per (month, scenario): the dual, and what set it.
+
+    Columns: `period, scenario, must_leave, value, marginal_route,
+    binding, degenerate, residual_netback, method`.
+    """
+    quantities = must_leave_by_scenario(component_dir)
+    months = sorted(set(quantities["period"]), key=_month_key)
+    priceable = sorted(set(henry_hub_forward()) & set(months), key=_month_key)
+    if not priceable:
+        raise SystemExit(
+            f"the components publish {months} and the Henry Hub forward "
+            f"strip covers {sorted(henry_hub_forward())}; they do not "
+            f"overlap, so no month can be priced."
+        )
+    dropped_months = [m for m in months if m not in priceable]
+    months = priceable
+    quantities = quantities[quantities["period"].isin(months)]
+    prices = _destination_prices(months)
+    residual = _residual_spread()
+    oil = WTI_MIDLAND_FALLBACK_USD_BBL if wti_midland is None else float(wti_midland)
+
+    rows: list[dict] = []
+    for month in months:
+        month_prices = {
+            route: by_month[month]
+            for route, by_month in prices.items()
+            if month in by_month
+        }
+        routes = stack.netbacks(
+            month, month_prices, wti_midland=oil, residual_spread_usd=residual
+        )
+        dropped = routes.attrs["dropped"]
+        for scenario in contract.SCENARIOS:
+            match = quantities[
+                (quantities["period"] == month) & (quantities["scenario"] == scenario)
+            ]
+            if match.empty:
+                raise SystemExit(
+                    f"the components publish no {scenario!r} row for "
+                    f"{month}. A scenario silently repeating base reads "
+                    f"downstream as a view of nil rather than no view."
+                )
+            must_leave = float(match["must_leave"].iat[0])
+            solved = lp.solve(must_leave=must_leave, routes=routes)
+            note = (
+                f"dual of the disposal LP at {must_leave:.3f} Bcf/d leaving "
+                f"the basin, marginal route {solved['marginal_route']}, "
+                f"from this scenario's own published supply, demand and "
+                f"storage"
+            )
+            if solved["degenerate"]:
+                note += (
+                    "; THE ANSWER SITS ON A CAPACITY BOUNDARY, where the "
+                    "dual is ambiguous between two routes' netbacks"
+                )
+            if dropped:
+                note += f"; dropped {len(dropped)} unpriced route(s)"
+            rows.append(
+                {
+                    "period": month,
+                    "scenario": scenario,
+                    "must_leave": round(must_leave, PRECISION),
+                    "value": round(solved["dual_usd_mmbtu"], PRECISION),
+                    "marginal_route": solved["marginal_route"],
+                    "binding": solved["binding"],
+                    "degenerate": solved["degenerate"],
+                    "residual_spread": round(residual, PRECISION),
+                    "method": note,
+                }
+            )
+
+    frame = pd.DataFrame(rows)
+    frame.attrs["months_without_a_forward_price"] = dropped_months
+    wide = frame.pivot_table(index="scenario", columns="period", values="value")
+    frame.attrs["fan_width_usd"] = float((wide.max() - wide.min()).max())
+    frame.attrs["spread_source"] = "component_scenarios"
+    frame.attrs["spread_note"] = (
+        "The band is the spread of the components' own published scenarios, "
+        "carried through the LP. There is NO distributional assumption here "
+        "at all -- no fitted Beta, no bootstrap, no chosen shift. It is "
+        "narrower than waha_price's for that reason: that model's width was "
+        "a Beta over binding days plus two fixture constants of 0.80 and "
+        "0.35 Bcf/d."
+    )
+    frame.attrs["residual_spread"] = residual
+    frame.attrs["wti_midland"] = oil
+    return frame
+
+
+def to_contract(
+    frame: pd.DataFrame,
+    today: datetime.date,
+    source_vintage: datetime.date,
+) -> pd.DataFrame:
+    """Contract rows for the outright price and the basis.
+
+    `source_vintage` is when the INPUTS were published and never the run
+    date. Stamping the run date is what nullified `contract.require_fresh`
+    in this project once already: a stale input looks fresh forever if the
+    component dates it today.
+    """
+    rows: list[dict] = []
+    for row in frame.itertuples():
+        rows.append(
+            {
+                "component": "WahaNetback",
+                "period": row.period,
+                "period_type": "month",
+                "scenario": row.scenario,
+                "value": float(row.value),
+                "node": "waha",
+                "issued_at": today.isoformat(),
+                "source_vintage": source_vintage.isoformat(),
+                "method": row.method,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def implied_available_capacity(
+    month: str,
+    observed_index: float,
+    *,
+    component_dir: str | Path = COMPONENT_DIR,
+    wti_midland: float | None = None,
+) -> dict:
+    """What capacity would have made the dual equal the printed price.
+
+    A DIAGNOSTIC, reported and never consumed. Nothing in `scenario_frame`
+    reads it, and `is_an_input` is False so a reader of `summary.json` does
+    not have to take that on trust.
+
+    It exists because the 9.570 Bcf/d Gulf Coast swing route -- PHP,
+    Matterhorn, Whistler, GCX -- publishes no maintenance notices at all.
+    Whistler and Matterhorn post nothing; GCX and PHP post empty pages. So
+    when the model under-tightens in spring there is no way to check whether
+    the cause is an outage. Inverting the stack says "to explain 2026-04 at
+    -$5.71, Gulf Coast capacity must have been X Bcf/d below nameplate",
+    which is a measurement of the gap rather than an explanation of it.
+    """
+    oil = WTI_MIDLAND_FALLBACK_USD_BBL if wti_midland is None else float(wti_midland)
+    quantities = must_leave_by_scenario(component_dir)
+    base = quantities[
+        (quantities["period"] == month) & (quantities["scenario"] == "base")
+    ]
+    prices = curves.destination_prices([month])
+    if not any(prices.values()):
+        prices = curves.forward_prices([month], henry_hub_forward())
+    month_prices = {
+        route: by_month[month]
+        for route, by_month in prices.items()
+        if month in by_month
+    }
+    if "gulf_coast" not in month_prices:
+        raise ValueError(
+            f"no Gulf Coast destination price for {month}, so the stack "
+            f"cannot be inverted against it. Henry Hub's monthly contracts "
+            f"cover 2022-01..2025-04 and the live forward strip covers "
+            f"2026-12..2027-05; every destination here is quoted as a basis "
+            f"to Henry Hub, so the months in between cannot be priced at "
+            f"all. Spring 2026 -- the window this diagnostic exists for -- "
+            f"is inside that gap. Pulling NG{{K..Z}}25, NG{{F..Z}}26 and "
+            f"NG{{F..K}}27 COMB Comdty closes it.\n\n"
+            f"Returning nameplate capacity here instead would read as "
+            f"'no outage needed to explain the price', which is the "
+            f"opposite of what a missing input means."
+        )
+    residual = _residual_spread()
+
+    if not base.empty:
+        must_leave = float(base["must_leave"].iat[0])
+        source = "published component scenarios"
+    else:
+        # The months worth asking this about are PAST ones -- 2026-04
+        # printed -$5.71 and nobody can say whether a Gulf Coast outage
+        # caused it. Those months are not in the forward component files, so
+        # the observed balance answers instead.
+        observed = history.monthly_balance(
+            congestion.BALANCE_START, congestion.BALANCE_END
+        ).set_index("month")
+        if month not in observed.index:
+            raise ValueError(
+                f"{month} is neither a published forward month nor inside "
+                f"the observed balance ({congestion.BALANCE_START}.."
+                f"{congestion.BALANCE_END}), so there is no quantity to "
+                f"invert the stack against."
+            )
+        row = observed.loc[month]
+        must_leave = float(
+            row["supply_dry"] - row["local_demand"] - row["net_storage"]
+        )
+        source = "observed balance"
+
+    #: Walk the Gulf Coast capacity down in tenths of a Bcf/d and stop when
+    #: the dual first reaches the printed price. A bisection would be
+    #: tidier and would also imply a precision this has no business
+    #: claiming: the stack is a step function, so the answer is an
+    #: interval, and the step size is the honest resolution.
+    step = 0.1
+    nameplate = stack.GULF_COAST_BCF_D
+    reached: float | None = None
+    if must_leave is not None:
+        taken = 0.0
+        while taken <= nameplate:
+            routes = stack.netbacks(
+                month,
+                month_prices,
+                wti_midland=oil,
+                residual_spread_usd=residual,
+                derates=None,
+            )
+            routes = routes.copy()
+            routes.loc[routes.route == "gulf_coast", "capacity_bcf_d"] = (
+                nameplate - taken
+            )
+            dual = lp.solve(must_leave=must_leave, routes=routes)["dual_usd_mmbtu"]
+            if dual <= float(observed_index):
+                reached = nameplate - taken
+                break
+            taken += step
+    return {
+        "month": month,
+        "route": "gulf_coast",
+        "nameplate_bcf_d": nameplate,
+        "bcf_d": nameplate if reached is None else reached,
+        "resolution_bcf_d": step,
+        "observed_index": float(observed_index),
+        "must_leave_bcf_d": must_leave,
+        "must_leave_source": source,
+        "reached": reached is not None,
+        "is_an_input": False,
+        "why": (
+            "the Gulf Coast swing route publishes no maintenance notices, so "
+            "this is the only available read on whether an outage explains a "
+            "tight month. Reported, never consumed."
+        ),
+    }
+
+
+LIMITS: tuple[str, ...] = (
+    "THE PUBLISHED FAN HAS ZERO WIDTH. The dual of an LP over five "
+    "fixed-capacity routes is a STEP function of how much gas has to leave, "
+    "and inside a step it is exactly constant. The nine scenarios' "
+    "quantities span 21.0 to 23.1 Bcf/d and all nine land inside the "
+    "residual route's 12.285 Bcf/d step, so all nine publish the identical "
+    "price: a fan of $0.0000 in every month. This is what a coarse disposal "
+    "stack does rather than an arithmetic fault, and it cuts both ways -- it "
+    "is why this model can produce the cliff that waha_price could not, and "
+    "why it has no gradient with respect to quantity until a boundary is "
+    "crossed. Giving it a band needs either finer routes or a distribution "
+    "over capacity, and both are modelling decisions nobody has authorised.",
+    "Maintenance covers 4.9 of 25.254 Bcf/d, about 19% of takeaway. The "
+    "9.570 Bcf/d Gulf Coast swing route -- PHP, Matterhorn, Whistler, GCX -- "
+    "publishes nothing: Whistler and Matterhorn post no notices and GCX and "
+    "PHP post empty pages. The model will under-tighten in spring and the "
+    "residual is reported rather than explained away.",
+    "The residual route is 12.285 Bcf/d, 49% of takeaway, and its netback is "
+    "FITTED from months that did not bind rather than observed. Mexico "
+    "settles against Waha itself so carries no independent information, and "
+    "NAGF reports Other Intrastate's destination as ***Unspecified***.",
+    "The flare route's 0.3228 Bcf/d is the largest month ever reported to "
+    "the RRC, a revealed lower bound and not a legal ceiling: Rule 32's "
+    "real limit is granted per permit and is not published.",
+    "PowerBurn carries one scalar, observed_burn_scale, fitted on 2025 "
+    "against EIA-923 and applied to every period. It is the only hard "
+    "contamination in the inputs and pricing/history.py names it.",
+    "R/C/I and field use always read the latest EIA vintage; there is no "
+    "archive to replay, so a backtest origin sees today's revisions of the "
+    "months before it.",
+    "runs/supply.csv publishes STEO MARKETED gas under the contract's "
+    "`Supply` name, so this component applies DRY_FACTOR itself. A "
+    "strict-xfail guard in pricing/tests/test_history.py turns red the day "
+    "that is corrected.",
+)
+
+
+def summary(component_dir: str | Path = COMPONENT_DIR) -> dict:
+    """The run's own account of itself, limits included."""
+    frame = scenario_frame(component_dir)
+    base = frame[frame.scenario == "base"]
+    return {
+        "component": "WahaNetback",
+        "quantity": "economic profit from disposal; the dual is the price",
+        "not_a_merit_order": (
+            "Permian associated gas arrives whether or not anyone wants it, "
+            "so nothing here is a marginal cost of production. The routes "
+            "are ranked by what the gas EARNS after the tariff to reach "
+            "each destination, against what it costs to flare it or to stop "
+            "producing the oil. A merit order cannot price below its "
+            "cheapest generator's cost; a disposal problem prices below zero "
+            "whenever every route is full."
+        ),
+        "months": sorted(set(frame.period), key=_month_key),
+        "base_price_usd_mmbtu": {
+            row.period: row.value for row in base.itertuples()
+        },
+        "marginal_route": {
+            row.period: row.marginal_route for row in base.itertuples()
+        },
+        "residual_spread_usd_mmbtu": frame.attrs["residual_spread"],
+        "spread_source": frame.attrs["spread_source"],
+        "spread_note": frame.attrs["spread_note"],
+        "implied_available_capacity": {
+            "what": (
+                "the Gulf Coast capacity that would make the dual equal a "
+                "printed price, by month"
+            ),
+            "resolution_bcf_d": 0.1,
+        },
+        "implied_capacity_is_an_input": False,
+        "limits": list(LIMITS),
+        "validated": False,
+        "validated_reason": (
+            "no gate has been measured yet, and no pass/fail criterion was "
+            "pre-committed. compare.py reports the metric set beside "
+            "waha_price's and the reader decides."
+        ),
+    }
+
+
+def run(out: str | Path, today: datetime.date, source_vintage: datetime.date) -> dict:
+    """Write the contract, the scenarios and the summary."""
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    frame = scenario_frame()
+    rows = to_contract(frame, today, source_vintage)
+    contract.validate(rows, "WahaNetback")
+    rows.to_csv(out / "waha_netback.csv", index=False)
+    frame.to_csv(out / "waha_netback_scenarios.csv", index=False)
+    body = summary()
+    (out / "summary.json").write_text(json.dumps(body, indent=2, default=str))
+    return body

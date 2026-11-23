@@ -43,13 +43,16 @@ from stack import (  # noqa: E402
 PRICES = {"gulf_coast": 3.05, "desert_southwest": 2.10}
 WTI_MIDLAND = 66.0
 
-#: What the residual route earns, $/MMBtu. REQUIRED of every caller and
-#: never defaulted: 49% of takeaway has no observable destination price, and
-#: a default here would be the same mistake as the flat local demand this
-#: project just spent a day removing. `fit_residual_netback` produces it from
-#: slack months; this is a test value, chosen to sit below the priced pipes
-#: and above the flare rung.
-RESIDUAL = 1.20
+#: How far BELOW the Gulf Coast destination price the residual route earns,
+#: $/MMBtu. REQUIRED of every caller and never defaulted: 49% of takeaway
+#: has no observable destination price, and a default here would be the same
+#: mistake as the flat local demand this project just spent a day removing.
+#:
+#: A spread and not a level, because a level fitted over 2022-2026 and
+#: applied to a 2027 forward is a four-year-old dollar figure in a market
+#: whose Henry Hub halved. `fit_residual_spread` produces it from slack
+#: months.
+RESIDUAL_SPREAD = 1.85
 
 
 def test_the_routes_sort_by_what_the_gas_earns_not_by_what_it_cost_to_produce():
@@ -58,7 +61,7 @@ def test_the_routes_sort_by_what_the_gas_earns_not_by_what_it_cost_to_produce():
     disposal, descending. Nothing in the sort reads a production cost,
     because the gas is a by-product and its production cost is already sunk
     in the oil well."""
-    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL)
+    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_spread_usd=RESIDUAL_SPREAD)
     values = list(frame.netback_usd_mmbtu)
     assert values == sorted(values, reverse=True)
     assert frame.attrs["quantity"] == "economic profit from disposal, $/MMBtu"
@@ -69,7 +72,7 @@ def test_the_gulf_coast_earns_more_than_the_desert_southwest():
     Southwest, and the Gulf Coast destination prices higher. If this ever
     inverted, the stack would fill the small route first and the dual would
     be wrong in every tight month."""
-    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL).set_index("route")
+    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_spread_usd=RESIDUAL_SPREAD).set_index("route")
     assert (
         frame.at["gulf_coast", "netback_usd_mmbtu"]
         > frame.at["desert_southwest", "netback_usd_mmbtu"]
@@ -81,7 +84,7 @@ def test_flaring_earns_less_than_any_pipe_and_more_than_shutting_in():
     producer flares rather than shuts in because flaring forgoes the gas
     revenue and keeps the oil; shutting in forgoes the oil too, and the oil
     is worth about fifty times the gas per barrel-equivalent."""
-    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL).set_index("route")
+    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_spread_usd=RESIDUAL_SPREAD).set_index("route")
     pipes = frame.loc[["gulf_coast", "desert_southwest"], "netback_usd_mmbtu"].min()
     assert frame.at["flare", "netback_usd_mmbtu"] < pipes
     assert frame.at["shut_in", "netback_usd_mmbtu"] < frame.at["flare", "netback_usd_mmbtu"]
@@ -127,7 +130,7 @@ def test_only_the_usage_component_of_the_tariff_enters_the_netback():
     `tariffs.OBJECTIVE_COLUMNS` enforces this upstream and the frame
     declares it here, so a reader can see the demand charge was left out on
     purpose rather than forgotten."""
-    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL)
+    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_spread_usd=RESIDUAL_SPREAD)
     assert frame.attrs["tariff_basis"] == "usage + EPC + fuel retention; reservation excluded"
 
 
@@ -146,8 +149,11 @@ def test_the_residual_route_is_declared_as_fitted_not_observed():
     destination as `***Unspecified***`. Its netback is fitted from slack
     months, which is a weaker claim than the other two routes make, and the
     frame has to say so."""
-    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL).set_index("route")
+    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_spread_usd=RESIDUAL_SPREAD).set_index("route")
     assert frame.at["residual", "basis"] == "fitted"
+    assert frame.at["residual", "netback_usd_mmbtu"] == pytest.approx(
+        PRICES["gulf_coast"] - RESIDUAL_SPREAD
+    )
     assert frame.at["gulf_coast", "basis"] == "observed"
 
 
@@ -163,7 +169,7 @@ def test_a_derate_is_refused_for_a_route_with_no_maintenance_source():
             "2026-05",
             PRICES,
             wti_midland=WTI_MIDLAND,
-            residual_netback=RESIDUAL,
+            residual_spread_usd=RESIDUAL_SPREAD,
             derates={"gulf_coast": 1.0},
         )
 
@@ -173,7 +179,7 @@ def test_a_derate_is_accepted_where_a_source_exists_and_reduces_capacity():
         "2026-05",
         PRICES,
         wti_midland=WTI_MIDLAND,
-        residual_netback=RESIDUAL,
+        residual_spread_usd=RESIDUAL_SPREAD,
         derates={"desert_southwest": 0.5},
     ).set_index("route")
     assert frame.at["desert_southwest", "capacity_bcf_d"] == pytest.approx(
@@ -187,7 +193,7 @@ def test_a_derate_cannot_drive_capacity_negative():
             "2026-05",
             PRICES,
             wti_midland=WTI_MIDLAND,
-            residual_netback=RESIDUAL,
+            residual_spread_usd=RESIDUAL_SPREAD,
             derates={"desert_southwest": 99.0},
         )
 
@@ -200,7 +206,7 @@ def test_the_flare_route_is_capped_at_the_most_ever_observed():
     observed maximum is the conservative reading: it is the cushion between
     full pipes and shut-in, and it being this thin is why the price falls
     off a cliff rather than drifting down."""
-    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL).set_index("route")
+    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_spread_usd=RESIDUAL_SPREAD).set_index("route")
     assert frame.at["flare", "capacity_bcf_d"] == pytest.approx(0.3228, abs=0.001)
     assert frame.at["flare", "capacity_bcf_d"] / 25.254 < 0.02
 
@@ -210,7 +216,7 @@ def test_the_shut_in_route_absorbs_whatever_is_left():
     capacity limit. Without it the LP would be infeasible in any month
     where supply exceeds every other route combined, and an infeasible LP
     publishes no price at all."""
-    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL).set_index("route")
+    frame = netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_spread_usd=RESIDUAL_SPREAD).set_index("route")
     assert frame.at["shut_in", "capacity_bcf_d"] > 25.254
 
 
@@ -219,7 +225,7 @@ def test_a_route_whose_destination_has_no_price_is_dropped_not_zeroed():
     expensive disposal available and its netback like the cheapest, which
     is the error that puts a priced rung in the wrong half of the stack."""
     frame = netbacks(
-        "2026-05", {"gulf_coast": 3.05}, wti_midland=WTI_MIDLAND, residual_netback=RESIDUAL
+        "2026-05", {"gulf_coast": 3.05}, wti_midland=WTI_MIDLAND, residual_spread_usd=RESIDUAL_SPREAD
     )
     assert "desert_southwest" not in set(frame.route)
     assert "unpriced" in " ".join(frame.attrs["dropped"]).lower()
@@ -230,27 +236,27 @@ def test_available_capacity_refuses_a_route_it_does_not_know():
         available_capacity("2026-05", derates={"not_a_route": 0.1})
 
 
-def test_the_residual_netback_has_no_default():
+def test_the_residual_spread_has_no_default():
     """49% of takeaway has no observable destination price. A default here
     would be the same defect as the flat 1.8 Bcf/d of local demand that
     `waha_price` carried for its whole life: a number nobody measured,
     sitting in the middle of the model, impossible to see from the outside."""
     import inspect
 
-    parameter = inspect.signature(netbacks).parameters["residual_netback"]
+    parameter = inspect.signature(netbacks).parameters["residual_spread_usd"]
     assert parameter.default is inspect.Parameter.empty
 
 
-def test_a_residual_netback_above_the_priced_pipes_is_refused():
+def test_a_residual_spread_below_the_transport_cost_is_refused():
     """If the fit ever says the unpriced 49% earns MORE than the Gulf Coast,
     the stack's whole structure is wrong -- gas would be leaving by the route
     nobody can price in preference to the one everybody can. That is a
     finding to report, not an ordering to silently accept."""
-    with pytest.raises(ValueError, match="above"):
-        netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_netback=99.0)
+    with pytest.raises(ValueError, match="not above"):
+        netbacks("2026-05", PRICES, wti_midland=WTI_MIDLAND, residual_spread_usd=-1.0)
 
 
-def test_the_residual_netback_is_fitted_from_months_that_did_not_bind():
+def test_the_residual_spread_is_fitted_from_months_that_did_not_bind():
     """A month with zero negative daily prints is the observable signature
     of capacity not binding. In such a month the marginal route IS the
     residual -- Gulf Coast and Desert Southwest together are 12.97 Bcf/d
@@ -273,9 +279,11 @@ def test_the_residual_netback_is_fitted_from_months_that_did_not_bind():
             "price": [1.54, 1.39, 0.77, -3.30, -5.71],
         }
     )
-    fitted = stack.fit_residual_netback(panel)
-    assert fitted == pytest.approx(1.39, abs=0.01)
-    assert stack.fit_residual_netback.__doc__ is not None
+    gulf = {"2025-06": 3.00, "2025-07": 3.00, "2025-08": 3.00,
+            "2026-03": 3.00, "2026-04": 3.00}
+    fitted = stack.fit_residual_spread(panel, gulf)
+    # median over the three slack months of 3.00 - waha: 1.46, 1.61, 2.23
+    assert fitted == pytest.approx(1.61, abs=0.01)
 
 
 def test_a_panel_with_no_slack_month_cannot_fit_the_residual():
@@ -292,4 +300,4 @@ def test_a_panel_with_no_slack_month_cannot_fit_the_residual():
         }
     )
     with pytest.raises(ValueError, match="no slack month"):
-        stack.fit_residual_netback(panel)
+        stack.fit_residual_spread(panel, {"2026-03": 3.0, "2026-04": 3.0})
