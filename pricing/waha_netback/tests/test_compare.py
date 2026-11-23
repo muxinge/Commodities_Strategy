@@ -50,7 +50,8 @@ def scored(months):
 
 @pytest.fixture(scope="module")
 def actual(months):
-    return compare.targets(months)["index_px"]
+    """The headline target: the monthly mean of the month's daily prints."""
+    return compare.targets(months)["daily_mean"]
 
 
 def test_the_settlement_index_is_the_contract_identity_not_a_daily_mean(months):
@@ -102,10 +103,12 @@ def test_the_metric_set_matches_the_old_models(actual, scored):
 def test_the_lp_is_indistinguishable_from_the_residual_rung_alone(actual, scored):
     """THE FINDING. The dual equals `gulf_coast_price - fitted_spread` in 38
     of 39 months, because egress runs 12.95 to 18.78 Bcf/d against 25.25 of
-    capacity and no route ever runs out. Scoring the two gives MAE $0.7481
-    against $0.7608 and R² +0.8120 against +0.8109.
+    capacity and no route ever runs out. On the headline target, scoring
+    the two gives MAE $1.1048 for the LP against **$1.0914** for the rung
+    alone -- the optimisation is marginally WORSE than one of its own
+    rungs, where against the settlement index it was marginally better.
 
-    So the optimisation contributes about a cent of MAE on this sample.
+    Either way the optimisation contributes about a cent of MAE.
     What the model is measuring is `Waha ≈ HSC − $0.53`: a basis identity
     with one fitted constant, dressed as a disposal LP. The LP's structure
     only starts doing work in months where a route fills, and no month in
@@ -155,19 +158,33 @@ def test_the_quantity_carries_real_signal_the_lp_cannot_express(actual, scored):
         {pd.Period(k, freq="M"): v for k, v in compare._settled_gulf_prices().items()}
     ).reindex(scored.index)
     discount = actual.reindex(scored.index) - gulf
-    assert scored["must_leave"].corr(discount) == pytest.approx(-0.54, abs=0.10)
+    # -0.32 on the headline target. It was -0.54 against the settlement
+    # index, so switching to the quantity the model actually estimates
+    # WEAKENS this finding by twenty points. Still correctly signed and
+    # still far from nil, but weaker than first reported.
+    assert scored["must_leave"].corr(discount) == pytest.approx(-0.32, abs=0.08)
     # And the dual's own sensitivity to it is the thing that is missing.
     assert scored["marginal_route"].value_counts().iloc[0] >= len(scored) - 2
 
 
-def test_the_model_misses_precisely_the_tight_months(actual, scored):
-    """2025-04 is the highest egress month in the sample at 18.78 Bcf/d and
-    printed -$0.86; the model says +$2.87. The errors are not scattered --
-    they are concentrated where capacity would have had to bind and the
-    stack says it did not."""
+def test_the_errors_are_not_concentrated_in_the_tight_months(actual, scored):
+    """A RETRACTION, pinned so it is not re-argued.
+
+    I reported that the errors concentrate where capacity would have had to
+    bind -- the five worst months having above-average egress. That was
+    measured against the settlement index. Against the monthly mean the
+    models actually estimate it is FALSE: the five worst months average
+    15.82 Bcf/d of egress against 16.13 overall, marginally BELOW average.
+
+    The structural finding does not depend on it. The LP still cannot use
+    the quantity signal, because the dual is constant inside a step and
+    egress never leaves one -- that is shown by the rung-only comparison
+    and by the zero-width fan, neither of which needs the errors to be
+    concentrated anywhere. What is withdrawn is the claim that the error
+    pattern independently corroborates it."""
     error = (scored["predicted"] - actual.reindex(scored.index)).abs()
     worst = error.sort_values(ascending=False).index[:5]
-    assert scored.loc[worst, "must_leave"].mean() > scored["must_leave"].mean()
+    assert scored.loc[worst, "must_leave"].mean() < scored["must_leave"].mean()
 
 
 def test_a_nowcast_is_not_compared_to_a_forecast(scored):
@@ -221,17 +238,44 @@ def test_both_models_are_scored_against_the_same_target(duel):
     against the index and the other against mean-of-daily is not a
     comparison."""
     assert duel["baseline"]["target"] == duel["netback"]["target"]
-    assert duel["baseline"]["target"] == "index_px"
+    assert duel["baseline"]["target"] == "daily_mean"
 
 
-def test_the_target_choice_is_shown_to_matter(duel):
-    """Reported rather than asserted: the same waha_price predictions
-    scored against both targets, so a reader can see what the old model's
-    choice of target was worth to it."""
-    on_index = duel["baseline"]["metrics"]["mae"]
-    on_daily_mean = duel["baseline"]["metrics_on_daily_mean"]["mae"]
-    assert on_index != on_daily_mean
-    assert duel["baseline"]["target_note"]
+def test_the_headline_target_is_what_the_models_estimate(duel):
+    """Both models output ONE monthly number standing for the month's
+    average daily rate: `monthly_panel`'s price column is the mean of the
+    month's daily prints and the balance behind both models is in Bcf/d.
+    So the target is that mean.
+
+    An earlier version headlined the settlement index, on the argument
+    that the index is what the basis contract settles against. True, and a
+    different question -- the index validates a TRADEABLE signal, the
+    monthly mean asks whether a model is accurate at the thing it
+    estimates."""
+    assert duel["target"] == "daily_mean"
+    assert "average daily rate" in duel["target_why"]
+
+
+def test_scoring_against_the_index_cost_the_netback_model_its_correlation(duel):
+    """The size of the mistake, measured. On the monthly mean the netback
+    model correlates about +0.84; on the settlement index, which it does
+    not estimate, about +0.63. Twenty points of correlation thrown away by
+    scoring against the wrong quantity."""
+    on_target = duel["netback"]["metrics"]["correlation"]
+    on_index = duel["netback"]["metrics_on_other_targets"]["index_px"]["correlation"]
+    assert on_target > 0.80
+    assert on_target - on_index > 0.15
+
+
+def test_the_calendar_day_weighting_is_reported_as_a_sensitivity(duel):
+    """Gas flows at the weekend at Friday's index, so a monthly average
+    daily RATE arguably wants calendar-day weighting -- 30.4 days against
+    20.3 business-day prints. It moves the target by +$0.034 on average
+    and up to $0.59, so it is shown rather than chosen silently."""
+    alt = duel["netback"]["metrics_on_other_targets"]["calendar_day_mean"]
+    headline = duel["netback"]["metrics"]
+    assert abs(alt["mae"] - headline["mae"]) < 0.30
+    assert alt["correlation"] > 0.80
 
 
 def test_the_horizon_difference_is_stated_not_implied(duel):
@@ -263,7 +307,7 @@ def test_the_long_window_r2_is_a_window_effect_not_skill(duel, actual, scored):
     comparison may use."""
     long_window = compare.metrics(scored["predicted"], actual)["r2"]
     matched = duel["netback"]["metrics"]["r2"]
-    assert long_window > 0.75
+    assert long_window == pytest.approx(0.64, abs=0.06)
     assert matched < 0.0
     assert duel["netback"]["metrics"]["n"] == 10
 
@@ -283,12 +327,16 @@ def test_both_models_are_poor_on_the_matched_window(duel):
     assert baseline["mae"] >= baseline["flat_line_mae"] * 0.97
 
 
-def test_scoring_the_old_model_on_the_right_target_makes_it_look_worse(duel):
-    """Worth stating because it runs against the grain: the settlement
-    index is the correct target, and moving to it costs the old model
-    about fourteen cents of MAE with the model held fixed. Its original
-    target was not merely wrong, it was wrong in the flattering
-    direction."""
-    on_index = duel["baseline"]["metrics"]["mae"]
-    on_daily = duel["baseline"]["metrics_on_daily_mean"]["mae"]
-    assert on_index > on_daily
+def test_the_old_models_own_target_was_the_right_one(duel):
+    """A retraction, pinned so it is not quietly re-argued.
+
+    I previously recorded that moving waha_price onto the settlement index
+    cost it fourteen cents of MAE, and concluded its original target "was
+    wrong in the flattering direction". That was backwards. Its original
+    target -- the monthly mean of daily prints -- is the correct one for
+    what it estimates, and the index is the quantity it does NOT estimate.
+    It scores better on its own target because its own target is right,
+    not because the target was chosen to flatter it."""
+    on_target = duel["baseline"]["metrics"]["mae"]
+    on_index = duel["baseline"]["metrics_on_other_targets"]["index_px"]["mae"]
+    assert on_target < on_index

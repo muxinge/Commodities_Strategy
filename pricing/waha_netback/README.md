@@ -23,21 +23,36 @@ is a different object that shares no vocabulary with this one.
 ### The head-to-head, on matched months and a matched target
 
 Ten delivery months, 2024-07 to 2025-04 — the only months both models can
-cover. Both scored against the settlement index.
+cover. Both scored against **the monthly mean of the month's daily prints**,
+which is what both models estimate: `monthly_panel`'s `price` column is that
+mean, the balance behind both is in Bcf/d, and the published figure is one
+monthly number standing for the month's average daily rate. Neither model
+forecasts a daily series and neither forecasts a first-of-month index.
 
 | | netback (nowcast) | waha_price (1–6 mo forecast) |
 |---|---:|---:|
-| MAE | **$1.404** | $1.764 |
-| RMSE | $1.754 | $2.165 |
-| correlation | +0.634 | +0.361 |
-| R² | **−0.659** | **−1.189** |
+| MAE | **$1.468** | $1.621 |
+| RMSE | $1.790 | $1.993 |
+| bias (ME) | +$1.325 | +$1.514 |
+| max abs error | $2.562 | $3.971 |
+| correlation | **+0.838** | +0.270 |
+| R² | **−0.484** | **−1.208** |
 | sd(predicted) | 0.763 | 0.257 |
-| flat line at own mean | 1.657 | 1.768 |
+| sd(realised) | 1.463 | 1.356 |
+| direction accuracy | 0.778 | **0.159** |
+| flat line at own mean | 1.693 | 1.642 |
+| **persistence** | **1.165** | — |
 
-**Both are poor.** Each has a negative R² — each explains less than the
-realised mean would — and the forecast model barely separates from a flat
-line. The netback model ranks higher on MAE and correlation, but a ranking
-between two models that both fail the same basic test is not a result.
+**Last month's price repeated beats both of them.** Persistence scores
+$1.165 against the nowcast's $1.468 and the forecast's $1.621. Both models
+also have a negative R², meaning each explains less than the realised mean
+would, and the forecast model does not separate from a flat line at its own
+mean ($1.621 against $1.642). Its direction accuracy is **0.159** — it calls
+the direction of the monthly change correctly one time in six, which is
+worse than a coin and worse than inverting it.
+
+So the ranking between them is real but small, and it sits underneath a
+benchmark both lose to.
 
 Three things make even that ranking generous to the netback model.
 
@@ -46,32 +61,61 @@ storage and Gulf Coast price. `waha_price` forecasts one to six months ahead
 from the STEO vintage each origin could actually see. The easier question
 gets the better number.
 
-**Its headline R² was a window effect.** Over the 39 months it can price on
-its own (2022-02 → 2025-04) it scores MAE $0.748 and **R² +0.812**. That
+**Its long-window R² is a window effect.** Over the 39 months it can price
+on its own (2022-02 → 2025-04) it scores MAE $1.105 and **R² +0.643**. That
 window spans 2022's high prices through 2024's collapse, so anything
 tracking the level scores well on it. On the ten shared months, which have
-far less level variation, the same model scores **R² −0.659**. A headline
-measured over a window chosen for data availability is a statement about the
-window.
+far less level variation, the same model scores **R² −0.484**.
 
-**The optimisation contributes nothing.** The dual equals
-`gulf_coast_price − fitted_spread` in **10 of the 10** shared months (38 of
-39 over the long window). Egress runs 12.95–18.78 Bcf/d against 25.25 Bcf/d
-of capacity, so no route ever fills. What the model measures is
-**Waha ≈ Gulf Coast price − $0.53**: a basis identity with one fitted
-constant. Over the long window, the destination price *alone* — no spread,
-no LP — correlates **+0.936**, marginally higher than the full model.
+**The optimisation contributes nothing — and is marginally worse than one
+of its own rungs.** The dual equals `gulf_coast_price − fitted_spread` in
+**10 of 10** shared months (38 of 39 over the long window). On the long
+window the LP scores $1.1048 and the rung alone $1.0914. Egress runs
+12.95–18.78 Bcf/d against 25.25 Bcf/d of capacity, so no route ever fills.
+What the model measures is **Waha ≈ Gulf Coast price − $0.53**: a basis
+identity with one fitted constant. The destination price *alone* — no
+spread, no LP — correlates **+0.883** over the long window against the full
+model's +0.875.
 
-One note that runs against the grain: the settlement index is the correct
-target, and moving `waha_price` onto it costs it about **14 cents** of MAE
-with the model held fixed. Its original target, the mean of daily prints,
-was not merely wrong but wrong in the flattering direction.
+#### On the choice of target
+
+The settlement index is what the basis *contract* settles against, and an
+earlier version of this README headlined it. That was the wrong target for
+this question. The index validates a **tradeable signal**; the monthly mean
+asks whether a model is accurate at the thing it estimates, and these models
+estimate the mean. Scoring against the index cost the netback model twenty
+points of correlation (+0.838 on the mean against +0.634 on the index).
+
+`compare.head_to_head()` reports both models against every target so the
+size of the choice is visible:
+
+| target | netback MAE | waha_price MAE |
+|---|---:|---:|
+| monthly mean of daily prints (headline) | 1.468 | 1.621 |
+| same, calendar-day weighted | 1.592 | 1.700 |
+| settlement index | 1.404 | 1.764 |
+
+Calendar-day weighting is the same average with weekends carrying Friday's
+print, since gas flows at the weekend — 30.4 days against 20.3 business-day
+prints. It moves the target by +$0.034 on average and up to **$0.59**
+(January months, where a three-day holiday weekend carries one spiky print
+at triple weight). Reported as a sensitivity rather than chosen silently,
+because the headline target is the one both models are fitted on.
 
 ### What is worth keeping
 
-How much gas has to leave the basin correlates **−0.54** with Waha's
-discount to the Gulf Coast — correctly signed and far from nil. The
-mechanism is real and measurable. The five-route step-function LP cannot
+How much gas has to leave the basin correlates **−0.32** with Waha's
+discount to the Gulf Coast over the 39-month window — correctly signed and
+far from nil, though weaker than the −0.54 measured against the settlement
+index. On the ten shared months it is **+0.007**, i.e. nothing at all, on a
+sample of ten.
+
+An earlier version of this README also claimed the errors concentrate in the
+tight months, where capacity would have had to bind. **That is withdrawn:**
+on the headline target the five worst months average 15.82 Bcf/d of egress
+against 16.13 overall. The structural finding does not rest on it — the
+rung-only comparison and the zero-width fan each show it directly — but the
+error pattern does not independently corroborate it. The five-route step-function LP cannot
 use it, because the dual is piecewise constant and egress never leaves one
 step.
 

@@ -117,11 +117,25 @@ def bidweek_proxy(months, *, days: int = 5) -> pd.Series:
 
 
 def daily_mean(months) -> pd.Series:
-    """The mean of the month's daily prints -- the OLD model's target.
+    """The mean of the month's daily prints. **THE HEADLINE TARGET.**
 
-    Reported so the two can be compared, not because it is right. Against
-    the settlement index it is off by $0.91 on average and $3.50 at worst,
-    and it carries a negative-day bias the index does not.
+    Sum the month's daily prices, divide by how many there were. This is
+    what both models actually estimate: `congestion.monthly_panel`'s
+    `price` column is `by_month.mean()` of the daily prints, the balance
+    the models are built on is in Bcf/d, and the published number is one
+    monthly figure representing the month's average daily rate. Neither
+    model forecasts a daily series and neither forecasts a
+    first-of-month index.
+
+    An earlier version of this module demoted this target and headlined
+    the settlement index instead, on the argument that the index is what
+    the basis contract settles against. That is true and it is a different
+    question: the index is the right target for validating a TRADEABLE
+    signal, and the monthly mean is the right target for asking whether a
+    model is accurate at the thing it estimates. Scoring the model against
+    a quantity it does not estimate cost the netback model 20 points of
+    correlation (+0.838 here against +0.634 on the index) and made
+    waha_price's own correct target look like self-flattery.
     """
     prints = _daily_prints()
     grouped = prints.groupby("month")["waha_usd_mmbtu"].mean()
@@ -130,13 +144,42 @@ def daily_mean(months) -> pd.Series:
     ).rename("daily_mean")
 
 
+def calendar_day_mean(months) -> pd.Series:
+    """The same average, weighted by CALENDAR days rather than trading days.
+
+    The daily series is business-day: about 20.3 prints in a 30.4-day
+    month. Gas flows at the weekend though, at the preceding business day's
+    index, so a monthly average daily RATE should carry Saturday and Sunday
+    at Friday's price. Forward-filling to every calendar day and averaging
+    does that.
+
+    It is reported as a sensitivity rather than used as the headline,
+    because the headline target is what the models are fitted on and they
+    are fitted on the business-day mean. The two differ by +$0.034 on
+    average with an sd of $0.175, and by up to **$0.59** -- the largest
+    gaps are January months, where a three-day holiday weekend carries one
+    spiky print at triple weight. Against a model error around $1.50 that
+    is a tenth of the error at worst, so the choice is visible but not
+    decisive.
+    """
+    prints = _daily_prints().set_index("date")["waha_usd_mmbtu"].sort_index()
+    every_day = prints.reindex(
+        pd.date_range(prints.index.min(), prints.index.max(), freq="D")
+    ).ffill()
+    grouped = every_day.groupby(every_day.index.to_period("M")).mean()
+    return grouped.reindex(
+        pd.PeriodIndex([pd.Period(str(m), freq="M") for m in months])
+    ).rename("calendar_day_mean")
+
+
 def targets(months) -> pd.DataFrame:
     """All three targets side by side, with what was dropped."""
     frame = pd.DataFrame(
         {
+            "daily_mean": daily_mean(months),
+            "calendar_day_mean": calendar_day_mean(months),
             "index_px": settlement_index(months),
             "bidweek": bidweek_proxy(months),
-            "daily_mean": daily_mean(months),
         }
     )
     #: Per column, because the filter is not applied to all three and an
@@ -150,6 +193,7 @@ def targets(months) -> pd.DataFrame:
         "index_px": list(curves.CORRUPT_DAYS),
         "bidweek": [],
         "daily_mean": [],
+        "calendar_day_mean": [],
     }
     frame.attrs["dropped_note"] = (
         "the corrupt-day filter applies to the monthly basis contracts the "
@@ -157,9 +201,17 @@ def targets(months) -> pd.DataFrame:
         "bidweek proxy and mean-of-daily are built from -- those are a "
         "different security with no such fault."
     )
-    frame.attrs["headline"] = (
-        "index_px where present; bidweek elsewhere, with its $0.34 median "
-        "difference from the identity stated"
+    frame.attrs["headline"] = "daily_mean"
+    frame.attrs["headline_why"] = (
+        "the monthly mean of daily prints, because that is what both models "
+        "estimate: the panel's price column is the mean of the month's "
+        "prints, the balance is in Bcf/d, and the published figure is one "
+        "monthly number standing for the month's average daily rate. "
+        "calendar_day_mean is the same average weighted by calendar rather "
+        "than trading days (+$0.034 mean, $0.59 max). index_px is the "
+        "quantity the basis CONTRACT settles against and is the right "
+        "target for validating a tradeable signal, which is a different "
+        "question from whether the model is accurate at what it estimates."
     )
     return frame
 
@@ -356,7 +408,7 @@ def baseline_out_of_sample() -> dict:
     )
 
 
-def head_to_head(*, target: str = "index_px") -> dict:
+def head_to_head(*, target: str = "daily_mean") -> dict:
     """Both models, on the months they share and the target they share.
 
     **Three things make a naive comparison of these two numbers wrong, and
@@ -395,7 +447,11 @@ def head_to_head(*, target: str = "index_px") -> dict:
 
     frame = targets(shared)
     actual = frame[target]
-    daily = frame["daily_mean"]
+    alternatives = {
+        name: frame[name]
+        for name in ("daily_mean", "calendar_day_mean", "index_px")
+        if name != target
+    }
 
     scored = netback_history(shared).set_index("month")
     scored.index = pd.PeriodIndex(scored.index, freq="M")
@@ -407,21 +463,34 @@ def head_to_head(*, target: str = "index_px") -> dict:
     #: against the index. The pairs overlap heavily -- ten months seen from
     #: up to six origins each -- so the effective sample is ten, not the
     #: pair count, and that is said rather than left to be inferred.
-    index_by_month = {str(m): v for m, v in actual.items()}
-    daily_by_month = {str(m): v for m, v in daily.items()}
+    by_month = {str(m): v for m, v in actual.items()}
     predicted = pd.Series(
         [row["predicted_price"] for row in pairs],
         index=range(len(pairs)),
         dtype=float,
     )
-    realised_index = pd.Series(
-        [index_by_month[row["month"]] for row in pairs], index=predicted.index
+    realised = pd.Series(
+        [by_month[row["month"]] for row in pairs], index=predicted.index
     )
-    realised_daily = pd.Series(
-        [daily_by_month[row["month"]] for row in pairs], index=predicted.index
-    )
-    baseline_metrics = metrics(predicted, realised_index)
-    baseline_on_daily = metrics(predicted, realised_daily)
+    baseline_metrics = metrics(predicted, realised)
+    #: The same predictions against every other target, so the size of the
+    #: target choice is measured rather than argued about. It is not small:
+    #: an earlier version headlined the settlement index and that cost the
+    #: netback model 20 points of correlation.
+    baseline_alternatives = {
+        name: metrics(
+            predicted,
+            pd.Series(
+                [series[pd.Period(row["month"], freq="M")] for row in pairs],
+                index=predicted.index,
+            ),
+        )
+        for name, series in alternatives.items()
+    }
+    netback_alternatives = {
+        name: metrics(scored["predicted"], series)
+        for name, series in alternatives.items()
+    }
 
     gulf = pd.Series(
         {pd.Period(k, freq="M"): v for k, v in _settled_gulf_prices().items()}
@@ -431,11 +500,13 @@ def head_to_head(*, target: str = "index_px") -> dict:
     return {
         "months": shared,
         "target": target,
+        "target_why": frame.attrs["headline_why"],
         "netback": {
             "months": shared,
             "target": target,
             "horizon": "nowcast",
             "metrics": netback_metrics,
+            "metrics_on_other_targets": netback_alternatives,
         },
         "baseline": {
             "months": shared,
@@ -444,14 +515,17 @@ def head_to_head(*, target: str = "index_px") -> dict:
             "pairs": len(pairs),
             "effective_sample": len(shared),
             "metrics": baseline_metrics,
-            "metrics_on_daily_mean": baseline_on_daily,
+            "metrics_on_other_targets": baseline_alternatives,
             "target_note": (
-                f"the same predictions score MAE "
-                f"{baseline_metrics['mae']:.4f} against the settlement "
-                f"index and {baseline_on_daily['mae']:.4f} against the mean "
-                f"of daily prints, which is the target waha_price's own "
-                f"backtest uses. The difference is the cost of the target "
-                f"choice alone, with the model held fixed."
+                "the same predictions scored against every target, so the "
+                "cost of the target choice is measured with the model held "
+                "fixed: "
+                + "; ".join(
+                    f"{name} MAE {block['mae']:.4f} corr "
+                    f"{block['correlation']:+.3f}"
+                    for name, block in
+                    [(target, baseline_metrics)] + list(baseline_alternatives.items())
+                )
             ),
         },
         "netback_is_a_nowcast": True,
