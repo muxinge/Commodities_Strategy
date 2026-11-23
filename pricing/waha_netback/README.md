@@ -62,7 +62,7 @@ from the STEO vintage each origin could actually see. The easier question
 gets the better number.
 
 **Its long-window R² is a window effect.** Over the 39 months it can price
-on its own (2022-02 → 2025-04) it scores MAE $1.105 and **R² +0.643**. That
+on its own (2022-02 → 2025-04) it scores MAE $1.091 and **R² +0.653**. That
 window spans 2022's high prices through 2024's collapse, so anything
 tracking the level scores well on it. On the ten shared months, which have
 far less level variation, the same model scores **R² −0.484**.
@@ -130,8 +130,8 @@ the same moment as the input the model reads, available to anyone:
 |---|---:|---:|---:|
 | **Waha forward (read off a screen)** | **0.805** | **+0.904** | **+0.787** |
 | persistence (last month realised) | 0.830 | +0.894 | +0.784 |
-| HSC − fitted spread | 1.091 | +0.877 | +0.653 |
-| netback model (the LP dual) | 1.105 | +0.875 | +0.643 |
+| HSC − fitted spread | 1.091 | +0.877 | +0.653 | *(identical — the LP adds nothing)*
+| netback model (the LP dual) | 1.091 | +0.877 | +0.653 |
 | HSC alone | 1.393 | +0.883 | +0.462 |
 
 So the model is not merely unskilful against naive benchmarks — it is

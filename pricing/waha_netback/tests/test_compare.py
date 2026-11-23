@@ -414,7 +414,7 @@ def test_the_market_s_own_waha_forward_beats_the_model_on_every_metric(
     off a screen.
 
     It scores MAE $0.805, correlation +0.904, R2 +0.787. The model scores
-    $1.105, +0.875, +0.643. The forward wins on all three, and plain
+    $1.091, +0.877, +0.653. The forward wins on all three, and plain
     persistence -- last month's realised average -- wins too at $0.830.
 
     So the model is not merely unskilful against naive benchmarks: it is
@@ -481,3 +481,34 @@ def test_the_band_does_not_contain_the_outcome_and_the_reason_is_measured():
     assert frame.attrs["misses_below"] > 5
     # And what it would take, so the next person does not have to re-derive it.
     assert frame.attrs["width_for_80pc"] == pytest.approx(3.1, abs=0.6)
+
+
+def test_the_published_summary_and_the_test_docstrings_agree():
+    """The stale-number defect, caught by the dashboard build rather than
+    by this suite.
+
+    `summary.json/backtest_metrics` is generated from the run; the
+    docstrings above are typed. They disagreed -- 1.091 against 1.105 --
+    because the per-month capacity fix moved every month onto the
+    residual rung and nobody re-typed the prose. A dashboard reading both
+    showed two different truths on one page."""
+    import json
+
+    body = json.loads(
+        (
+            Path(__file__).resolve().parents[1] / "runs" / "forecast" / "summary.json"
+        ).read_text()
+    )
+    published = body["backtest_metrics"]
+    measured = compare.metrics(
+        compare.netback_history(compare.scoreable_months())
+        .set_index("month")["predicted"]
+        .set_axis(
+            pd.PeriodIndex(
+                compare.netback_history(compare.scoreable_months())["month"], freq="M"
+            )
+        ),
+        compare.targets(compare.scoreable_months())["daily_mean"],
+    )
+    assert published["mae"] == pytest.approx(measured["mae"], abs=0.01)
+    assert published["correlation"] == pytest.approx(measured["correlation"], abs=0.01)
