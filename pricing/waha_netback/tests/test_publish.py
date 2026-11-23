@@ -177,6 +177,54 @@ def test_the_implied_capacity_diagnostic_never_feeds_the_forecast():
     assert body["implied_capacity_is_an_input"] is False
 
 
+def test_the_implied_capacity_is_a_bracket_because_the_stack_is_a_step():
+    """It cannot be a point and an earlier version reported one.
+
+    The dual is piecewise constant in capacity, so walking the Gulf Coast
+    down does not find "the capacity at which the dual equals the printed
+    price" -- it finds the step the price falls in. At 2025-03 the dual
+    goes straight from +$2.636 to -$0.2015 as capacity crosses 6.4 to 6.5
+    Bcf/d of derate, so EVERY observed index in that $2.84 band returns the
+    same answer. Reporting `resolution_bcf_d: 0.1` claimed a precision two
+    orders finer than the real one."""
+    implied = publish.implied_available_capacity("2025-03", observed_index=0.072)
+    assert implied["bcf_d_upper"] >= implied["bcf_d_lower"]
+    assert implied["dual_above"] > implied["dual_below"]
+    assert implied["dual_above"] > 0.072 >= implied["dual_below"]
+    # The insensitivity is reported, not hidden.
+    assert implied["price_bracket"][0] == pytest.approx(implied["dual_below"])
+    assert implied["price_bracket"][1] == pytest.approx(implied["dual_above"])
+    assert implied["price_bracket"][1] - implied["price_bracket"][0] > 1.0
+
+
+def test_two_different_prices_in_one_step_give_the_same_capacity():
+    """The property that makes it a bracket, asserted directly."""
+    low = publish.implied_available_capacity("2025-03", observed_index=0.072)
+    high = publish.implied_available_capacity("2025-03", observed_index=2.00)
+    assert low["bcf_d_lower"] == high["bcf_d_lower"]
+    assert low["insensitive"] is True
+
+
+def test_an_unreachable_price_returns_no_capacity_rather_than_nameplate():
+    """Nameplate reads as "no outage was needed to explain this price",
+    which is the opposite of "the stack cannot explain this price at all"."""
+    implied = publish.implied_available_capacity("2025-03", observed_index=-50.0)
+    assert implied["reached"] is False
+    assert implied["bcf_d_lower"] is None
+    assert implied["bcf_d_upper"] is None
+
+
+def test_the_summary_actually_reports_an_implied_capacity():
+    """It used to emit a static placeholder dict, so the test asserting the
+    key existed passed without the diagnostic ever running."""
+    body = publish.summary()
+    implied = body["implied_available_capacity"]
+    assert "months" in implied
+    assert implied["months"], "the diagnostic was never run"
+    for month, entry in implied["months"].items():
+        assert "bcf_d_lower" in entry and "price_bracket" in entry
+
+
 def test_the_implied_capacity_says_what_the_gulf_coast_must_have_been():
     """The only read available on the 9.570 Bcf/d of takeaway with no public
     maintenance source: invert the stack and ask what capacity would have
@@ -189,7 +237,11 @@ def test_the_implied_capacity_says_what_the_gulf_coast_must_have_been():
     assert implied["route"] == "gulf_coast"
     assert implied["is_an_input"] is False
     assert implied["must_leave_source"] == "observed balance"
-    assert implied["bcf_d"] <= publish.stack.GULF_COAST_BCF_D
+    assert implied["reached"] is True
+    # Strictly BELOW nameplate, which is the content: an answer equal to
+    # nameplate would mean no outage was needed, and `<=` was true by
+    # construction because the walk starts at nameplate and only subtracts.
+    assert implied["bcf_d_lower"] < publish.stack.GULF_COAST_BCF_D
 
 
 def test_the_diagnostic_refuses_a_month_it_cannot_price():
@@ -240,3 +292,19 @@ def test_the_cli_writes_the_three_deliverables(tmp_path):
     assert (tmp_path / "waha_netback_scenarios.csv").exists()
     assert (tmp_path / "summary.json").exists()
     assert body["validated"] is False
+
+
+def test_the_shut_in_floor_is_taken_at_the_oil_price_that_actually_applies():
+    """An earlier version defaulted to $66 a barrel and never read the
+    drop. WTI Midland is $84, so every published price carried a floor
+    argued at an oil price two years stale. The shut-in route is never
+    marginal in a published month, so no price moved -- but a guard
+    documented at the wrong oil price is a guard nobody can check."""
+    assert publish.resolve_wti_midland() > 70.0
+    assert publish.resolve_wti_midland(60.0) == 60.0
+
+
+def test_the_published_run_records_the_oil_price_it_used(frame):
+    assert frame.attrs["wti_midland"] == pytest.approx(
+        publish.resolve_wti_midland(), abs=0.01
+    )

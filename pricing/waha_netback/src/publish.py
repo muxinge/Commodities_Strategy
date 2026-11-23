@@ -30,6 +30,7 @@ import functools
 import importlib.util
 import sys
 import json
+import warnings
 from pathlib import Path
 
 import pandas as pd
@@ -67,7 +68,9 @@ curve = _load(
     "waha_netback_hh_curve",
     _PRICING_DIR / "net-storage" / "src" / "curve.py",
 )
-history = _load("waha_netback_history", _PRICING_DIR / "balance_history.py")
+balance_history = _load(
+    "waha_netback_balance_history", _PRICING_DIR / "balance_history.py"
+)
 
 #: The Bloomberg forward drop Henry Hub is read from. The monthly contract
 #: folder cannot serve the forward: see `curves.HENRY_HUB_GAP`.
@@ -86,12 +89,34 @@ COMPONENT_FILES: tuple[str, ...] = (
     "net_storage.csv",
 )
 
-#: WTI Midland, $/bbl, for the shut-in floor. Read from the drop when it is
-#: there and otherwise stated: the floor is a guard the model has never
-#: exercised -- the worst Waha print on record sits 40 cents above it -- so
-#: a missing oil price must not stop a run, but it must not be invented
-#: silently either.
+#: WTI Midland, $/bbl, for the shut-in floor. READ from the Bloomberg drop
+#: by `stack.latest_wti_midland()`; this is only the value a caller gets if
+#: that read fails, and it is stated rather than invented.
+#:
+#: It mattered more than it looks. An earlier version defaulted to $66 and
+#: never read the drop at all, so every published price carried a floor
+#: argued at $66 while WTI Midland was $84. The floor is never the marginal
+#: route in any published month, so no price moved -- but a guard documented
+#: at the wrong oil price is a guard nobody can check.
 WTI_MIDLAND_FALLBACK_USD_BBL = 66.0
+
+
+def resolve_wti_midland(stated: float | None = None) -> float:
+    """The oil price the shut-in floor is taken at."""
+    if stated is not None:
+        return float(stated)
+    try:
+        return stack.latest_wti_midland()
+    except (OSError, ValueError, KeyError) as unreadable:
+        warnings.warn(
+            f"WTI Midland could not be read ({unreadable}); the shut-in "
+            f"floor falls back to ${WTI_MIDLAND_FALLBACK_USD_BBL:.2f}/bbl. "
+            f"That route is never marginal in a published month, so no "
+            f"price changes, but the floor reported in summary.json is "
+            f"then an assumption rather than a reading.",
+            stacklevel=2,
+        )
+        return WTI_MIDLAND_FALLBACK_USD_BBL
 
 PRECISION = 4
 
@@ -124,7 +149,7 @@ def must_leave_by_scenario(
     arithmetic. The dry conversion is applied because `runs/supply.csv`
     publishes STEO MARKETED gas under the contract's `Supply` name --
     31.201 Bcf/d for 2026-12 where dry is 23.806 -- and pipelines move dry
-    gas. `pricing/tests/test_history.py` carries a strict-xfail guard that
+    gas. `pricing/tests/test_balance_history.py` carries a strict-xfail guard that
     turns red the day the supply component is corrected, which is the alarm
     for removing this conversion.
     """
@@ -232,6 +257,7 @@ def scenario_frame(
     Columns: `period, scenario, must_leave, value, marginal_route,
     binding, degenerate, residual_netback, method`.
     """
+    oil = resolve_wti_midland(wti_midland)
     quantities = must_leave_by_scenario(component_dir)
     months = sorted(set(quantities["period"]), key=_month_key)
     priceable = sorted(set(henry_hub_forward()) & set(months), key=_month_key)
@@ -246,7 +272,6 @@ def scenario_frame(
     quantities = quantities[quantities["period"].isin(months)]
     prices = _destination_prices(months)
     residual = _residual_spread()
-    oil = WTI_MIDLAND_FALLBACK_USD_BBL if wti_midland is None else float(wti_midland)
 
     rows: list[dict] = []
     for month in months:
@@ -371,8 +396,9 @@ def implied_available_capacity(
     *,
     component_dir: str | Path = COMPONENT_DIR,
     wti_midland: float | None = None,
+    step_bcf_d: float = 0.1,
 ) -> dict:
-    """What capacity would have made the dual equal the printed price.
+    """The Gulf Coast capacity bracket consistent with a printed price.
 
     A DIAGNOSTIC, reported and never consumed. Nothing in `scenario_frame`
     reads it, and `is_an_input` is False so a reader of `summary.json` does
@@ -380,13 +406,27 @@ def implied_available_capacity(
 
     It exists because the 9.570 Bcf/d Gulf Coast swing route -- PHP,
     Matterhorn, Whistler, GCX -- publishes no maintenance notices at all.
-    Whistler and Matterhorn post nothing; GCX and PHP post empty pages. So
-    when the model under-tightens in spring there is no way to check whether
-    the cause is an outage. Inverting the stack says "to explain 2026-04 at
-    -$5.71, Gulf Coast capacity must have been X Bcf/d below nameplate",
-    which is a measurement of the gap rather than an explanation of it.
+    So when the model under-tightens there is no way to check whether an
+    outage is the cause, and inverting the stack is the only available
+    read.
+
+    **It returns a BRACKET, not a point, and an earlier version returned a
+    point.** The dual is piecewise constant in capacity, so walking the
+    Gulf Coast down does not find a capacity at which the dual EQUALS the
+    printed price -- it finds the step the price falls inside. At 2025-03
+    the dual goes straight from +$2.64 to -$0.20 as the derate crosses 6.4
+    to 6.5 Bcf/d, so every observed index in that $2.84 band returns the
+    same capacity. `price_bracket` states the band and `insensitive` says
+    whether it is wider than a cent, because a diagnostic reporting
+    `resolution_bcf_d: 0.1` against a $2.84 price band claims a precision
+    two orders finer than it has.
+
+    An index the stack cannot reach at any capacity returns
+    `bcf_d_lower = None` and `reached = False`, never nameplate: nameplate
+    reads as "no outage was needed to explain this price", which is the
+    opposite of "the stack cannot explain this price at all".
     """
-    oil = WTI_MIDLAND_FALLBACK_USD_BBL if wti_midland is None else float(wti_midland)
+    oil = resolve_wti_midland(wti_midland)
     quantities = must_leave_by_scenario(component_dir)
     base = quantities[
         (quantities["period"] == month) & (quantities["scenario"] == "base")
@@ -419,11 +459,7 @@ def implied_available_capacity(
         must_leave = float(base["must_leave"].iat[0])
         source = "published component scenarios"
     else:
-        # The months worth asking this about are PAST ones -- 2026-04
-        # printed -$5.71 and nobody can say whether a Gulf Coast outage
-        # caused it. Those months are not in the forward component files, so
-        # the observed balance answers instead.
-        observed = history.monthly_balance(
+        observed = balance_history.monthly_balance(
             congestion.BALANCE_START, congestion.BALANCE_END
         ).set_index("month")
         if month not in observed.index:
@@ -439,51 +475,114 @@ def implied_available_capacity(
         )
         source = "observed balance"
 
-    #: Walk the Gulf Coast capacity down in tenths of a Bcf/d and stop when
-    #: the dual first reaches the printed price. A bisection would be
-    #: tidier and would also imply a precision this has no business
-    #: claiming: the stack is a step function, so the answer is an
-    #: interval, and the step size is the honest resolution.
-    step = 0.1
+    # Built once: the netbacks do not depend on capacity, only the one
+    # column this loop overwrites does. Rebuilding inside the loop re-read
+    # the EPNG tariff on every step.
+    template = stack.netbacks(
+        month, month_prices, wti_midland=oil, residual_spread_usd=residual
+    )
     nameplate = stack.GULF_COAST_BCF_D
-    reached: float | None = None
-    if must_leave is not None:
-        taken = 0.0
-        while taken <= nameplate:
-            routes = stack.netbacks(
-                month,
-                month_prices,
-                wti_midland=oil,
-                residual_spread_usd=residual,
-                derates=None,
-            )
-            routes = routes.copy()
-            routes.loc[routes.route == "gulf_coast", "capacity_bcf_d"] = (
-                nameplate - taken
-            )
-            dual = lp.solve(must_leave=must_leave, routes=routes)["dual_usd_mmbtu"]
-            if dual <= float(observed_index):
-                reached = nameplate - taken
-                break
-            taken += step
+    gulf_row = template.route == "gulf_coast"
+
+    def dual_at(capacity: float) -> float:
+        routes = template.copy()
+        routes.loc[gulf_row, "capacity_bcf_d"] = capacity
+        return lp.solve(must_leave=must_leave, routes=routes)["dual_usd_mmbtu"]
+
+    #: The dual falls monotonically as Gulf Coast capacity falls -- less
+    #: room up top pushes gas further down the stack -- so the step the
+    #: price falls in can be found by bisection on the grid instead of by
+    #: walking it. 7 solves instead of 65, and the same answer: the grid
+    #: points are the bracket either way, and the bracket is what gets
+    #: reported.
+    steps = int(nameplate / step_bcf_d) + 1
+    grid = [nameplate - i * step_bcf_d for i in range(steps + 1)]
+    grid = [max(0.0, g) for g in grid]
+
+    target = float(observed_index)
+    if dual_at(grid[0]) <= target:
+        # Already there at full nameplate: no derate is implied at all.
+        value = dual_at(grid[0])
+        return {
+            "month": month,
+            "route": "gulf_coast",
+            "nameplate_bcf_d": nameplate,
+            "bcf_d_lower": grid[0],
+            "bcf_d_upper": grid[0],
+            "dual_below": value,
+            "dual_above": value,
+            "price_bracket": (value, value),
+            "insensitive": False,
+            "step_bcf_d": step_bcf_d,
+            "observed_index": target,
+            "must_leave_bcf_d": must_leave,
+            "must_leave_source": source,
+            "reached": True,
+            "no_derate_implied": True,
+            "is_an_input": False,
+            "why": (
+                "the stack already prices at or below this index with the "
+                "Gulf Coast at nameplate, so no outage is implied."
+            ),
+        }
+
+    if dual_at(grid[-1]) > target:
+        return {
+            "month": month,
+            "route": "gulf_coast",
+            "nameplate_bcf_d": nameplate,
+            "bcf_d_lower": None,
+            "bcf_d_upper": None,
+            "dual_below": None,
+            "dual_above": dual_at(grid[-1]),
+            "price_bracket": (None, dual_at(grid[-1])),
+            "insensitive": False,
+            "step_bcf_d": step_bcf_d,
+            "observed_index": target,
+            "must_leave_bcf_d": must_leave,
+            "must_leave_source": source,
+            "reached": False,
+            "is_an_input": False,
+            "why": (
+                "no Gulf Coast capacity down to zero makes the dual reach "
+                "this price, so an outage on that route cannot explain it. "
+                "Returning nameplate here would read as 'no outage was "
+                "needed', which is the opposite claim."
+            ),
+        }
+
+    low, high = 0, len(grid) - 1
+    while high - low > 1:
+        mid = (low + high) // 2
+        if dual_at(grid[mid]) > target:
+            low = mid
+        else:
+            high = mid
+
     return {
         "month": month,
         "route": "gulf_coast",
         "nameplate_bcf_d": nameplate,
-        "bcf_d": nameplate if reached is None else reached,
-        "resolution_bcf_d": step,
-        "observed_index": float(observed_index),
+        "bcf_d_lower": grid[high],
+        "bcf_d_upper": grid[low],
+        "dual_below": dual_at(grid[high]),
+        "dual_above": dual_at(grid[low]),
+        "price_bracket": (dual_at(grid[high]), dual_at(grid[low])),
+        "insensitive": bool(dual_at(grid[low]) - dual_at(grid[high]) > 0.01),
+        "step_bcf_d": step_bcf_d,
+        "observed_index": target,
         "must_leave_bcf_d": must_leave,
         "must_leave_source": source,
-        "reached": reached is not None,
+        "reached": True,
         "is_an_input": False,
         "why": (
-            "the Gulf Coast swing route publishes no maintenance notices, so "
-            "this is the only available read on whether an outage explains a "
-            "tight month. Reported, never consumed."
+            "the Gulf Coast swing route publishes no maintenance notices, "
+            "so this is the only available read on whether an outage "
+            "explains a tight month. Reported, never consumed, and a "
+            "bracket rather than a point because the dual is a step "
+            "function of capacity."
         ),
     }
-
 
 LIMITS: tuple[str, ...] = (
     "THE PUBLISHED FAN HAS ZERO WIDTH. The dual of an LP over five "
@@ -517,9 +616,43 @@ LIMITS: tuple[str, ...] = (
     "months before it.",
     "runs/supply.csv publishes STEO MARKETED gas under the contract's "
     "`Supply` name, so this component applies DRY_FACTOR itself. A "
-    "strict-xfail guard in pricing/tests/test_history.py turns red the day "
+    "strict-xfail guard in pricing/tests/test_balance_history.py turns red the day "
     "that is corrected.",
 )
+
+
+def _implied_capacity_report(frame: pd.DataFrame, limit: int = 2) -> dict:
+    """Run the diagnostic for the published months and report brackets.
+
+    The previous version of `summary()` emitted a static description of
+    this diagnostic and never ran it, so the test asserting the key existed
+    passed on a placeholder. `limit` is here because each call is tens of
+    LP solves; two months is enough to show the shape.
+    """
+    months = sorted(set(frame["period"]), key=_month_key)[:limit]
+    base = frame[frame.scenario == "base"].set_index("period")
+    out: dict[str, dict] = {}
+    for month in months:
+        try:
+            out[month] = implied_available_capacity(
+                month, float(base.at[month, "value"])
+            )
+        except ValueError as refusal:
+            out[month] = {
+                "month": month,
+                "reached": False,
+                "bcf_d_lower": None,
+                "price_bracket": (None, None),
+                "refused": " ".join(str(refusal).split())[:200],
+            }
+    return {
+        "what": (
+            "the Gulf Coast capacity BRACKET consistent with a printed "
+            "price. A bracket and not a point: the dual is a step function "
+            "of capacity, so a whole band of prices maps to one answer."
+        ),
+        "months": out,
+    }
 
 
 def summary(component_dir: str | Path = COMPONENT_DIR) -> dict:
@@ -548,13 +681,7 @@ def summary(component_dir: str | Path = COMPONENT_DIR) -> dict:
         "residual_spread_usd_mmbtu": frame.attrs["residual_spread"],
         "spread_source": frame.attrs["spread_source"],
         "spread_note": frame.attrs["spread_note"],
-        "implied_available_capacity": {
-            "what": (
-                "the Gulf Coast capacity that would make the dual equal a "
-                "printed price, by month"
-            ),
-            "resolution_bcf_d": 0.1,
-        },
+        "implied_available_capacity": _implied_capacity_report(frame),
         "implied_capacity_is_an_input": False,
         "limits": list(LIMITS),
         "validated": False,

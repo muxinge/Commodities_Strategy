@@ -21,3 +21,17 @@ def test_the_solver_is_installed_and_returns_a_dual():
     ampl.solve()
     assert ampl.get_variable("x").value() == pytest.approx(10.0)
     assert ampl.get_constraint("cap").dual() == pytest.approx(3.0)
+
+
+def test_the_solver_modules_are_declared_in_requirements():
+    """`amplpy` does not pull the solver in. A fresh
+    `pip install -r requirements.txt` that gives the bindings and no solver
+    fails the test above -- which is the one artefact proving this
+    environment can return a dual -- so the modules have to be declared
+    where the install is reproducible from."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    declared = (root / "requirements.txt").read_text()
+    assert "ampl-module-base" in declared
+    assert "ampl-module-highs" in declared

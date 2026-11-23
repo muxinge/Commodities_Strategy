@@ -22,6 +22,7 @@ mistake is a missing dictionary entry rather than a silent sign error.
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -116,13 +117,24 @@ def read_contract(path: str | Path) -> pd.DataFrame:
     return frame.sort_values("as_of").reset_index(drop=True)
 
 
-def read_folder(folder: str | Path) -> pd.DataFrame:
-    """Every contract in one Bloomberg folder, stacked."""
-    folder = Path(folder)
-    files = sorted(p for p in folder.glob("*.xlsx") if not p.name.startswith("~$"))
+@lru_cache(maxsize=8)
+def _read_folder_cached(folder: str) -> pd.DataFrame:
+    path = Path(folder)
+    files = sorted(p for p in path.glob("*.xlsx") if not p.name.startswith("~$"))
     if not files:
-        raise ValueError(f"no .xlsx contracts in {folder}")
-    return pd.concat([read_contract(path) for path in files], ignore_index=True)
+        raise ValueError(f"no .xlsx contracts in {path}")
+    return pd.concat([read_contract(f) for f in files], ignore_index=True)
+
+
+def read_folder(folder: str | Path) -> pd.DataFrame:
+    """Every contract in one Bloomberg folder, stacked.
+
+    Cached per folder. Each folder is 72 workbooks and the callers ask for
+    the same ones repeatedly -- the implied-capacity diagnostic was
+    spending 14 seconds a call re-reading them and 0.016s on the LP it
+    exists to solve. Returns a copy so a caller cannot poison the cache.
+    """
+    return _read_folder_cached(str(Path(folder))).copy()
 
 
 def settles(folder: str | Path) -> pd.Series:
