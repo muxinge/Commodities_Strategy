@@ -1279,3 +1279,55 @@ def test_the_dry_conversion_is_applied_to_the_published_supply_leg():
     for scenario, by_month in paths.items():
         for month, util in by_month.items():
             assert 0.3 < util < 1.05, (scenario, month, util)
+
+
+def test_the_assumptions_manifest_carries_no_superseded_literals(panel, qfit, basisfit):
+    """The manifest describes the constants and justifies them with
+    measurements. Those measurements were typed in against a 25-month
+    panel, so when the panel doubled the justifications became false while
+    the constants stayed right -- the quiet failure, because nothing about
+    the code changed and nothing complained.
+
+    Every figure is derived now. This asserts the superseded ones are
+    absent, naming each, because a derived string can be reintroduced as a
+    literal by anyone editing the sentence around it."""
+    import json
+
+    import publish
+
+    text = json.dumps(
+        {
+            "fitted": publish._fitted_parameters(qfit, basisfit, panel),
+            "chosen": publish._chosen_not_fitted(panel),
+        }
+    )
+    superseded = (
+        "25-month panel",
+        "Seven on 25 observations",
+        "72.7-82.2",
+        "17.4% negative days",
+        "500 daily prints over 25 months",
+        "13 of the 25 months",
+        "the shipped 40.9 at 1e-3",
+        "the two Octobers",
+        "13/25 on a 50% band",
+    )
+    present = [literal for literal in superseded if literal in text]
+    assert present == [], present
+
+
+def test_the_manifest_measures_this_panel(panel, qfit, basisfit):
+    """And the positive half: the figures it does carry are this panel's."""
+    import json
+
+    import publish
+
+    text = json.dumps(
+        {
+            "fitted": publish._fitted_parameters(qfit, basisfit, panel),
+            "chosen": publish._chosen_not_fitted(panel),
+        }
+    )
+    assert f"{int(panel['days'].sum()):,} daily prints over {len(panel)} months" in text
+    assert f"{publish._saturated_months(panel)} of the {len(panel)} months" in text
+    assert publish._non_summer_span(panel) in text

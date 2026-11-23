@@ -1460,10 +1460,65 @@ def _validated_reason(
     )
 
 
-def _fitted_parameters(qfit: QFit, basisfit: BasisFit) -> list[dict]:
-    """Every number this component estimated from the 25-month panel.
+def _non_summer_span(panel: pd.DataFrame) -> str:
+    """The utilisation range the slope is actually identified over."""
+    non_summer = panel[~panel["summer"].astype(bool)]
+    return f"{non_summer['util'].min():.1%}-{non_summer['util'].max():.1%}"
 
-    Seven on 25 observations, and the budget is the point: three for the
+
+def _season_split(panel: pd.DataFrame) -> str:
+    """Summer against the rest, day-weighted, as measured."""
+    out = []
+    for label, subset in (
+        ("summer", panel[panel["summer"].astype(bool)]),
+        ("otherwise", panel[~panel["summer"].astype(bool)]),
+    ):
+        days = float(subset["days"].sum())
+        negative = float((subset["share"] * subset["days"]).sum())
+        out.append(f"{negative / days:.1%} ({negative:.0f}/{days:.0f}) {label}")
+    return "day-weighted negative days run " + " against ".join(out) + "."
+
+
+def _saturated_months(panel: pd.DataFrame) -> int:
+    share = panel["share"].astype(float)
+    return int(((share <= 0.0) | (share >= 1.0)).sum())
+
+
+def _clip_sweep(panel: pd.DataFrame) -> str:
+    """What the slope does as the clip moves, measured rather than recalled."""
+    import congestion as _congestion
+
+    original = _congestion.SHARE_CLIP
+    pieces = []
+    try:
+        for clip in (1e-2, 1e-3, 1e-4, 1e-6):
+            _congestion.SHARE_CLIP = clip
+            slope = _congestion.fit(panel).slope
+            tag = " (shipped)" if clip == original else ""
+            pieces.append(f"{slope:.1f} at {clip:g}{tag}")
+    finally:
+        _congestion.SHARE_CLIP = original
+    return ", ".join(pieces)
+
+
+def _octobers(panel: pd.DataFrame) -> int:
+    return int((pd.PeriodIndex(panel["month"], freq="M").month == 10).sum())
+
+
+def _regime_means(panel: pd.DataFrame) -> str:
+    """The non-summer regime means as they stand now."""
+    non_summer = panel[~panel["summer"].astype(bool)]
+    price = non_summer["price"].astype(float)
+    loose = price[price >= LOOSE_FLOOR].mean()
+    tight = price[(price < LOOSE_FLOOR) & (price > BINDING_CEILING)].mean()
+    binding = price[price <= BINDING_CEILING].mean()
+    return f"{loose:+.2f}, {tight:+.2f}, {binding:+.2f}"
+
+
+def _fitted_parameters(qfit: QFit, basisfit: BasisFit, panel: pd.DataFrame) -> list[dict]:
+    """Every number this component estimated from the panel.
+
+    Seven, and the budget against the observation count is the point, and the budget is the point: three for the
     congestion curve, one for the overdispersion, two for the basis line, and
     the residual pool counted as one. That last count is a CONVENTION and is
     recorded as one -- the pool is 25 numbers, and calling it a single
@@ -1484,8 +1539,8 @@ def _fitted_parameters(qfit: QFit, basisfit: BasisFit) -> list[dict]:
             "note": (
                 "about 0.41 log-odds per utilisation POINT, which is the "
                 "steepness that makes the threshold a threshold. It is "
-                "identified over 72.7-82.2% non-summer utilisation and the "
-                "forecast rides it to 94%."
+                f"identified over {_non_summer_span(panel)} non-summer "
+                f"utilisation and the forecast rides it to 94%."
             ),
         },
         {
@@ -1494,8 +1549,7 @@ def _fitted_parameters(qfit: QFit, basisfit: BasisFit) -> list[dict]:
             "scale": "log-odds shift, July-October",
             "fitted_on": f"{qfit.n} months, day-weighted logit",
             "note": (
-                "summer averages 17.4% negative days (31/178 day-weighted, "
-                "20.0% as a month-mean) against 46.6% (150/322) otherwise. "
+                f"{_season_split(panel)} "
                 "Dropping this term is the single most expensive mistake "
                 "available here: -$2.41 predicted where +$1.97 realised."
             ),
@@ -1504,7 +1558,10 @@ def _fitted_parameters(qfit: QFit, basisfit: BasisFit) -> list[dict]:
             "name": "dispersion.overdispersion",
             "value": OVERDISPERSION,
             "scale": f"multiple of the binomial width at {DAYS_REF} prints",
-            "fitted_on": "500 daily prints over 25 months",
+            "fitted_on": (
+            f"{int(panel['days'].sum()):,} daily prints over "
+            f"{len(panel)} months"
+        ),
             "note": (
                 "realised monthly-share sd 0.379 against 0.108 if days were "
                 "independent. The aggregate shadow of lag-1 autocorrelation "
@@ -1546,7 +1603,7 @@ def _fitted_parameters(qfit: QFit, basisfit: BasisFit) -> list[dict]:
     ]
 
 
-def _chosen_not_fitted() -> list[dict]:
+def _chosen_not_fitted(panel: pd.DataFrame) -> list[dict]:
     """The constants, so the parameter budget cannot be met by relabelling.
 
     A number hard-coded in a module is still a number somebody chose, and
@@ -1607,12 +1664,13 @@ def _chosen_not_fitted() -> list[dict]:
             "name": "congestion.SHARE_CLIP",
             "value": SHARE_CLIP,
             "why": (
-                "13 of the 25 months sit exactly at a share of 0 or 1, where "
+                f"{_saturated_months(panel)} of the {len(panel)} months sit "
+                f"exactly at a share of 0 or 1, where "
                 "the logit is undefined, so they are clipped to +-6.9 "
                 "log-odds. That clip SETS THE SLOPE and is invisible in every "
                 "diagnostic the fit reports: measured on this panel the "
-                "utilisation slope is 29.4 at 1e-2, the shipped 40.9 at 1e-3, "
-                "52.4 at 1e-4 and 75.4 at 1e-6, while the half-binding point "
+                f"utilisation slope is {_clip_sweep(panel)}, while the "
+                f"half-binding point "
                 "stays at 79.3% throughout. A number that moves the extrapo"
                 "lation to 94% by a factor of two and leaves no trace in the "
                 "reported fit is the clearest case in this list for why the "
@@ -1625,7 +1683,8 @@ def _chosen_not_fitted() -> list[dict]:
             "why": (
                 "which months carry the season term at all, and therefore "
                 "which months the most expensive term in the model applies "
-                "to. July-October: the two Octobers in the panel are the "
+                f"to. July-October: the {_octobers(panel)} October(s) in the "
+                f"panel are the "
                 "shoulder rather than the peak, and three of the gate's seven "
                 "misses are September and October months the curve says "
                 "essentially cannot bind. Dropping October takes the "
@@ -1638,9 +1697,15 @@ def _chosen_not_fitted() -> list[dict]:
             "name": "publish.LOOSE_FLOOR / publish.BINDING_CEILING",
             "value": [LOOSE_FLOOR, BINDING_CEILING],
             "why": (
-                "midpoints between the measured non-summer regime means "
-                "(+$1.57, +$0.65, -$3.15). Derived from measurements, not "
-                "fitted to them -- no classifier was estimated."
+                "midpoints between the non-summer regime means measured on "
+                "the 25-MONTH panel (+$1.57, +$0.65, -$3.15). On the "
+                f"{len(panel)}-month panel those means are "
+                f"{_regime_means(panel)}, so the cut points are now "
+                "INHERITED rather than derived. They are left alone "
+                "deliberately: re-centring them would relabel historical "
+                "months without any new measurement of what a regime is, "
+                "and the labels are read downstream. No classifier was "
+                "ever estimated either way."
             ),
         },
         {
@@ -1657,9 +1722,12 @@ def _chosen_not_fitted() -> list[dict]:
             "why": (
                 "the interval the gate scores containment on, and it moves "
                 "the only number this component reports as evidence more than "
-                "the threshold beside it does. Measured on this panel at seed "
-                "7: 13/25 on a 50% band, 18/25 on 80% and on the shipped 90%, "
-                "24/25 = 0.96 on 95%. So the headline can be taken from a "
+                "the threshold beside it does. The sweep that shows it is "
+                "in `coverage(...)['discrimination']`, measured on every "
+                "run, rather than quoted here: a quoted sweep goes stale "
+                "the next time the panel moves, and this entry is read as "
+                "a statement about the CHOICE rather than about one "
+                "panel. So the headline can be taken from a "
                 "fail to a near-perfect pass by editing a constant, which is "
                 "the second reason -- after `validated_reason` -- that the "
                 "share is not a certificate. 90 rather than 95 because the "
@@ -2332,8 +2400,8 @@ def write_summary(
         ),
         "observations": int(len(panel)),
         "parameter_budget": 7,
-        "fitted_parameters": _fitted_parameters(qfit, basisfit),
-        "chosen_not_fitted": _chosen_not_fitted(),
+        "fitted_parameters": _fitted_parameters(qfit, basisfit, panel),
+        "chosen_not_fitted": _chosen_not_fitted(panel),
         "max_observed_utilisation": round(observed_max, 6),
         "max_observed_utilisation_any_season": round(float(util.max()), 6),
         "observed_utilisation_range": [
