@@ -340,3 +340,117 @@ def test_the_old_models_own_target_was_the_right_one(duel):
     on_target = duel["baseline"]["metrics"]["mae"]
     on_index = duel["baseline"]["metrics_on_other_targets"]["index_px"]["mae"]
     assert on_target < on_index
+
+
+# --------------------------------------------------------------------------
+# Where the apparent skill comes from
+# --------------------------------------------------------------------------
+
+
+def test_the_destination_price_is_known_before_the_month_begins():
+    """The timing check, so the leak question is settled on evidence.
+
+    Both legs of the Gulf Coast price -- the Inside FERC HSC basis and the
+    NYMEX Henry Hub contract -- take their last print 3 to 6 days BEFORE
+    the delivery month starts, median 4. So using them to explain that
+    month's average is not look-ahead in the temporal sense. It is
+    something else, which the tests below name."""
+    import curves
+
+    for folder in ("fbhsm", "ngz"):
+        frame = curves.read_folder(curves.DATA / folder)
+        last = frame.sort_values("as_of").groupby("delivery_month").tail(1)
+        last = last[
+            (last.delivery_month >= pd.Period("2022-01", freq="M"))
+            & (last.delivery_month <= pd.Period("2025-04", freq="M"))
+        ]
+        lead = (
+            last.delivery_month.apply(lambda p: p.start_time) - last.as_of
+        ).dt.days
+        assert lead.min() >= 1, folder
+        assert lead.median() == pytest.approx(4, abs=2), folder
+
+
+def test_the_high_prices_are_read_off_the_gulf_coast_not_forecast(scored, actual):
+    """WHY THE BACKTEST CHART LOOKS GOOD, and why that is not skill.
+
+    The chart shows the model tracking $6-$8 through 2022. It is not
+    forecasting those levels -- Henry Hub was $6-$9 in 2022, so Houston
+    Ship Channel was, so the model prints it minus the fitted spread.
+    2022-06: HSC settled $8.781, the model says $8.544, realised was
+    $7.093.
+
+    The model carries no view on the level at all. The level is an input
+    it copies."""
+    gulf = pd.Series(
+        {pd.Period(k, freq="M"): v for k, v in compare._settled_gulf_prices().items()}
+    ).reindex(scored.index)
+    implied = gulf - scored["residual_spread"]
+    assert (scored["predicted"] - implied).abs().max() < 0.6
+    high = scored.index[actual.reindex(scored.index) > 4.0]
+    assert len(high) >= 5
+    # Every high model print has a high Gulf Coast settle behind it.
+    assert (gulf[high] > 4.0).all()
+
+
+def test_the_market_s_own_waha_forward_beats_the_model_on_every_metric(
+    scored, actual
+):
+    """THE BENCHMARK THAT SETTLES IT.
+
+    The Waha basis contract publishes a forward for the same delivery
+    month, settling at the same moment as the Gulf Coast price the model
+    reads -- about four days before the month begins. Anyone can read it
+    off a screen.
+
+    It scores MAE $0.805, correlation +0.904, R2 +0.787. The model scores
+    $1.105, +0.875, +0.643. The forward wins on all three, and plain
+    persistence -- last month's realised average -- wins too at $0.830.
+
+    So the model is not merely unskilful against naive benchmarks: it is
+    beaten by the quoted price of the very thing it is predicting,
+    available at the same time and for nothing."""
+    import curves
+
+    forward = (
+        curves.settles(curves.DATA / "fbwam") + curves.settles(curves.DATA / "ngz")
+    ).reindex(scored.index)
+    market = compare.metrics(forward, actual)
+    model = compare.metrics(scored["predicted"], actual)
+    assert market["mae"] < model["mae"]
+    assert market["correlation"] > model["correlation"]
+    assert market["r2"] > model["r2"]
+    assert market["mae"] < 0.9
+
+
+def test_the_one_real_look_ahead_is_inert_because_the_quantity_leg_does_nothing(
+    scored,
+):
+    """Named rather than buried, and measured rather than argued.
+
+    The balance inputs -- supply, local demand, net storage for the month
+    being priced -- ARE realised values at the latest vintage, which is
+    genuine look-ahead: nobody knows them until after the month ends.
+
+    It changes nothing, and for an unflattering reason. The dual is the
+    residual rung's netback in every month but one, so perturbing how much
+    gas has to leave by a whole Bcf/d in either direction leaves the
+    published price identical. The only input that could have leaked is
+    the only input that does not affect the answer."""
+    import lp
+    import stack
+
+    gulf = {k: v for k, v in compare._settled_gulf_prices().items()}
+    unchanged = 0
+    for month in [str(m) for m in scored.index[:12]]:
+        row = scored.loc[pd.Period(month, freq="M")]
+        routes = stack.netbacks(
+            month,
+            {"gulf_coast": gulf[month]},
+            wti_midland=84.0,
+            residual_spread_usd=float(row["residual_spread"]),
+        )
+        base = lp.solve(must_leave=float(row["must_leave"]), routes=routes)
+        moved = lp.solve(must_leave=float(row["must_leave"]) + 1.0, routes=routes)
+        unchanged += base["dual_usd_mmbtu"] == moved["dual_usd_mmbtu"]
+    assert unchanged >= 11

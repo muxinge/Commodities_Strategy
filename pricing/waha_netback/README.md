@@ -102,6 +102,56 @@ prints. It moves the target by +$0.034 on average and up to **$0.59**
 at triple weight). Reported as a sensitivity rather than chosen silently,
 because the headline target is the one both models are fitted on.
 
+### Where the backtest chart's apparent skill comes from
+
+`runs/forecast/netback.png` shows the model tracking $6–$8 through 2022 and
+it looks like skill. It is not. **There is no temporal look-ahead in the
+price inputs** — both legs of the Gulf Coast price, the Inside FERC HSC
+basis and the NYMEX Henry Hub contract, take their last print 3 to 6 days
+*before* the delivery month begins. The problem is different and worse.
+
+Henry Hub was $6–$9 in 2022, so Houston Ship Channel was, so the model
+prints it minus the fitted spread:
+
+| month | HSC settle | spread | model | Waha forward | realised |
+|---|---:|---:|---:|---:|---:|
+| 2022-06 | 8.781 | 0.237 | 8.544 | 8.185 | 7.093 |
+| 2022-08 | 8.388 | 0.237 | 8.151 | 7.748 | 7.678 |
+| 2022-09 | 8.730 | 0.385 | 8.345 | 7.928 | 5.472 |
+
+The model carries no view on the level at all. The level is an input it
+copies. Houston Ship Channel *alone*, with no spread and no LP, correlates
+**+0.883** with the Waha outcome against the full model's +0.875.
+
+**And the market's own Waha forward beats it on every metric.** The Waha
+basis contract publishes a forward for the same delivery month, settling at
+the same moment as the input the model reads, available to anyone:
+
+| | MAE | corr | R² |
+|---|---:|---:|---:|
+| **Waha forward (read off a screen)** | **0.805** | **+0.904** | **+0.787** |
+| persistence (last month realised) | 0.830 | +0.894 | +0.784 |
+| HSC − fitted spread | 1.091 | +0.877 | +0.653 |
+| netback model (the LP dual) | 1.105 | +0.875 | +0.643 |
+| HSC alone | 1.393 | +0.883 | +0.462 |
+
+So the model is not merely unskilful against naive benchmarks — it is
+beaten by the quoted price of the very thing it is predicting, free and
+available at the same time.
+
+#### The one real look-ahead, and why it is inert
+
+The balance inputs — supply, local demand and net storage for the month
+being priced — **are** realised values at the latest vintage, which nobody
+knows until after the month ends. That is genuine look-ahead and it is
+declared here rather than buried.
+
+It changes nothing, for an unflattering reason: the dual is the residual
+rung's netback in every month but one, so moving how much gas has to leave
+by a whole Bcf/d in either direction leaves the published price identical.
+The only input that could have leaked is the only input that does not
+affect the answer.
+
 ### What is worth keeping
 
 How much gas has to leave the basin correlates **−0.32** with Waha's
