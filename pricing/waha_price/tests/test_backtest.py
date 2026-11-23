@@ -404,13 +404,51 @@ def test_the_at_edge_month_is_structural_and_the_headline_moves_by_one(
     assert min(pool, key=pool.get) == "2025-08"
 
 
-def test_the_gate_note_says_the_headline_is_a_tie_break_from_20_of_25(gate):
+def test_the_gate_note_is_built_from_the_controls_it_just_measured(gate):
     """A consumer reads `summary.json`, not this test. The note already says
     the gate cannot tell a good fan from an over-wide one; it has to also say
-    that its own headline moves by two months on a rounding rule, because
-    that is the sharpest available statement of the same limitation."""
-    assert "20/25" in gate["note"]
-    assert "tie-break" in gate["note"]
+    that its own headline moves on a rounding rule, and what the two
+    alternative models it was asked to rank actually scored.
+
+    THIS TEST USED TO ASSERT THE LITERAL "20/25", which passed only because
+    the note was a 25-month transcript that the 56-month panel had already
+    falsified -- the tie-break now runs the other way, from 50/56 to 49/56,
+    and the seasonless ordering reversed outright. So what is pinned here is
+    the STRUCTURE: every count the note cites must be the one the gate
+    measured on the panel in front of it, and the wording must follow
+    whichever way the comparison came out. A literal here would rot the next
+    time the panel grows, which is exactly how the last one rotted."""
+    note = gate["note"]
+    disc = gate["discrimination"]
+    months = gate["months"]
+
+    # The tie-break, and the alternative headline it produces.
+    assert "tie-break" in note.lower()
+    assert f"{gate['inside']}/{months}" in note
+    if disc["at_band_edge"]:
+        assert f"{disc['alternative_inside']}/{months}" in note
+        for month in disc["at_band_edge"]:
+            assert month in note
+    assert disc["alternative_inside"] == 49
+    assert disc["at_band_edge"] == ["2022-06"]
+
+    # The two controls that bound what the share may be quoted for, by count
+    # AND by direction -- the direction is the half that inverted.
+    assert f"{disc['independent_day_inside']}/{months}" in note
+    assert f"{disc['seasonless_inside']}/{months}" in note
+    assert "seasonless" in note.lower()
+    if disc["seasonless_inside"] > gate["inside"]:
+        assert "COVERAGE REWARDS VAGUENESS" in note
+    else:
+        assert "RUNNING THE OTHER WAY" in note
+
+    # The floor the gate IS good for, scored rather than remembered.
+    assert f"{disc['narrow_fan_inside']}/{months}" in note
+    assert f"${disc['narrow_fan_width']:.4f}" in note
+
+    # And no figure from the 25-month panel survives anywhere in it.
+    for stale in ("18/25", "20/25", "21/25", "4/25", "25 residual"):
+        assert stale not in note
 
 
 def test_the_gate_is_deterministic_under_a_fixed_seed(panel, qfit, basisfit):
@@ -1186,10 +1224,13 @@ def test_removing_the_bias_does_not_rescue_it(oos):
     because a location shift leaves the correlation untouched. A forecast
     scoring $1.58 MAE with an R2 of -0.0006 is a constant, not a model.
 
-    `debias["note"]` in `src/backtest.py` still quotes the 25-month panel's
-    $2.5060 / $3.0515 expanding-mean figures and its "the two implementable
-    variants are worse" sentence; that string is stale and is flagged, not
-    asserted here."""
+    `debias["note"]` used to quote the 25-month panel's $2.5060 / $3.0515
+    expanding-mean figures and to assert that "the two implementable
+    variants are worse than just running the expanding mean", a sentence
+    that contradicted the two figures printed inside it. The benchmark is
+    passed into the note now and the comparison is computed, so this test
+    pins that the note agrees with the block it sits in rather than pinning
+    a direction."""
     pooled = oos["pooled"]
     debias = pooled["debias"]
     assert debias["bias_removed"] == pytest.approx(2.0866, abs=1e-4)
@@ -1228,8 +1269,17 @@ def test_removing_the_bias_does_not_rescue_it(oos):
     # direction a correction with real information in it would not go.
     assert debias["point_in_time"]["mae"] > debias["expanding"]["mae"]
     # The note has to carry the correction that was NOT in the brief.
-    assert "LOCATION SHIFT" in debias["note"].upper()
-    assert "DOES beat" in debias["note"]
+    note = debias["note"]
+    assert "LOCATION SHIFT" in note.upper()
+    # And it has to state the comparison against the expanding mean from the
+    # figures rather than asserting a direction for it. All three variants
+    # beat $2.1927 here; two of three lost to $2.5060 before, and the
+    # sentence that said so outlived the measurement.
+    assert f"{debias['in_sample']['mae']:.4f} BEATS" in note
+    assert f"{pooled['expanding_mean_mae']:.4f}" in note
+    assert f"{debias['expanding']['mae']:.4f}" in note
+    assert f"{debias['point_in_time']['mae']:.4f}" in note
+    assert "2.5060" not in note and "3.0515" not in note
 
 
 def test_every_diagnostic_ships_per_horizon_and_pooled(oos):

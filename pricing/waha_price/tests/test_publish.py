@@ -766,24 +766,38 @@ def test_the_summary_lists_every_fitted_parameter(summary_body):
 def test_validated_is_false_because_the_gate_does_not_discriminate(summary_body):
     """Hard-coded false, and NOT tracking `coverage.passes`.
 
-    The gate passes at 18/25 = 0.72. It also scores 18/25 for an
-    independent-day fan -- the error this model was built to fix, which once
-    scored 16% -- and 21/25 for the seasonless `q`, which is known wrong
-    because it predicted -$2.41 where +$1.97 realised. A statistic that ranks
-    a rejected model above the shipped one validates nothing, so tying
-    `validated` to it would publish a pass the measurement does not support.
-    """
+    The gate passes at 50/56 = 0.89. It scores 39/56 for an independent-day
+    fan -- the error this model was built to fix -- and 47/56 for the
+    seasonless `q`, which is known wrong because it predicted -$2.41 where
+    +$1.97 realised. On the 25-month panel that last ordering ran the other
+    way, 21/25 against 18/25, and a statistic that ranks the rejected model
+    first on one panel and the shipped model first on the next is measuring
+    neither, so tying `validated` to it would publish a pass the measurement
+    does not support.
+
+    EVERY COUNT IS READ OUT OF THE GATE rather than typed. This test asserted
+    "21/25", "18/25" and "8/25" and passed on a string that had been false
+    since the panel grew; the only version of it that cannot go stale is one
+    that demands the published reason agree with the block beside it."""
     assert summary_body["validated"] is False
     assert summary_body["coverage"]["passes"] is True
     reason = summary_body["validated_reason"]
-    assert "21/25" in reason and "18/25" in reason
+    gate = summary_body["coverage"]
+    disc = gate["discrimination"]
+    months = gate["months"]
+    assert f"{gate['inside']}/{months}" in reason
+    assert f"{disc['independent_day_inside']}/{months}" in reason
+    assert f"{disc['seasonless_inside']}/{months}" in reason
     assert "seasonless" in reason.lower()
     # The narrowed-fan control is the one number in this string that makes the
     # rest mean anything -- it is the floor the gate IS good for. Measured
-    # 8/25 = 0.32, not the 13/25 = 0.52 that shipped here for two commits;
+    # 17/56 = 0.30, not the 13/25 = 0.52 that shipped here for two commits;
     # `test_backtest.py` reproduces it from the same construction.
-    assert "8/25" in reason
+    assert f"{disc['narrow_fan_inside']}/{months}" in reason
     assert "13/25" not in reason
+    # And the three 25-month counts this field used to publish are gone.
+    for stale in ("21/25", "18/25", "8/25"):
+        assert stale not in reason
 
 
 def test_the_chosen_constants_include_the_ones_that_move_the_output(
@@ -820,13 +834,37 @@ def test_the_summary_records_the_extrapolation(summary_body):
     assert high >= max(UTIL_BY_SCENARIO["high_production"].values()) - 1e-9
 
 
-def test_the_summary_carries_the_limits_the_risk_model_has_to_know(summary_body):
+def test_the_summary_carries_the_limits_the_risk_model_has_to_know(
+    summary_body, qfit, basisfit
+):
     """The fan is consumed for tail metrics, so the two facts that break a
-    tail have to be in the file: it stops widening above 87% utilisation, and
-    it cannot print worse than the worst month ever observed."""
+    tail have to be in the file: where it stops widening, and that it cannot
+    print worse than the worst residual it owns.
+
+    THE FREEZE IS NOW SCANNED PER RUN and this test re-runs the scan rather
+    than asserting a width. It used to assert `"3.82" in limits`, which was
+    the p05-p95 of a 25-atom residual pool quoted as a property of the
+    model; on 56 atoms the frozen width is wider, the cap crossing it starts
+    at is four points higher, and the 87-88.5% range the limit named as
+    frozen is the range the band most visibly still reads. Pinning the
+    measurement against the published sentence is the only form of this test
+    that catches that class of drift."""
     limits = " ".join(summary_body["known_limits"])
-    assert "3.82" in limits
     assert "-0.905" in limits
+
+    grain = publish._band_grain(
+        qfit, basisfit, 3.00, rng=np.random.default_rng(SEED), paths=publish.PATHS
+    )
+    fan = next(limit for limit in summary_body["known_limits"] if "FAN" in limit)
+    # The width and the utilisation it freezes at, both as measured.
+    assert f"${grain['frozen_width']:.4f}" in fan
+    assert f"{grain['cap_util']:.1%}" in fan
+    # And the clause that went false has to be withdrawn by name, with the
+    # three widths that withdraw it quoted.
+    assert "WITHDRAWN" in fan
+    for _, width in grain["named_range"]:
+        assert f"${width:.2f}" in fan
+    assert "3.82" not in limits
 
 
 def test_the_published_tail_bound_is_the_basis_one_not_the_dollar_at_three(
@@ -979,58 +1017,89 @@ def test_the_summary_carries_the_out_of_sample_block_beside_the_coverage_one(
 
 def test_the_validated_reason_says_the_headline_is_in_sample(summary_body):
     """`validated` was already false; this is about the artefact stating WHY
-    the 18/25 beside it is not a prediction. A consumer reads this string, so
-    the holdout's figures, the three baselines and the unconditional ceiling
-    have to be in it and not only in the block above.
+    the in-sample share beside it is not a prediction. A consumer reads this
+    string, so the holdout's figures, the three baselines and the
+    unconditional ceiling have to be in it and not only in the block above.
 
-    It also has to WITHDRAW the earlier holdout figure in so many words. The
-    previous version of this field published 6/11 = 0.55 and "$2.30 against
-    $1.76" from a backtest whose forecast input was the nov26 release's
-    utilisation for the month being forecast -- look-ahead -- at one horizon.
-    A consumer who quoted those numbers needs to be told they were wrong, not
-    to find them quietly replaced."""
+    It also has to WITHDRAW the earlier holdout figures in so many words.
+    Two have now been withdrawn: 6/11 = 0.55 with "$2.30 against $1.76",
+    from a backtest whose forecast input was the nov26 release's utilisation
+    for the month being forecast -- look-ahead -- at one horizon; and the
+    $2.34-against-$3.23 table that replaced it, which was correctly measured
+    on a 25-month panel this component no longer has. A consumer who quoted
+    either needs to be told, not to find them quietly replaced.
+
+    THE FIGURES ARE TAKEN OUT OF THE BLOCKS THEY DESCRIBE. This test used to
+    assert "18/25", "$2.34", "$2.78", "$2.51", "11 DELIVERY MONTHS", "$2.76"
+    and "$2.20", all of which passed while the field published a holdout
+    verdict that had inverted. A string that quotes a sibling block must be
+    tested against that block."""
     reason = summary_body["validated_reason"]
+    gate = summary_body["coverage"]
+    pooled = summary_body["out_of_sample"]["pooled"]
     assert summary_body["validated"] is False
-    assert "18/25" in reason
+    assert f"{gate['inside']}/{gate['months']}" in reason
     assert "IN SAMPLE" in reason or "in sample" in reason
     assert "persistence" in reason.lower()
-    # The withdrawal, by name and by number.
+    # The withdrawals, by name and by number. Both are historical figures
+    # that cannot be re-measured, so these three stay literal on purpose.
     assert "LOOK-AHEAD" in reason.upper()
     assert "6/11" in reason and "withdrawn" in reason
     assert "$2.30" in reason
-    # The corrected figures and the ceiling on them.
-    assert "$2.34" in reason and "$2.78" in reason and "$2.51" in reason
-    assert "11 DELIVERY MONTHS" in reason.upper()
-    assert "$2.76" in reason and "$2.20" in reason
+    assert "$2.34" in reason and "$3.23" in reason
+    # The CURRENT figures, each read off the block it belongs to.
+    assert f"${pooled['mae']:.2f}" in reason
+    for name in ("persistence", "seasonal_naive", "expanding_mean"):
+        assert f"${pooled[f'{name}_mae']:.2f}" in reason
+    assert f"{pooled['delivery_months']} DELIVERY MONTHS" in reason.upper()
+    assert f"${pooled['realised_sd']:.2f}" in reason
+    assert f"${pooled['unconditional_mae']:.2f}" in reason
+    # The measured verdict against the three, stated rather than implied.
+    assert ("BENEATH all three" in reason) is (
+        pooled["mae"] < min(
+            pooled["persistence_mae"], pooled["seasonal_naive_mae"],
+            pooled["expanding_mean_mae"],
+        )
+    )
 
 
 def test_the_validated_reason_leads_with_no_forecasting_skill(summary_body):
     """The second overstatement this field carried, and the more expensive one.
 
     It published "the model beats ALL THREE pooled" as the out-of-sample
-    headline. That is arithmetically true and materially misleading: the
-    predictions correlate with the outcomes at **+0.06**, R2 is **-0.41**, and
-    the RMSE **$3.24** is above the realised series' own sd of $2.76. The MAE
-    wins are an artefact of emitting a near-constant level against benchmarks
-    that are poor at long horizons on a mean-reverting seasonal series.
+    headline. That was arithmetically true on the 25-month panel and
+    materially misleading there; on 56 months the model loses to all three
+    on MAE and on RMSE, and the sentence was still in the artefact. Either
+    way the correlation is the thing that settles it: +0.14 pooled, R2
+    -1.07, RMSE $2.91 above the realised series' own sd of $2.03.
 
-    So the correlation has to come FIRST in this string, and the MAE wins must
-    not be stated before it or without it. A consumer who stops reading after
-    one sentence must not come away thinking this forecasts anything."""
+    So the correlation has to come FIRST in this string, and the MAE table
+    must not be stated before it or without it. A consumer who stops reading
+    after one sentence must not come away thinking this forecasts anything.
+
+    ORDER IS THE REQUIREMENT AND THE FIGURES ARE THE BLOCK'S. The literal
+    "+0.06", "-0.41" and "$3.24" this test used to demand were the reason it
+    could not see the field go stale."""
     reason = summary_body["validated_reason"]
+    pooled = summary_body["out_of_sample"]["pooled"]
+    correlation = f"{pooled['correlation']:+.2f}"
     assert "NO DEMONSTRATED FORECASTING SKILL" in reason.upper()
-    assert "+0.06" in reason
-    assert "-0.41" in reason
-    assert "$3.24" in reason
+    assert correlation in reason
+    assert f"{pooled['r2']:+.2f}" in reason
+    assert f"${pooled['rmse']:.2f}" in reason
+    assert f"${pooled['sd_realised']:.2f}" in reason
     assert "near-constant" in reason.lower()
     # ORDER, which is the whole requirement: the correlation is stated before
     # the MAE comparison, never after it, and the headline is the first thing
     # in the field rather than a qualification three paragraphs down.
     assert reason.upper().index("NO DEMONSTRATED FORECASTING SKILL") < 60
-    assert reason.index("+0.06") < reason.index("$3.23")
-    assert reason.index("+0.06") < reason.index("$2.34")
-    assert reason.index("+0.06") < reason.index("ARTEFACT")
-    # And the phrase that WAS the overstatement cannot come back.
+    assert reason.index(correlation) < reason.index("MAE TABLE")
+    assert reason.index(correlation) < reason.index(f"${pooled['mae']:.2f}")
+    assert reason.index(correlation) < reason.index(
+        f"${pooled['persistence_mae']:.2f}"
+    )
+    # And the phrase that WAS the overstatement cannot come back as a claim.
+    # It survives only inside the withdrawal, in quotation marks.
     assert "beats ALL THREE" not in reason
     assert "beats all three" not in reason
 

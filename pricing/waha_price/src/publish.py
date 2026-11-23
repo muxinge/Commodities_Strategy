@@ -11,28 +11,37 @@ and position sizing are a different model's job, and this one's job is to hand
 that model a calibrated distribution rather than a verdict.
 
 `write_summary` is at the bottom of this file and `validated` in it is
-hard-coded FALSE. It is deliberately not wired to `coverage["passes"]`, which
-is True: the gate scores 18/25 for this model, 18/25 for the independent-day
-fan it was rebuilt to replace, and 21/25 for the seasonless `q` that is known
-wrong, so it ranks a rejected model above the shipped one and certifies
-nothing. Both the pass and the refusal to count it are written to the file.
+hard-coded FALSE. It is deliberately not wired to `coverage["passes"]`,
+which is True: the gate scores 50/56 for this model, 39/56 for the
+independent-day fan it was rebuilt to replace and 47/56 for the seasonless
+`q` that is known wrong. On the 25-month panel that last ordering ran the
+other way -- 21/25 against 18/25 -- and a statistic that ranks the rejected
+model first on one panel and the shipped model first on the next certifies
+nothing either time. Both the pass and the refusal to count it are written
+to the file.
 
 That gate is also IN SAMPLE, so the file carries the holdout beside it:
 `out_of_sample` refits at each origin, drives each forecast with the STEO
 release that origin could actually read, and scores 1 to 6 months ahead --
-51 pairs over 11 delivery months, coverage 0.69 against the gate's 0.72.
+141 pairs over 26 delivery months, coverage 0.65 against the gate's 0.89.
 
 **AND THE HOLDOUT'S VERDICT IS THAT THERE IS NO FORECASTING SKILL HERE.**
-Correlation between predicted and realised +0.06 pooled, negative at four of
-six horizons; R2 -0.41; RMSE $3.24 against the realised series' own sd of
-$2.76; sd(predicted) $1.25 against $2.76. Its pooled MAE of $2.34 does come
-in under $3.23 for last month's print repeated, $2.78 for the same calendar
-month a year earlier and $2.51 for the expanding mean -- and that is what a
-near-constant forecast does to those benchmarks on a mean-reverting seasonal
-series, not an edge: a flat line at the model's own average scores $2.26 and
-beats it. `VALIDATED_REASON` states the correlation before the MAE for that
-reason, and the CLI prints both coverage shares -- a run that announced only
+Correlation between predicted and realised +0.14 pooled, positive at all six
+horizons and negligible at every one; R2 -1.07; RMSE $2.91 against the
+realised series' own sd of $2.03; sd(predicted) $0.56 against $2.03. Its
+pooled MAE of $2.26 comes in ABOVE $1.91 for last month's print repeated,
+$1.86 for the same calendar month a year earlier and $2.19 for the expanding
+mean -- it loses to all three, where on the 25-month panel it beat all three
+-- and a flat line at the model's own average still scores $2.17 and beats
+it. `_validated_reason` states the correlation before the MAE for that
+reason, and the CLI prints both coverage shares: a run that announced only
 the passing one would be reporting calibration as prediction.
+
+**EVERY FIGURE IN THIS PARAGRAPH IS BUILT BY `_validated_reason` AND
+`_known_limits` AT RUN TIME**, not written into them. Both fields were
+transcripts of a 25-month run, both survived the panel doubling, and both
+then published an out-of-sample verdict that flattered the model. A literal
+in `summary.json` is a measurement with no date on it.
 
 THE NINE SCENARIOS ARE NOT NINE ASSUMPTIONS
 --------------------------------------------
@@ -56,28 +65,33 @@ is refused for the mirror-image reason.
 
 WHAT THAT FAN LOOKS LIKE WHERE THE FORECAST ACTUALLY RUNS
 ----------------------------------------------------------
-Flat, and knowingly so. Off-summer `q` reaches its 0.98 cap at about 88.8%
-utilisation and the live forecast runs 87-94%, so up there every scenario --
-base, warm, cold, both production cases -- draws from the identical
-distribution, and the p05-p95 width is $3.822488 at 87%, 90%, 94% and 100%
-alike. `price.py` explains the mechanism (two thirds of the draws land on 25
-residual atoms, and both edges of the band sit inside one). It is accepted:
-the fix is a larger `Q_MAX` or more residuals, and this 25-month panel
-supports neither. What is NOT accepted is it being a surprise, so the rows it
-affects say so in `method` -- the band rows carry the frozen width, and a
+Flatter than the history behind it, and knowingly so. Off-summer `q` reaches
+its 0.98 cap at about 93.0% utilisation and the live forecast runs 83-97%, so
+at the top of that range every scenario -- base, warm, cold, both production
+cases -- draws from the identical distribution and the p05-p95 width is the
+same number at 93%, 94% and 100% alike. `price.py` explains the mechanism
+(two thirds of the draws land on the panel's residual atoms up there). The
+56-month panel improved this and did not fix it: the cap crossing moved up
+from 88.8%, the band keeps reading utilisation through the 87.0-88.5% range
+that used to be frozen, and what is left of the granularity freeze is a
+half-point plateau around 91%. It is accepted; the fix is a larger `Q_MAX`
+or more residuals. What is NOT accepted is it being a surprise, so the rows
+it affects say so in `method` -- the band rows carry the frozen width, and a
 named scenario that has collapsed onto base says that it has.
 
 **Both of those notes are triggered on a MEASURED quantity, never on
 `q >= Q_MAX`**, and both had to learn it separately. The cap is not the
-effect: at 89.8% base's `q` is capped while the low-production path's is not
-and the two still price $0.20 apart, so a collapse note on the cap would have
-been false; and between 87.0% and 88.5% `q` moves through 0.959-0.977 while
-the band width does not move at all, so a frozen-band note on the cap fires
-in the INVERSE of the regime it exists for. The live run showed the cost of
-the second: five of seven published months shipped a p05-p95 of exactly
-$3.822488 with no note, and only the one month at the cap carried it. The
-frozen note now compares each month's measured width against the measured
-width of a fully bound month and quotes the number it found.
+effect: there are utilisations at which base's `q` is capped and the
+low-production path's is not and the two still price cents apart, so a
+collapse note on the cap would be false; and wherever `q` moves while the
+band width does not, a frozen-band note keyed to the cap fires in the
+INVERSE of the regime it exists for. The live run showed the cost of the
+second: five of seven published months shipped an identical p05-p95 with no
+note, and only the one month at the cap carried it. The frozen note compares
+each month's measured width against the measured width of a fully bound
+month, quotes the number it found, and now measures the atom clause around
+it as well -- "both edges land on one of the 25 residual atoms" was a
+sentence, and on 56 atoms at the cap the lower edge does not.
 
 THE REGIME IS A BUCKETING OF THIS MODEL'S OWN OUTPUT
 -----------------------------------------------------
@@ -133,7 +147,8 @@ for _dir in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[2
 import contract  # noqa: E402
 
 from backtest import (  # noqa: E402
-    COVERAGE_BAND, COVERAGE_THRESHOLD, out_of_sample, sign_accuracy,
+    COVERAGE_BAND, COVERAGE_THRESHOLD, IMPLEMENTABLE, baseline_verdict,
+    horizons_lost, months_phrase, out_of_sample, sign_accuracy, usd,
 )
 from backtest import coverage as coverage_gate  # noqa: E402
 from congestion import (  # noqa: E402
@@ -200,21 +215,36 @@ PRECISION = 6
 #: this tolerance; with common random numbers the capped case actually lands
 #: on exactly $0.00. Both notes are triggered on this MEASURED gap rather
 #: than on `q >= Q_MAX`, because the cap is not the same question as the
-#: effect: at 89.8% utilisation base's q is capped while the low-production
-#: path's is not and the scenarios still price $0.20 apart, while at 87-88.5%
-#: q moves through 0.959-0.977 and the band width does not move at all. Both
-#: errors put a false sentence in the one channel a reader reaches for when a
-#: number already looks wrong.
+#: effect: there are utilisations at which base's q is capped and the
+#: low-production path's is not and the scenarios still price cents apart,
+#: and there are utilisations at which q moves and the band width does not.
+#: Neither regime is where `q >= Q_MAX` fires. Both errors put a false
+#: sentence in the one channel a reader reaches for when a number already
+#: looks wrong -- which is the same reason `_band_grain` scans for those two
+#: regimes on each run instead of naming the utilisations they sat at on the
+#: 25-month panel, where both have since moved.
 COLLAPSE_TOL_USD = 0.005
+
+#: How close a band edge has to sit to one of the residual atoms to be
+#: reported as sitting ON it, $/MMBtu. Five decimals, which is two finer
+#: than anything downstream reads and two coarser than the interpolation
+#: noise: at a saturated q the p95 lands 2.0e-6 off its atom because the
+#: percentile interpolates between an atom draw and a share-0.99999999 one,
+#: and calling that "not on an atom" would be reporting float arithmetic
+#: rather than the grid the band is pinned to. The p05 at the same
+#: utilisation is 0.034 away, which is a real gap and is reported as one.
+ATOM_TOL_USD = 1e-5
 
 
 def _saturated_util(qfit: QFit, summer: bool) -> float:
     """A utilisation at which `q` has reached `Q_MAX`, this season.
 
     Solved from the logit rather than guessed, because the answer is a
-    different number in each season -- about 88.8% off-summer and about 103%
-    in summer -- and a single hard-coded utilisation would build the
-    reference fan at an unsaturated `q` for one of the two.
+    different number in each season -- about 93.0% off-summer and about
+    97.6% in summer on this fit, and 88.8% / 103% on the 25-month one, which
+    is the second reason it is solved rather than written: a hard-coded
+    utilisation would build the reference fan at an unsaturated `q` for one
+    season, and then for both the next time the panel grows.
 
     Nudged up by a millionth: the solve is exact in real arithmetic and the
     logistic is monotone, so a float landing one ulp below the crossing would
@@ -232,7 +262,14 @@ def _band_width(draws: np.ndarray) -> float:
     return float(high - low)
 
 
-def _frozen_band_note(summer: bool, width: float, q: float) -> str:
+def _frozen_band_note(
+    summer: bool,
+    width: float,
+    q: float,
+    draws: np.ndarray,
+    basisfit: BasisFit,
+    hh_forward: float,
+) -> str:
     """Carried on the band rows wherever the MEASURED band has stopped moving.
 
     The band rows are the ones a reader reads as uncertainty, so they are the
@@ -241,21 +278,32 @@ def _frozen_band_note(summer: bool, width: float, q: float) -> str:
 
     Triggered on the measured width against the measured width of a fully
     bound month, NOT on `q >= Q_MAX`, and the difference is the whole point.
-    Above about 88.8% utilisation `q` returns exactly `Q_MAX`, so equality up
-    there is input identity and says nothing; the regime worth warning about
-    is 87.0-88.5%, where `q` still moves (0.959 -> 0.977) and the band does
-    not. Triggering on the cap therefore fired in the INVERSE of the regime
-    the caveat exists for: in the live run five of seven published months
-    shipped a p05-p95 of exactly $3.822488 with no note, and only the single
-    month at the cap carried it. `_collapsed_note` had already learned this
-    lesson one field over.
+    Above the cap crossing -- about 93.0% off-summer on this fit -- `q`
+    returns exactly `Q_MAX`, so equality up there is input identity and says
+    nothing; the regime worth warning about is wherever `q` still moves and
+    the band does not, which `_band_grain` locates per run and which on this
+    pool is a half-point plateau around 91% rather than the 87.0-88.5% range
+    it occupied on the 25-month panel. Triggering on the cap therefore fired
+    in the INVERSE of the regime the caveat exists for: in the live run five
+    of seven published months shipped an identical p05-p95 with no note, and
+    only the single month at the cap carried it. `_collapsed_note` had
+    already learned this lesson one field over.
 
     The width is quoted from the measurement rather than written into the
-    string. $3.82 is a property of this residual pool -- the gap between its
-    largest atom and its second-smallest -- so a literal would go stale the
-    moment the panel grows a month, in the one channel a reader reaches for
-    when a number already looks wrong. The season is a parameter for the same
-    reason: summer `q` reaches the cap too, `q(1.05, summer) = 0.98`.
+    string. It is a property of this residual pool -- the gap between two of
+    its atoms -- so a literal would go stale the moment the panel grows a
+    month, in the one channel a reader reaches for when a number already
+    looks wrong. The season is a parameter for the same reason: summer `q`
+    reaches the cap too, at a different utilisation.
+
+    THE SENTENCE AROUND THE WIDTH IS NOW MEASURED TOO. It used to assert
+    "BOTH EDGES of the band land on one of the 25 residual atoms ... 46% of
+    draws sit on an atom at 87% utilisation and 67% at the cap". On the
+    56-month pool the atom count is wrong, 87% is 4.5% rather than 46%, and
+    at the cap the LOWER edge is no longer on an atom at all -- so the
+    clause that explained the frozen width contradicted the fan it was
+    attached to. `draws` and `basisfit` are passed in and the clause is read
+    off them.
     """
     season = "summer" if summer else "off-summer"
     because = (
@@ -265,27 +313,57 @@ def _frozen_band_note(summer: bool, width: float, q: float) -> str:
         f"q is {q:.3f}, still BELOW its {Q_MAX} cap -- this is granularity "
         f"rather than the cap"
     )
+    atoms = hh_forward + basisfit.intercept + basisfit.slope + basisfit.residuals
+    low, high = (float(x) for x in np.percentile(draws, [5.0, 95.0]))
+    on_edge = [
+        name for name, edge in (("p05", low), ("p95", high))
+        if float(np.abs(edge - atoms).min()) < ATOM_TOL_USD
+    ]
+    on_atom = float(
+        (np.abs(np.asarray(draws)[:, None] - atoms[None, :]).min(axis=1)
+         < 1e-12).mean()
+    )
+    if len(on_edge) == 2:
+        edges = (
+            f"BOTH EDGES of the band land on one of the {basisfit.n} "
+            f"residual atoms, to the published six decimals, and stay there "
+            f"as q moves"
+        )
+    elif on_edge:
+        edges = (
+            f"THE {on_edge[0].upper()} EDGE of the band lands on one of the "
+            f"{basisfit.n} residual atoms and stays there as q moves, and "
+            f"the other edge sits between two of them"
+        )
+    else:
+        edges = (
+            f"neither edge sits exactly on one of the {basisfit.n} residual "
+            f"atoms, so what has stopped moving is the share draw rather "
+            f"than the grid"
+        )
     return (
         f"; the p05-p95 width is FROZEN at ${width:.4f} here, which is the "
-        f"measured width of a FULLY BOUND {season} month: {because}. BOTH "
-        f"EDGES of the band land on one of the 25 residual atoms, to the "
-        f"published six decimals, and stay there as q moves -- 46% of draws "
-        f"sit on an atom at 87% utilisation and 67% at the cap -- so the "
-        f"central band has stopped reading utilisation"
+        f"measured width of a FULLY BOUND {season} month: {because}. "
+        f"{edges} -- {on_atom:.0%} of this month's draws sit on an atom -- "
+        f"so the central band has stopped reading utilisation"
     )
 
 
-def _collapsed_note(gap: float, util: float, base_util: float, capped: bool) -> str:
+def _collapsed_note(
+    gap: float, util: float, base_util: float, capped: bool, atoms: int
+) -> str:
     """Carried on a named scenario that priced where base priced anyway.
 
     It dispatched at its own utilisation; this says why that made no
     difference. The gap is quoted rather than asserted away, so a reader can
-    see that "indistinguishable" is a measurement and not a figure of speech.
+    see that "indistinguishable" is a measurement and not a figure of speech
+    -- and `atoms` is passed rather than written, because "the same one of
+    the 25 residual atoms" survived a panel that now has 56 of them.
     """
     because = (
         f", because q is capped at {Q_MAX} at both" if capped
-        else ", because both medians land on the same one of the 25 "
-             "residual atoms"
+        else f", because both medians land on the same one of the {atoms} "
+             f"residual atoms"
     )
     return (
         f"; prices within ${gap:.4f} of base despite {util:.1%} against "
@@ -655,7 +733,7 @@ def scenario_frame(
         # the regime the caveat exists for. See `_frozen_band_note`.
         width = _band_width(drawn)
         frozen = (
-            _frozen_band_note(summer, width, base_q)
+            _frozen_band_note(summer, width, base_q, drawn, basisfit, hh)
             if abs(width - frozen_widths[month]) <= COLLAPSE_TOL_USD else ""
         )
 
@@ -684,7 +762,10 @@ def scenario_frame(
             # and the two still price $0.20 apart.
             gap = abs(values[name] - values["base"])
             collapsed = (
-                _collapsed_note(gap, util, base_util, q >= Q_MAX and base_q >= Q_MAX)
+                _collapsed_note(
+                    gap, util, base_util,
+                    q >= Q_MAX and base_q >= Q_MAX, basisfit.n,
+                )
                 if gap <= COLLAPSE_TOL_USD else ""
             )
             methods[name] = (
@@ -1039,125 +1120,344 @@ def chart(
 # result published beside a summary that is silent about it reads as a model
 # that works.
 
-#: Why `validated` is false, and why it is not tied to the coverage gate.
-#:
-#: The gate passes. It is still not validation, and the reason is measured
-#: rather than cautious: the same statistic scores 18/25 for an
-#: independent-day fan -- the exact error this model was rebuilt to fix,
-#: which once scored 16% -- and 21/25 for the seasonless `q`, which is known
-#: wrong because it predicted -$2.41 where +$1.97 realised. A gate that ranks
-#: a rejected model above the shipped one cannot certify the shipped one.
-#:
-#: And the 18/25 is IN SAMPLE, which this string has to say outright, because
-#: it is the number a consumer quotes.
-#:
-#: THE OUT-OF-SAMPLE HEADLINE WAS ITSELF AN OVERSTATEMENT, and correcting it
-#: is what this field is now mostly for. It published "the model beats ALL
-#: THREE naive rules pooled, $2.34 against $3.23, $2.78 and $2.51" as the
-#: prediction result. Arithmetically true; materially misleading. The
-#: predictions correlate with the outcomes at +0.061 pooled and NEGATIVELY at
-#: four of the six horizons, R2 is -0.408, and the RMSE $3.24 is above the
-#: realised series' own sd of $2.76. The MAE wins are what a near-constant
-#: forecast does to persistence and a seasonal naive at long horizons on a
-#: mean-reverting series -- measured, a single flat line at the model's own
-#: average scores $2.26 and beats the model -- and on RMSE the model loses to
-#: a running mean. So the correlation is stated BEFORE the MAE comparison
-#: here and in the README, and the MAE comparison is never stated without it.
-#:
-#: It also has to say that the EARLIER holdout figure was measured on a
-#: look-ahead input, because 6/11 = 0.55 and "$2.30 against $1.76" were
-#: published in this field and in the README and are now withdrawn.
-VALIDATED_REASON = (
-    "FALSE. THE COMPONENT HAS NO DEMONSTRATED FORECASTING SKILL, and the "
-    "point-in-time holdout is the strongest evidence for that call rather "
-    "than against it. Over 51 origin-horizon pairs the correlation between "
-    "predicted and realised is +0.06 -- indistinguishable from zero, and "
-    "NEGATIVE at four of the six horizons (+0.35, +0.10, -0.11, -0.26, "
-    "-0.18, -0.04), including both horizons where the error table looks "
-    "best. R2 is -0.41, which is worse than a flat line at the realised "
-    "mean. RMSE is $3.24 against a realised sd of $2.76, and an RMSE above "
-    "the sd of the series being forecast is negative explanatory power by "
-    "construction. THE MECHANISM IS THAT THE MODEL EMITS A NEAR-CONSTANT "
-    "LEVEL: sd(predicted) is $1.25 against sd(realised) $2.76, and $0.22 at "
-    "six months ahead, where the six forecasts span +$1.43 to +$1.94. "
-    "WHAT THE MAE TABLE SAYS, AND WHAT IT IS. Pooled MAE $2.34 against $3.23 "
-    "for last month's print repeated, $2.78 for the same calendar month a "
-    "year earlier and $2.51 for the expanding mean of the training months, "
-    "so on that one statistic the model is beneath all three. An ARTEFACT "
-    "of the near-constant level, not an edge: a single flat line at the "
-    "model's own mean prediction of +$0.93 -- no inputs, no fit, no "
-    "correlation with anything -- scores $2.26 on the same pairs, beating "
-    "the model and all three benchmarks, because Waha's monthly basis "
-    "mean-reverts (lag-1 autocorrelation +0.69, -0.10 at lag 5) so "
-    "persistence decays from $1.76 at one month to $4.46 at five while a "
-    "flat line does not decay at all. On RMSE, which does not forgive the "
-    "large errors, the model LOSES to the expanding mean -- $3.24 against "
-    "$3.05, at five of the six horizons (skill -2%, -9%, -13%, -12%, -5%). "
-    "Per horizon the MAE itself loses to persistence at h=1 ($2.08 against "
-    "$1.76), to the expanding mean at h=3 and h=4, and to the seasonal naive "
-    "at h=4. "
-    "IT IS ALSO BIASED, AND DEBIASING IS NOT A REPAIR. The model prices "
-    "these months at +$0.93 where they averaged -$0.45, a mean error of "
-    "$1.38, which is the direction all 16 coverage misses point in. A debias "
-    "is a LOCATION SHIFT and therefore cannot change the correlation at all: "
-    "removing the pooled bias with hindsight leaves +0.06 untouched and "
-    "takes R2 only to -0.15, still negative. It gives $2.44 MAE and $2.93 "
-    "RMSE -- which does beat the expanding mean, and is not a forecast, "
-    "since the correction is the mean of the errors being corrected. The two "
-    "debiases a forecaster could have run are worse than just running the "
-    "expanding mean: $2.62 over the errors generated so far and $3.41 over "
-    "the errors whose delivery month had printed by the origin. "
-    "THE CONSTRUCTION, AND A WITHDRAWAL. 51 pairs over 11 DELIVERY MONTHS "
-    "(2025-12..2026-10), horizons 1-6, no fit refusals, each origin refitting "
-    "both fits on the months realised through it and driving the forecast "
-    "with the STEO release published by then. Coverage is 35/51 = 0.69, "
-    "failing the same 0.70 bar the in-sample gate clears. The holdout figure "
-    "this field published until now -- 6/11 = 0.55 coverage and MAE $2.30 "
-    "against $1.76 -- WAS MEASURED ON A LOOK-AHEAD INPUT and is withdrawn: "
-    "it fitted the coefficients point-in-time and then predicted each month "
-    "from the nov26 STEO release's utilisation FOR THAT MONTH, near-final "
-    "data nobody had at the origin, at one horizon only. "
-    "THREE BOUNDS ON THE HOLDOUT ITSELF, in both directions. The effective "
-    "sample is 11 delivery months and not 51 pairs: they overlap, 2026-04 is "
-    "scored by five origins and missed by all five. The realised sd over the "
-    "window is $2.76, so an idealised unconditional forecast would score "
-    "about 0.8*sd = $2.20 in MAE and the realised mean absolute deviation is "
-    "$2.31. And the TRAINING utilisation is still the nov26 view of the "
-    "months before each origin: an estimate of history rather than a "
-    "forecast, a far smaller leak than the one removed, and a leak. "
-    "THE IN-SAMPLE GATE IS CALIBRATION, NOT PREDICTION. It passes -- 18/25 = "
-    "0.72 against a 0.70 threshold on a 90% band -- and that pass is worth "
-    "nothing as validation, because the same statistic was measured at 18/25 "
-    "for an INDEPENDENT-DAY fan (the error this model was rebuilt to fix, "
-    "which once scored 4/25 = 16%) and at 21/25 for the SEASONLESS q, which "
-    "is known wrong: it predicted -$2.41 where +$1.97 realised. Coverage "
-    "rewards vagueness, and a gate that ranks a rejected model ABOVE the "
-    "shipped one cannot validate the shipped one. What it does establish is "
-    "a floor against a catastrophically narrow fan: the first attempt's "
-    "$1.30-wide band does fail it, at 8/25 = 0.32. Sign accuracy is 15/23 "
-    "against persistence's 12/23, three months on 23 paired observations and "
-    "about one standard error -- ahead, not a demonstration. Both of those "
-    "are measured in sample, on the 25 months the curve and the basis line "
-    "were fitted on, with each month's own residual one of the 25 atoms its "
-    "fan resamples, so each month is partly being asked to contain itself. "
-    "WHAT IS STILL WORTH HAVING HERE, stated without inflation. A MEASURED "
-    "CAPACITY AND SHUT-IN FLOOR: takeaway capacity from the survey, a GOR of "
-    "4.4872 Mcf/bbl observed from STEO's own Permian crude and marketed gas, "
-    "and the floor those imply at -$12.8944/MMBtu, which is an economic "
-    "bound on any extrapolation past the 82.2% observed utilisation top "
-    "rather than a fitted number. AN UNCERTAINTY BAND OF ROUGHLY THE RIGHT "
-    "WIDTH: 0.69 of months inside a nominally 0.90 band out of sample, so "
-    "too narrow at its nominal level and nowhere near the 4/25 = 16% "
-    "catastrophe it replaced -- usable as a spread of outcomes, not as a "
-    "90% interval. AND AN HONEST GATE: a backtest that reports the "
-    "statistics that make its own headline unreadable as skill, which is the "
-    "only reason the overstatement above was catchable at all. "
-    "WHAT IT IS NOT GOOD FOR is a directional or level view on Waha at any "
-    "horizon from one to six months. Validation would need out-of-sample "
-    "months in which the predictions move with the outcomes at all, "
-    "point-in-time training vintages and the monthly index the basis "
-    "actually settles against; we have none of the three."
-)
+# `validated_reason` and `known_limits` are BUILT from the measurement
+# rather than written down, and the reason is the history of this file: both
+# were transcripts of a 25-month run, both stayed in place when the panel
+# grew to 56 months, and both then published a holdout verdict that
+# flattered the model. A literal is a measurement with no date on it, and
+# the summary a consumer reads is the last place one belongs.
+def _autocorrelation(series: np.ndarray, lag: int) -> float:
+    """Lag-`lag` autocorrelation of a short series, about its own mean.
+
+    Written out rather than taken from `pandas.Series.autocorr`, which
+    recentres each lagged pair on its own two means and therefore reports a
+    different number on a sample this short -- +0.51 at lag 5 against the
+    +0.38 this returns. The claim being made is about the WHOLE window's
+    mean reversion, so the whole window's mean is the right centre, and the
+    convention has to be fixed because the figure is published.
+    """
+    if series.size <= lag:
+        return 0.0
+    centred = series - series.mean()
+    total = float((centred**2).sum())
+    if total <= 0.0:
+        return 0.0
+    return float((centred[:-lag] * centred[lag:]).sum() / total)
+
+
+def _validated_reason(
+    gate: dict,
+    direction: dict,
+    holdout: dict,
+    panel: pd.DataFrame,
+    floor_usd: float,
+    gor_mcf_bbl: float,
+    observed_max: float,
+) -> str:
+    """Why `validated` is false, assembled from the run's own measurement.
+
+    THIS FIELD WAS A VERBATIM TRANSCRIPT OF A 25-MONTH MEASUREMENT, and when
+    the panel grew to 56 months every figure in it went stale at once --
+    with the direction of the error flattering the model, which is the class
+    of error this component's tests exist to catch. The worst of them: it
+    told a consumer that out of sample "the model is beneath all three"
+    baselines on pooled MAE. It now loses to all three, on MAE and on RMSE.
+    It also published a correlation of +0.06 (now +0.14), an R2 of -0.41
+    (now -1.07), 51 pairs over 11 delivery months (now 141 over 26), no fit
+    refusals (now 16), a seasonless q that outscored the shipped curve (it
+    no longer does), and four of six negative per-horizon correlations (all
+    six are now positive).
+
+    So nothing here is typed. Every number is read off `gate`, `direction`,
+    `holdout` or the panel at run time, and every CLAIM -- which baselines
+    the model is beneath, which way the gate ranks the seasonless curve,
+    whether the per-horizon correlations are negative -- is computed and
+    worded so that it stays true whichever way the measurement comes out.
+    The three statements that are deliberately still literal are historical
+    and cannot be re-measured: the withdrawn look-ahead figures, the first
+    attempt's 4/25 = 16%, and the seasonless curve's -$2.41 against +$1.97.
+
+    THE ORDER IS LOAD-BEARING and is not a style choice. The correlation
+    comes before the MAE table, always: the MAE table alone is what let
+    "beats all three naive rules" stand as this component's published result
+    for three commits, and a consumer who stops reading after one sentence
+    must not come away thinking this forecasts anything.
+    """
+    pooled = holdout["pooled"]
+    per_horizon = holdout["per_horizon"]
+    disc = gate["discrimination"]
+    debias = pooled["debias"]
+    months = gate["months"]
+
+    correlations = [
+        row["correlation"] for row in per_horizon
+        if row["correlation"] is not None
+    ]
+    quoted = ", ".join(f"{c:+.2f}" for c in correlations)
+    negative = [c for c in correlations if c < 0.0]
+    if not negative:
+        sign_clause = (
+            f"and POSITIVE at every one of the {len(correlations)} horizons "
+            f"({quoted}) without being large at any of them -- the best of "
+            f"the six, {max(correlations):+.2f}, explains "
+            f"{100.0 * max(correlations) ** 2:.0f}% of the variance of the "
+            f"month it is forecasting"
+        )
+    elif len(negative) == len(correlations):
+        sign_clause = (
+            f"and NEGATIVE at every one of the {len(correlations)} horizons "
+            f"({quoted}): the prediction moves against the outcome "
+            f"everywhere"
+        )
+    else:
+        sign_clause = (
+            f"and NEGATIVE at {len(negative)} of the {len(correlations)} "
+            f"horizons ({quoted})"
+        )
+
+    longest = per_horizon[-1]
+    far_predictions = [
+        row["predicted_price"] for row in holdout["per_pair"]
+        if row["horizon"] == longest["horizon"]
+    ]
+
+    mae_table = ", ".join(
+        f"${pooled[f'{name}_mae']:.2f} for {how}"
+        for name, how in IMPLEMENTABLE
+    )
+    flat_level = pooled["flat_line_level"]
+    flat_mae = pooled["flat_line_mae"]
+    flat_beats = [
+        name.replace("_", " ") for name, _ in IMPLEMENTABLE
+        if flat_mae < pooled[f"{name}_mae"]
+    ]
+    if len(flat_beats) == len(IMPLEMENTABLE):
+        flat_clause = "beating the model and all three benchmarks"
+    elif flat_beats:
+        flat_clause = (
+            "beating the model and the " + " and the ".join(flat_beats)
+        )
+    else:
+        flat_clause = (
+            "beating the model while losing to all three benchmarks itself"
+        )
+
+    prices = panel["price"].to_numpy(float)
+    lag_one = _autocorrelation(prices, 1)
+    lag_five = _autocorrelation(prices, 5)
+    persistence_by_horizon = [row["persistence_mae"] for row in per_horizon]
+    # MEAN REVERSION IS THE CLAIM, so the autocorrelation decides it and not
+    # the shape of the persistence column. A series can still show a larger
+    # error at six months than at one while being strongly persistent --
+    # which is exactly what this panel does, at lag-5 +0.38 -- and reading
+    # the column alone is how the old sentence survived the panel change.
+    if lag_five < 0.0:
+        series_clause = (
+            f"because Waha's monthly basis MEAN-REVERTS over this panel "
+            f"(lag-1 autocorrelation {lag_one:+.2f}, {lag_five:+.2f} at lag "
+            f"5) so persistence decays from ${persistence_by_horizon[0]:.2f} "
+            f"at one month to ${max(persistence_by_horizon):.2f} at its "
+            f"worst while a flat line does not decay at all"
+        )
+    else:
+        series_clause = (
+            f"and the reason it no longer beats the three benchmarks is in "
+            f"the SERIES rather than in the model: Waha's monthly basis is "
+            f"strongly PERSISTENT over this panel (lag-1 autocorrelation "
+            f"{lag_one:+.2f}, still {lag_five:+.2f} at lag 5), so "
+            f"persistence runs ${min(persistence_by_horizon):.2f} to "
+            f"${max(persistence_by_horizon):.2f} across the six horizons "
+            f"without decaying, and there is no window left at the long "
+            f"horizons for a near-constant forecast to win in"
+        )
+
+    rmse_skills = ", ".join(
+        f"{row['rmse_skill_expanding_mean']:+.1%}" for row in per_horizon
+        if row["rmse_skill_expanding_mean"] is not None
+    )
+    per_horizon_mae = "; ".join(
+        f"to {name.replace('_', ' ')} "
+        f"{horizons_lost(per_horizon, name, 'mae')}"
+        for name, _ in IMPLEMENTABLE
+    )
+
+    most_scored, scored_times = pooled["most_scored_month"]
+    by_month: dict[str, list[int]] = {}
+    for row in holdout["per_pair"]:
+        seen, missed = by_month.setdefault(row["month"], [0, 0])
+        by_month[row["month"]] = [seen + 1, missed + (0 if row["inside"] else 1)]
+    worst_month, (worst_seen, worst_missed) = max(
+        by_month.items(), key=lambda item: (item[1][1], item[1][0])
+    )
+    refusals = holdout["refused_windows"]
+    if refusals:
+        construction = (
+            f"{len(refusals)} origins refused for want of a point-in-time "
+            f"STEO vintage ({refusals[0]['trained_through']} through "
+            f"{refusals[-1]['trained_through']}, releases predating the "
+            f"first one carrying the Permian breakout)"
+        )
+    else:
+        construction = "no fit refusals"
+
+    seasonless = disc["seasonless_inside"]
+    independent = disc["independent_day_inside"]
+    if seasonless is not None and seasonless > gate["inside"]:
+        ranking = (
+            f"and at {seasonless}/{months} for the SEASONLESS q, which is "
+            f"known wrong: it predicted -$2.41 where +$1.97 realised. "
+            f"Coverage rewards vagueness, and a gate that ranks a rejected "
+            f"model ABOVE the shipped one cannot validate the shipped one"
+        )
+    elif seasonless is not None:
+        ranking = (
+            f"and at {seasonless}/{months} for the SEASONLESS q, which is "
+            f"known wrong: it predicted -$2.41 where +$1.97 realised. That "
+            f"ordering is the right way round here and it is still not "
+            f"validation -- the same statistic ranked that rejected curve "
+            f"ABOVE the shipped one on the 25-month panel, and "
+            f"{months_phrase(abs(gate['inside'] - seasonless))} on {months} is "
+            f"{abs(gate['inside'] - seasonless) / disc['binomial_sd_months']:.1f} "
+            f"binomial standard errors of a perfectly calibrated "
+            f"{gate['band']}% band. A statistic whose ordering changes sides "
+            f"when the sample doubles is measuring neither model"
+        )
+    else:
+        ranking = "and the seasonless control could not be scored on this run"
+
+    return (
+        f"FALSE. THE COMPONENT HAS NO DEMONSTRATED FORECASTING SKILL, and "
+        f"the point-in-time holdout is the strongest evidence for that call "
+        f"rather than against it. Over {pooled['pairs']} origin-horizon "
+        f"pairs the correlation between predicted and realised is "
+        f"{pooled['correlation']:+.2f} -- indistinguishable from zero, "
+        f"{sign_clause}. R2 is {pooled['r2']:+.2f}, which is worse than a "
+        f"flat line at the realised mean. RMSE is ${pooled['rmse']:.2f} "
+        f"against a realised sd of ${pooled['sd_realised']:.2f}, and an "
+        f"RMSE above the sd of the series being forecast is negative "
+        f"explanatory power by construction. THE MECHANISM IS THAT THE "
+        f"MODEL EMITS A NEAR-CONSTANT LEVEL: sd(predicted) is "
+        f"${pooled['sd_predicted']:.2f} against sd(realised) "
+        f"${pooled['sd_realised']:.2f}, and "
+        f"${longest['sd_predicted']:.2f} at {longest['horizon']} months "
+        f"ahead, where the {len(far_predictions)} forecasts span "
+        f"{usd(min(far_predictions))} to {usd(max(far_predictions))}. "
+        f"WHAT THE MAE TABLE SAYS, AND WHAT IT IS. Pooled MAE "
+        f"${pooled['mae']:.2f} against {mae_table}, so on that one "
+        f"statistic the model is {baseline_verdict(pooled, 'mae')}. It is "
+        f"not a verdict either way, because the level is near-constant: a "
+        f"single flat line at the model's own mean prediction of "
+        f"{usd(flat_level)} -- no inputs, no fit, no correlation with "
+        f"anything -- scores ${flat_mae:.2f} on the same pairs, "
+        f"{flat_clause}, {series_clause}. On RMSE, which does not forgive "
+        f"the large errors, the model is {baseline_verdict(pooled, 'rmse')}: "
+        f"${pooled['rmse']:.2f} against "
+        f"${pooled['persistence_rmse']:.2f} for persistence, "
+        f"${pooled['seasonal_naive_rmse']:.2f} for the seasonal naive and "
+        f"${pooled['expanding_mean_rmse']:.2f} for the expanding mean, "
+        f"losing to the expanding mean "
+        f"{horizons_lost(per_horizon, 'expanding_mean', 'rmse')}, with "
+        f"per-horizon skill {rmse_skills}. Per horizon the MAE loses "
+        f"{per_horizon_mae}. "
+        f"IT IS ALSO BIASED, AND DEBIASING IS NOT A REPAIR. The model "
+        f"prices these months at {usd(pooled['mean_predicted'])} where "
+        f"they averaged {usd(pooled['mean_realised'])}, a mean error of "
+        f"${pooled['bias_me']:.2f}, which is the direction all "
+        f"{len(holdout['misses'])} coverage misses point in. A debias is a "
+        f"LOCATION SHIFT and therefore cannot change the correlation at "
+        f"all: removing the pooled bias with hindsight leaves "
+        f"{debias['in_sample']['correlation']:+.2f} untouched and takes R2 "
+        f"only to {debias['in_sample']['r2']:+.4f}, still negative -- which "
+        f"is to say that with the level error removed the model is a flat "
+        f"line at the realised mean and no better. It gives "
+        f"${debias['in_sample']['mae']:.2f} MAE and "
+        f"${debias['in_sample']['rmse']:.2f} RMSE, and is not a forecast, "
+        f"since the correction is the mean of the errors being corrected. "
+        f"The two debiases a forecaster could have run score "
+        f"${debias['expanding']['mae']:.2f} over the errors generated so "
+        f"far and ${debias['point_in_time']['mae']:.2f} over the errors "
+        f"whose delivery month had printed by the origin, against "
+        f"${pooled['expanding_mean_mae']:.2f} for the expanding mean "
+        f"itself. "
+        f"THE CONSTRUCTION, AND A WITHDRAWAL. {pooled['pairs']} pairs over "
+        f"{pooled['delivery_months']} DELIVERY MONTHS ({holdout['window']}), "
+        f"horizons {holdout['horizons'][0]}-{holdout['horizons'][-1]}, "
+        f"{construction}, each origin refitting both fits on the months "
+        f"realised through it and driving the forecast with the STEO "
+        f"release published by then. Coverage is "
+        f"{pooled['inside']}/{pooled['pairs']} = {pooled['coverage']:.2f}, "
+        f"{'clearing' if pooled['passes'] else 'failing'} the same "
+        f"{COVERAGE_THRESHOLD:.2f} bar the in-sample gate "
+        f"{'clears' if gate['passes'] else 'fails'}. The holdout figure "
+        f"this field published until 2026-11 -- 6/11 = 0.55 coverage and "
+        f"MAE $2.30 against $1.76 -- WAS MEASURED ON A LOOK-AHEAD INPUT and "
+        f"is withdrawn: it fitted the coefficients point-in-time and then "
+        f"predicted each month from the nov26 STEO release's utilisation "
+        f"FOR THAT MONTH, near-final data nobody had at the origin, at one "
+        f"horizon only. So is the $2.34-against-$3.23 table that replaced "
+        f"it: correctly measured, and measured on 25 months of panel that "
+        f"this component no longer has. "
+        f"THREE BOUNDS ON THE HOLDOUT ITSELF, in both directions. The "
+        f"effective sample is {pooled['delivery_months']} delivery months "
+        f"and not {pooled['pairs']} pairs: they overlap, {most_scored} "
+        f"alone being scored by {scored_times} different origins, and a "
+        f"month that fails fails at every horizon that reaches it -- "
+        f"{worst_month} is missed by {worst_missed} of the {worst_seen} "
+        f"origins that forecast it. The realised sd over the window is "
+        f"${pooled['realised_sd']:.2f}, so an idealised unconditional "
+        f"forecast would score about 0.8*sd = "
+        f"${pooled['unconditional_mae']:.2f} in MAE and the realised mean "
+        f"absolute deviation is ${pooled['mean_abs_deviation']:.2f} -- "
+        f"${pooled['mae']:.2f} is "
+        f"{pooled['mae'] / pooled['unconditional_mae']:.2f} times that "
+        f"ceiling. And the TRAINING utilisation is still the nov26 view of "
+        f"the months before each origin: an estimate of history rather than "
+        f"a forecast, a far smaller leak than the one removed, and a leak. "
+        f"THE IN-SAMPLE GATE IS CALIBRATION, NOT PREDICTION. It "
+        f"{'passes' if gate['passes'] else 'fails'} -- {gate['inside']}/"
+        f"{months} = {gate['share']:.2f} against a "
+        f"{gate['threshold']:.2f} threshold on a {gate['band']}% band -- "
+        f"and that {'pass' if gate['passes'] else 'result'} is worth "
+        f"nothing as validation, because the same statistic was measured "
+        f"this run at {independent}/{months} for an INDEPENDENT-DAY fan "
+        f"(the error this model was rebuilt to fix, which on the 25-month "
+        f"panel scored 4/25 = 16%) {ranking}. What it does establish is a "
+        f"floor against a catastrophically narrow fan: shrinking the "
+        f"residual pool to {disc['narrow_fan_factor']:.0%} of its spread "
+        f"gives a ${disc['narrow_fan_width']:.2f}-wide band and fails, at "
+        f"{disc['narrow_fan_inside']}/{months} = "
+        f"{disc['narrow_fan_inside'] / months:.2f}. Sign accuracy is "
+        f"{direction['correct']}/{direction['n']} against persistence's "
+        f"{direction['persistence_correct']}/{direction['n']}, "
+        f"{months_phrase(abs(direction['correct'] - direction['persistence_correct']))} "
+        f"on {direction['n']} paired observations and about one "
+        f"standard error -- ahead, not a demonstration. Both of those are "
+        f"measured in sample, on the {months} months the curve and the "
+        f"basis line were fitted on, with each month's own residual one of "
+        f"the {months} atoms its fan resamples, so each month is partly "
+        f"being asked to contain itself. "
+        f"WHAT IS STILL WORTH HAVING HERE, stated without inflation. A "
+        f"MEASURED CAPACITY AND SHUT-IN FLOOR: takeaway capacity from the "
+        f"survey, a GOR of {gor_mcf_bbl:.4f} Mcf/bbl observed from STEO's "
+        f"own Permian crude and marketed gas, and the floor those imply at "
+        f"{'-' if floor_usd < 0 else ''}${abs(floor_usd):.4f}/MMBtu, "
+        f"which is an economic bound on any "
+        f"extrapolation past the {observed_max:.1%} observed utilisation "
+        f"top rather than a fitted number. AN UNCERTAINTY BAND OF ROUGHLY "
+        f"THE RIGHT WIDTH: {pooled['coverage']:.2f} of months inside a "
+        f"nominally 0.90 band out of sample, so too narrow at its nominal "
+        f"level and nowhere near the 4/25 = 16% catastrophe it replaced -- "
+        f"usable as a spread of outcomes, not as a 90% interval. AND AN "
+        f"HONEST GATE: a backtest that reports the statistics that make its "
+        f"own headline unreadable as skill, which is the only reason the "
+        f"overstatement above was catchable at all. "
+        f"WHAT IT IS NOT GOOD FOR is a directional or level view on Waha at "
+        f"any horizon from one to six months. Validation would need "
+        f"out-of-sample months in which the predictions move with the "
+        f"outcomes at all, point-in-time training vintages and the monthly "
+        f"index the basis actually settles against; we have none of the "
+        f"three."
+    )
 
 
 def _fitted_parameters(qfit: QFit, basisfit: BasisFit) -> list[dict]:
@@ -1408,49 +1708,338 @@ def tail_bound(basisfit: BasisFit) -> float:
     )
 
 
+def _band_grain(
+    qfit: QFit,
+    basisfit: BasisFit,
+    hh: float,
+    *,
+    rng: np.random.Generator,
+    paths: int,
+) -> dict:
+    """Where the off-summer fan stops reading utilisation, SCANNED.
+
+    The published limit used to read "THE FAN STOPS WIDENING ABOVE 87%
+    UTILISATION. p05-p95 is $3.8225 at 87%, 88%, 90%, 94% and 100% alike".
+    Every clause of that was measured on a 25-atom residual pool and every
+    clause of it is false on 56: the band keeps reading utilisation all the
+    way through 87-88.5%, the frozen width is a different number, the cap
+    crossing moved four points up, and the genuine granularity plateau
+    shrank to a half-point window somewhere else entirely. A risk model
+    reads this limit to decide whether the fan can be used as a spread, so
+    it is scanned on each run rather than remembered.
+
+    Each utilisation is drawn from a FRESH generator at the same seed, so
+    the widths differ by the input and not by stream position -- the same
+    discipline `scenario_frame` keeps for its scenarios. The grid is a
+    quarter-point, which is the resolution the plateau is reported at.
+    """
+    def fan(util: float) -> np.ndarray:
+        return simulate(
+            util, False, hh, qfit, basisfit, paths=paths,
+            rng=np.random.default_rng(rng.bit_generator.seed_seq),
+        )
+
+    cap = _saturated_util(qfit, False)
+    atoms = hh + basisfit.intercept + basisfit.slope + basisfit.residuals
+    grid = [round(0.85 + 0.0025 * i, 4) for i in range(int(0.15 / 0.0025) + 1)]
+    widths = {util: _band_width(fan(util)) for util in grid}
+
+    # The plateau worth warning about: the widest run of SUB-CAP
+    # utilisations over which q moves and the width does not. Above the cap
+    # `simulate` is fed an identical input and returns a bit-identical
+    # array, so equality up there is input identity and says nothing.
+    below = [util for util in grid if util < cap]
+    plateau: list[float] = []
+    run: list[float] = []
+    for util in below:
+        if run and abs(widths[util] - widths[run[0]]) <= 1e-8:
+            run.append(util)
+        else:
+            run = [util]
+        if len(run) > len(plateau):
+            plateau = list(run)
+
+    capped = fan(cap)
+    on_atom = float(
+        (np.abs(capped[:, None] - atoms[None, :]).min(axis=1) < 1e-12).mean()
+    )
+    low, high = (float(x) for x in np.percentile(capped, [5.0, 95.0]))
+    return {
+        "cap_util": cap,
+        "summer_cap_util": _saturated_util(qfit, True),
+        "frozen_width": _band_width(capped),
+        "frozen_on_atom": on_atom,
+        "frozen_edges_on_atom": [
+            name for name, edge in (("p05", low), ("p95", high))
+            if float(np.abs(edge - atoms).min()) < ATOM_TOL_USD
+        ],
+        # The range the old limit named, measured: it is the clause that
+        # changed sides, so it is reported whether or not it is still flat.
+        "named_range": [(u, widths[u]) for u in (0.87, 0.88, 0.885)],
+        "plateau": (
+            [plateau[0], plateau[-1], widths[plateau[0]]]
+            if len(plateau) > 1 else None
+        ),
+        "plateau_q": (
+            [float(qfit.q(plateau[0], False)), float(qfit.q(plateau[-1], False))]
+            if len(plateau) > 1 else None
+        ),
+        "atoms": int(basisfit.n),
+    }
+
+
+def _scenario_collapse(
+    util_by_scenario: Mapping[str, Mapping[str, float]],
+    hh_by_month: Mapping[str, float],
+    qfit: QFit,
+    basisfit: BasisFit,
+    grain: dict,
+    *,
+    rng: np.random.Generator,
+    paths: int,
+) -> dict:
+    """How far apart the named scenarios actually price, month by month.
+
+    The limit this feeds used to publish "$0.52 at 86.9% utilisation, $0.20
+    at 89.8%, and exactly $0.0000 at 94%", three readings from a run whose
+    utilisations and whose cap crossing have both moved. The spread is
+    measured here on THIS run's own months, between the lowest and the
+    highest utilisation any of the five paths puts on each month, which
+    bounds every published scenario gap in that month.
+
+    The exact zero is demonstrated rather than quoted: two utilisations
+    above the cap return a bit-identical fan, because q is the only thing
+    that differs between two scenarios and above the cap it does not.
+    """
+    def median(util: float, month: str) -> float:
+        return float(np.median(simulate(
+            util, _is_summer(month), float(hh_by_month[month]), qfit,
+            basisfit, paths=paths,
+            rng=np.random.default_rng(rng.bit_generator.seed_seq),
+        )))
+
+    months = sorted(hh_by_month, key=_month_key)
+    spreads = []
+    for month in months:
+        levels = [
+            float(by_month[month]) for by_month in util_by_scenario.values()
+            if month in by_month
+        ]
+        if len(levels) < 2:
+            continue
+        spreads.append({
+            "month": month,
+            "base_util": float(util_by_scenario["base"][month]),
+            "util_range": [min(levels), max(levels)],
+            "spread": abs(median(max(levels), month) - median(min(levels), month)),
+        })
+    if not spreads:
+        return {"spreads": [], "widest": None, "narrowest": None,
+                "above_cap_spread": 0.0, "cap_util": grain["cap_util"]}
+
+    # Two utilisations that are both saturated, five points apart, drawn
+    # from the same state: the collapse the limit is about, shown.
+    reference = months[0]
+    cap = grain["cap_util"]
+    above = abs(median(cap + 0.05, reference) - median(cap + 0.001, reference))
+    return {
+        "spreads": spreads,
+        "widest": max(spreads, key=lambda row: row["spread"]),
+        "narrowest": min(spreads, key=lambda row: row["spread"]),
+        "above_cap_spread": above,
+        "cap_util": cap,
+    }
+
+
 def _known_limits(
-    floor_usd: float, gor_mcf_bbl: float, basis_bound: float
+    floor_usd: float,
+    gor_mcf_bbl: float,
+    basis_bound: float,
+    *,
+    grain: dict,
+    collapse: dict,
+    gate: dict,
+    holdout: dict,
+    panel: pd.DataFrame,
+    observed_max: float,
+    forecast_range: list[float],
+    hh_reference: float,
+    hh_by_month: Mapping[str, float],
 ) -> list[str]:
-    """Ten limits, each measured. A consumer who reads only this list should
-    still know what the fan cannot do -- which is why the tenth is here: a
-    reader who stopped at nine would not know that the coverage figure beside
-    them is in-sample, nor that the holdout's MAE is no better than a forecast
-    that knew only the window's own mean."""
+    """Ten limits, each measured ON THIS RUN. A consumer who reads only this
+    list should still know what the fan cannot do -- which is why the tenth
+    is here: a reader who stopped at nine would not know that the coverage
+    figure beside them is in-sample, nor how the holdout's MAE compares with
+    a forecast that knew only the window's own mean.
+
+    Four of these were transcripts and are now derived, because all four
+    went false together when the panel grew from 25 months to 56: the fan's
+    freeze moved up four points of utilisation and changed width, the full
+    scenario collapse left the live regime, the tail bound moved 18 cents,
+    and the skill entry carried an out-of-sample verdict that had inverted.
+    The remaining six rest on measurements this run does not redo -- the
+    settlement correlation, the forward t-statistics, the Henry Hub naive
+    rules, the LP dual, the daily-capacity coverage -- and are literals for
+    that reason rather than by default."""
+    pooled = holdout["pooled"]
+    per_horizon = holdout["per_horizon"]
+    disc = gate["discrimination"]
+    months = gate["months"]
+
+    named = ", ".join(
+        f"${width:.2f} at {util:.1%}" for util, width in grain["named_range"]
+    )
+    moves = (
+        abs(grain["named_range"][0][1] - grain["named_range"][-1][1])
+        > COLLAPSE_TOL_USD
+    )
+    if grain["plateau"] is not None:
+        low, high, width = grain["plateau"]
+        q_low, q_high = grain["plateau_q"]
+        plateau_clause = (
+            f"The genuine granularity freeze -- where q still MOVES and the "
+            f"band does not -- is the narrow plateau at {low:.2%}-{high:.2%}, "
+            f"where q runs {q_low:.4f} to {q_high:.4f} and the width is "
+            f"${width:.8f} throughout, because both edges land inside the "
+            f"same residual atom and stay there"
+        )
+    else:
+        plateau_clause = (
+            "Below the cap there is no sub-cap plateau on this pool at all: "
+            "every quarter-point of utilisation moves the width"
+        )
+    edges = grain["frozen_edges_on_atom"]
+    edge_clause = (
+        "both edges of the band sit on one of them" if len(edges) == 2
+        else f"the {edges[0]} sits on one of them and the "
+             f"{'p95' if edges[0] == 'p05' else 'p05'} does not" if edges
+        else "neither edge sits exactly on one of them"
+    )
+
+    widest = collapse["widest"]
+    narrowest = collapse["narrowest"]
+    if widest is None:
+        collapse_clause = "no month on this run carries two scenarios to compare"
+    elif narrowest["spread"] <= COLLAPSE_TOL_USD:
+        collapse_clause = (
+            f"it is already gone in {narrowest['month']} at "
+            f"{narrowest['base_util']:.1%} base utilisation "
+            f"(${narrowest['spread']:.4f} between the lowest and the "
+            f"highest of the five paths) and widest in {widest['month']} at "
+            f"{widest['base_util']:.1%} (${widest['spread']:.4f})"
+        )
+    else:
+        collapse_clause = (
+            f"none of them has collapsed -- the spread between the lowest "
+            f"and the highest of the five utilisation paths runs "
+            f"${narrowest['spread']:.4f} in {narrowest['month']} at "
+            f"{narrowest['base_util']:.1%} base utilisation to "
+            f"${widest['spread']:.4f} in {widest['month']} at "
+            f"{widest['base_util']:.1%}"
+        )
+    live_top = forecast_range[1]
+    reach = (
+        f"and this run's forecast does cross it in at least one scenario, "
+        f"topping out at {live_top:.1%}"
+        if live_top >= collapse["cap_util"] else
+        f"and this run's forecast tops out at {live_top:.1%}, below it"
+    )
+
+    worst_month = min(hh_by_month, key=lambda m: float(hh_by_month[m]))
+    worst_forward = float(hh_by_month[worst_month])
+    if round(worst_forward, 6) < round(hh_reference, 6):
+        forward_clause = (
+            f"this run's cheapest forward is ${worst_forward:.3f} in "
+            f"{worst_month}, where the outright bound is "
+            f"-${abs(basis_bound + worst_forward):.3f}"
+        )
+    else:
+        forward_clause = (
+            f"no month of this run quotes a forward beneath the "
+            f"${hh_reference:.2f} reference, so the outright bound is no "
+            f"deeper than that here -- which is a fact about this strip and "
+            f"not about the model"
+        )
+    summer_top = float(panel["util"].max())
+    summer_share = float(
+        panel.loc[panel["util"].idxmax(), "share"]
+    )
+
+    mae_table = ", ".join(
+        f"${pooled[f'{name}_mae']:.2f} {name.replace('_', ' ')}"
+        for name, _ in IMPLEMENTABLE
+    )
+    correlations = [
+        row["correlation"] for row in per_horizon
+        if row["correlation"] is not None
+    ]
+    negative = [c for c in correlations if c < 0.0]
+    if not negative:
+        sign_clause = (
+            f"and POSITIVE but negligible at all {len(correlations)} "
+            f"horizons ("
+            + ", ".join(f"{c:+.2f}" for c in correlations) + ")"
+        )
+    elif len(negative) == len(correlations):
+        sign_clause = (
+            f"and NEGATIVE at all {len(correlations)} horizons ("
+            + ", ".join(f"{c:+.2f}" for c in correlations) + ")"
+        )
+    else:
+        sign_clause = (
+            f"and NEGATIVE at {len(negative)} of {len(correlations)} "
+            f"horizons (" + ", ".join(f"{c:+.2f}" for c in correlations) + ")"
+        )
+    slope_low, slope_high = holdout["slope_range"]
+
     return [
-        "THE FAN STOPS WIDENING ABOVE 87% UTILISATION. p05-p95 is $3.8225 at "
-        "87%, 88%, 90%, 94% and 100% alike. Mechanism: q is capped at "
-        f"{Q_MAX}, and at q = {Q_MAX} the Beta returns a share of exactly 1.0 "
-        "on 61.86% of draws, so p05 becomes a pure order statistic over the "
-        "25 residual atoms. Precisely: above 88.8% utilisation q returns "
-        "exactly Q_MAX, so equality up there is input identity rather than a "
-        "finding; the genuine granularity freeze is 87.0-88.5%, where q still "
-        "moves (0.959 to 0.977) and the band does not. The real fix is "
-        "propagating regression-coefficient uncertainty into the draw, which "
-        "is out of scope for this panel.",
-        "THE NAMED SCENARIOS COLLAPSE IN THE LIVE REGIME. Measured spread "
-        "between warm, cold, high_production and low_production at 20,000 "
-        "paths, seed 7: $0.52 at 86.9% utilisation, $0.20 at 89.8%, and "
-        "exactly $0.0000 at 94% -- up there all five utilisation paths return "
-        "the identical q, so the five fans are one distribution and the five "
-        "published numbers are one number. That zero is exact because every "
-        "scenario's fan is drawn from the same generator state (common random "
-        "numbers), so two scenarios differ by their utilisation and by "
-        "nothing else; before that, the capped case printed a $0.14 spread "
-        "that was 100% sampling noise. The slip-versus-land distinction "
-        "survives only because the LAND case sits at 73-80%, below the cap.",
-        "THE TAIL BOUND IS ON THE BASIS, AND THE OUTRIGHT ONE MOVES WITH "
+        f"THE FAN STOPS WIDENING ABOVE {grain['cap_util']:.1%} UTILISATION, "
+        f"AND NOT BELOW IT. p05-p95 is ${grain['frozen_width']:.4f} at "
+        f"{grain['cap_util']:.1%}, 94% and 100% alike. Mechanism: q is "
+        f"capped at {Q_MAX}, and above {grain['cap_util']:.1%} off-summer q "
+        f"returns exactly {Q_MAX}, so `simulate` is fed an identical input "
+        f"and equality up there is input identity rather than a finding -- "
+        f"{grain['frozen_on_atom']:.0%} of the draws land on one of the "
+        f"{grain['atoms']} residual atoms and {edge_clause}. The clause "
+        f"this limit used to carry, that the band is frozen from 87% up, is "
+        f"WITHDRAWN: measured on this pool the band still reads utilisation "
+        f"through that range ({named}), "
+        + (
+            "which moves by more than the collapse tolerance. "
+            if moves else "which is flat to within the collapse tolerance. "
+        ) +
+        f"{plateau_clause}. The real fix is propagating "
+        f"regression-coefficient uncertainty into the draw, which is out of "
+        f"scope for this panel.",
+        f"THE NAMED SCENARIOS COLLAPSE ONCE UTILISATION SATURATES, which "
+        f"on this fit is above {collapse['cap_util']:.1%}. Up there it is "
+        f"exactly $0.0000 -- two utilisations five points apart price "
+        f"${collapse['above_cap_spread']:.4f} apart, measured -- because "
+        f"all five paths return the identical q, so the five fans are one "
+        f"distribution and the five published numbers are one number. That "
+        f"zero is exact because every scenario's fan is drawn from the same "
+        f"generator state (common random numbers), so two scenarios differ "
+        f"by their utilisation and by nothing else; before that, the capped "
+        f"case printed a $0.14 spread that was 100% sampling noise. "
+        f"Measured across the {len(collapse['spreads'])} delivery months "
+        f"this run publishes: {collapse_clause}, {reach}. The "
+        f"slip-versus-land distinction survives wherever the LAND case sits "
+        f"below the cap.",
+        f"THE TAIL BOUND IS ON THE BASIS, AND THE OUTRIGHT ONE MOVES WITH "
         f"HENRY HUB. No path's BASIS can print worse than "
-        f"-${abs(basis_bound):.4f} "
-        "= intercept + slope at a share of 1.00 + the worst of the 25 "
-        "residuals, because 25 atoms cannot produce a 26th. That is the "
-        "forward-independent invariant and it is what a tail metric should be "
-        "provisioned against. The OUTRIGHT bound is that number PLUS whatever "
-        "Henry Hub is quoted at, so the -$5.90 this component used to publish "
-        "unconditionally is only its value at a $3.00 reference: the shipped "
-        "run prints -$6.429 in 2027-04, where the forward is $2.466. "
-        "`tail_bound_usd_mmbtu` carries the outright bound per month of this "
-        "run. The shut-in clip is not what holds any of this up -- it could "
-        f"only bite below a -${abs(floor_usd - basis_bound):.2f} forward.",
+        f"-${abs(basis_bound):.4f} = intercept + slope at a share of 1.00 + "
+        f"the worst of the {int(len(panel))} residuals, because "
+        f"{int(len(panel))} atoms cannot produce a "
+        f"{int(len(panel)) + 1}th. That is the forward-independent "
+        f"invariant and it is what a tail metric should be provisioned "
+        f"against. The OUTRIGHT bound is that number PLUS whatever Henry "
+        f"Hub is quoted at, so the "
+        f"-${abs(basis_bound + hh_reference):.2f} it reaches at the "
+        f"${hh_reference:.2f} reference is not a constant: {forward_clause}. "
+        f"`tail_bound_usd_mmbtu` carries the outright bound per month of "
+        f"this run. The shut-in clip is not what holds any of this up -- it "
+        f"could only bite below a -${abs(floor_usd - basis_bound):.2f} "
+        f"forward.",
         "THE SETTLEMENT REFERENCE IS WRONG AND WE KNOW IT. Anchors use the "
         "arithmetic mean of daily spot prints; `BWAHM ... AMRX Index` settles "
         "against a monthly index (Inside FERC first-of-month). The "
@@ -1463,10 +2052,14 @@ def _known_limits(
         "h = 1. The pooled -2.06 that looked significant came from treating "
         "108 overlapping origin-horizon pairs as independent when there were "
         "18 delivery months.",
-        "EVERY FORECAST EXTRAPOLATES. The highest utilisation ever observed "
-        "in a non-summer month is 82.2% (86.6% in a summer month that printed "
-        "almost no negative days). The live forecast runs 86.9% now and "
-        "87-94% through 2027 if the next capacity lump slips.",
+        f"EVERY FORECAST EXTRAPOLATES. The highest utilisation ever observed "
+        f"in a non-summer month is {observed_max:.1%} ({summer_top:.1%} in a "
+        f"summer month that printed {summer_share:.1%} negative days). The "
+        f"live forecast runs {forecast_range[0]:.1%}-{forecast_range[1]:.1%} "
+        f"across the five utilisation paths, so the slope the whole fan "
+        f"rests on is read "
+        f"{100.0 * (forecast_range[1] - observed_max):.1f} points of "
+        f"utilisation beyond anything it was identified on.",
         "HENRY HUB IS NEVER MODELLED -- it is taken from the forward, so no "
         "HH forecast error enters. A year-on-year rule would have been the "
         "worst of four naive rules: MAE $1.516 against $0.490 for a "
@@ -1481,51 +2074,75 @@ def _known_limits(
         f"THE GOR FLOOR MOVES. The trailing-{TRAILING_MONTHS} GOR window "
         f"({round(gor_mcf_bbl, 2)} Mcf/bbl) falls inside STEO's FORECAST "
         f"months, so ${round(floor_usd, 2)} is not a constant of nature: it "
-        "shifts with each EIA revision and with the oil netback assumption "
+        f"shifts with each EIA revision and with the oil netback assumption "
         f"(${OIL_NETBACK_USD_BBL:.0f}/bbl, a stated assumption). Rising GOR "
         "raises the floor toward zero -- curtailment arrives sooner rather "
         "than ever-deeper negative prices.",
-        "THERE IS NO DEMONSTRATED FORECASTING SKILL, AND THE COVERAGE GATE "
-        "IS IN SAMPLE. The point-in-time holdout -- the `out_of_sample` "
-        "block -- scores 51 pairs over 11 DELIVERY MONTHS, 2025-12..2026-10, "
-        "and the predictions carry no information about the outcomes: "
-        "correlation with realised +0.06 pooled and NEGATIVE at four of six "
-        "horizons (+0.35, +0.10, -0.11, -0.26, -0.18, -0.04), R2 -0.41, and "
-        "RMSE $3.24 above the realised series' own sd of $2.76. The model "
-        "emits a near-constant level: sd(predicted) $1.25 against "
-        "sd(realised) $2.76, and $0.22 at six months out. Pooled MAE $2.34 "
-        "does come in under all three naive rules ($3.23 persistence, $2.78 "
-        "same month last year, $2.51 expanding mean) AND THAT IS AN ARTEFACT "
-        "OF THE NEAR-CONSTANT LEVEL -- a single flat line at the model's own "
-        "average of +$0.93 scores $2.26 on the same pairs and beats both the "
-        "model and all three benchmarks, because the series mean-reverts and "
-        "persistence decays from $1.76 at one month to $4.46 at five. On "
-        "RMSE the model LOSES to the expanding mean, $3.24 against $3.05, at "
-        "five of six horizons; per horizon the MAE loses to persistence at "
-        "h=1, to the expanding mean at h=3 and h=4 and to the seasonal naive "
-        "at h=4. It is biased $1.38 (pricing +$0.93 where reality averaged "
-        "-$0.45) and debiasing cannot help, since a location shift leaves "
-        "the correlation at +0.06 and R2 negative. Coverage is 0.69, failing "
-        "the same 0.70 bar the in-sample 18/25 = 0.72 clears -- and that "
-        "18/25 is measured on the same 25 months the curve and the basis "
-        "line were fitted on, so it is calibration, not prediction. "
-        "Realised sd over the window is $2.76, so even an idealised "
-        "unconditional forecast scores about $2.20 and the realised mean "
-        "absolute deviation is $2.31. The curve is also not one model across "
-        "the origins -- the utilisation slope swings 4.7x, 19.55 to 92.12 -- "
-        "so the fitted parameters above are one draw from a spread this "
-        "panel does not pin down. TWO EARLIER VERSIONS OF THIS ENTRY ARE "
-        "WITHDRAWN BY NUMBER: 6/11 = 0.55 and $2.30 against $1.76, from a "
-        "backtest whose forecast input was the nov26 release's utilisation "
-        "for the month being forecast, i.e. look-ahead, at one horizon; and "
-        "the claim that the corrected $2.34 'beats all three naive rules', "
-        "which is arithmetically true and was published with no correlation "
-        "beside it. What remains optimistic here: the TRAINING utilisation "
-        "is still the nov26 view of the months before each origin, and the "
-        "magnitude comparison carries a flat $3.00 Henry Hub where the two "
-        "price-based baselines inherit the realised one, which cannot be "
-        "netted out without a monthly Henry Hub history this repo does not "
-        "have.",
+        f"THERE IS NO DEMONSTRATED FORECASTING SKILL, AND THE COVERAGE GATE "
+        f"IS IN SAMPLE. The point-in-time holdout -- the `out_of_sample` "
+        f"block -- scores {pooled['pairs']} pairs over "
+        f"{pooled['delivery_months']} DELIVERY MONTHS, {holdout['window']}, "
+        f"and the predictions carry no information about the outcomes: "
+        f"correlation with realised {pooled['correlation']:+.2f} pooled "
+        f"{sign_clause}, R2 {pooled['r2']:+.2f}, and RMSE "
+        f"${pooled['rmse']:.2f} above the realised series' own sd of "
+        f"${pooled['sd_realised']:.2f}. The model emits a near-constant "
+        f"level: sd(predicted) ${pooled['sd_predicted']:.2f} against "
+        f"sd(realised) ${pooled['sd_realised']:.2f}, and "
+        f"${per_horizon[-1]['sd_predicted']:.2f} at "
+        f"{per_horizon[-1]['horizon']} months out. Pooled MAE "
+        f"${pooled['mae']:.2f} is {baseline_verdict(pooled, 'mae')} "
+        f"({mae_table}) AND THAT TABLE IS A PROPERTY OF THE NEAR-CONSTANT "
+        f"LEVEL EITHER WAY -- a single flat line at the model's own average "
+        f"of {usd(pooled['flat_line_level'])} scores "
+        f"${pooled['flat_line_mae']:.2f} on the same pairs and "
+        f"{'beats' if pooled['flat_line_beats_model'] else 'does not beat'} "
+        f"the model. On RMSE the model is "
+        f"{baseline_verdict(pooled, 'rmse')} "
+        f"(${pooled['rmse']:.2f} against "
+        f"${pooled['persistence_rmse']:.2f} / "
+        f"${pooled['seasonal_naive_rmse']:.2f} / "
+        f"${pooled['expanding_mean_rmse']:.2f}), losing to the expanding "
+        f"mean {horizons_lost(per_horizon, 'expanding_mean', 'rmse')}; per "
+        f"horizon the MAE loses to persistence "
+        f"{horizons_lost(per_horizon, 'persistence', 'mae')}, to the "
+        f"expanding mean "
+        f"{horizons_lost(per_horizon, 'expanding_mean', 'mae')} and to the "
+        f"seasonal naive "
+        f"{horizons_lost(per_horizon, 'seasonal_naive', 'mae')}. It is "
+        f"biased ${pooled['bias_me']:.2f} (pricing "
+        f"{usd(pooled['mean_predicted'])} where reality averaged "
+        f"{usd(pooled['mean_realised'])}) and debiasing cannot help, since "
+        f"a location shift leaves the correlation at "
+        f"{pooled['correlation']:+.2f} and R2 negative. Out-of-sample "
+        f"coverage is {pooled['coverage']:.2f}, "
+        f"{'clearing' if pooled['passes'] else 'failing'} the same "
+        f"{COVERAGE_THRESHOLD:.2f} bar the in-sample {gate['inside']}/"
+        f"{months} = {gate['share']:.2f} "
+        f"{'clears' if gate['passes'] else 'fails'} -- and that "
+        f"{gate['inside']}/{months} is measured on the same {months} months "
+        f"the curve and the basis line were fitted on, so it is "
+        f"calibration, not prediction. Realised sd over the window is "
+        f"${pooled['realised_sd']:.2f}, so even an idealised unconditional "
+        f"forecast scores about ${pooled['unconditional_mae']:.2f} and the "
+        f"realised mean absolute deviation is "
+        f"${pooled['mean_abs_deviation']:.2f}. The curve is also not one "
+        f"model across the origins -- the utilisation slope swings "
+        f"{holdout['slope_swing']}x, {slope_low} to {slope_high} -- so the "
+        f"fitted parameters above are one draw from a spread this panel "
+        f"does not pin down. TWO EARLIER VERSIONS OF THIS ENTRY ARE "
+        f"WITHDRAWN BY NUMBER: 6/11 = 0.55 and $2.30 against $1.76, from a "
+        f"backtest whose forecast input was the nov26 release's utilisation "
+        f"for the month being forecast, i.e. look-ahead, at one horizon; "
+        f"and the claim that the corrected $2.34 'beats all three naive "
+        f"rules', which was arithmetically true on a 25-month panel, was "
+        f"published with no correlation beside it, and does not survive the "
+        f"56-month one. What remains optimistic here: the TRAINING "
+        f"utilisation is still the nov26 view of the months before each "
+        f"origin, and the magnitude comparison carries a flat "
+        f"${hh_reference:.2f} Henry Hub where the two price-based baselines "
+        f"inherit the realised one, which cannot be netted out without a "
+        f"monthly Henry Hub history this repo does not have.",
     ]
 
 
@@ -1541,14 +2158,17 @@ def write_summary(
     source_vintage: datetime.date,
     paths: int = PATHS,
     hh_reference: float | np.ndarray | None = None,
+    hh_forward_by_month: Mapping[str, float] | None = None,
 ) -> Path:
     """Write `summary.json` -- the component's own account of itself.
 
     Four things have to survive to disk, because a consumer reads the file
     and not the source.
 
-    **The parameter count.** Seven estimates on 25 observations, named one by
-    one, beside the constants that were chosen rather than fitted. Without
+    **The parameter count.** Seven estimates on the panel's observations,
+    named one by one, beside the constants that were chosen rather than
+    fitted -- the count is seven whether the panel is 25 months or 56, which
+    is the only sense in which the budget is a budget. Without
     the second list the budget is satisfied by moving a parameter into a
     module constant, and two of those constants -- `Q_MAX` and the oil
     netback -- move the published fan more than the fitted parameters do.
@@ -1556,35 +2176,39 @@ def write_summary(
     **That `validated` is false, and why.** It is hard-coded, NOT tied to
     `coverage["passes"]`, and the two are deliberately both in the file so a
     reader can see the gate passing and the component declining to count it.
-    The gate scores 18/25 for the shipped model, 18/25 for the independent-day
-    fan it was rebuilt to replace, and 21/25 for the seasonless `q` that is
-    known wrong -- so it ranks a rejected model above this one and cannot
-    validate anything. See `VALIDATED_REASON`.
+    The gate scores 50/56 for the shipped model, 39/56 for the
+    independent-day fan it was rebuilt to replace and 47/56 for the
+    seasonless `q` that is known wrong -- and on the 25-month panel that
+    last pair ran 18/25 against 21/25, the rejected curve ahead. A statistic
+    whose ordering changes sides when the sample doubles cannot validate
+    either model. All three counts are measured on every run and ship in
+    `coverage.discrimination`; see `_validated_reason`.
 
     **That the gate is IN SAMPLE, and what happens when it is not.** The
     `coverage` block and the `out_of_sample` block ship side by side because
-    the comparison is the finding and neither number means much alone: 18/25
-    = 0.72 fitting on all 25 months and scoring all 25, against 0.69
+    the comparison is the finding and neither number means much alone: 50/56
+    = 0.89 fitting on all 56 months and scoring all 56, against 0.65
     refitting at each origin, driving each forecast with the STEO release
     that origin could read, and scoring 1 to 6 months ahead -- which fails
-    the same 0.70 bar.
+    the same 0.70 bar the first clears by eleven months.
 
     **And that the holdout shows NO FORECASTING SKILL, which is the strongest
     evidence in the file for the line above.** It carries the magnitude the
     gate refuses to report in sample, and it carries the diagnostics that
-    make that magnitude readable: correlation with realised +0.06 and
-    negative at four of six horizons, R2 -0.41, RMSE $3.24 above the realised
-    sd of $2.76, sd(predicted) $1.25. Its MAE of $2.34 against $3.23, $2.78
-    and $2.51 is reported BENEATH the correlation and never without it,
-    because a flat line at the model's own average scores $2.26 and beats it
-    -- the MAE table is what a near-constant forecast does to those
-    benchmarks, and MAE alone is what let it be published as a result for
-    three commits.
+    make that magnitude readable: correlation with realised +0.14 and
+    positive but negligible at all six horizons, R2 -1.07, RMSE $2.91 above
+    the realised sd of $2.03, sd(predicted) $0.56. Its MAE of $2.26 against
+    $1.91, $1.86 and $2.19 is reported BENEATH the correlation and never
+    without it. It now loses to all three where it once beat all three, and
+    the diagnostics said the same thing on both panels, which is the whole
+    argument for printing them: MAE alone is what let the table be published
+    as a result for three commits.
 
-    **That every forecast month is an extrapolation.** The congestion slope is
-    identified over 72.7-82.2% non-summer utilisation and the forecast rides
-    it to 94%, so `max_observed_utilisation` and the scenario range are
-    recorded side by side rather than left to a reader to notice.
+    **That every forecast month is an extrapolation.** The congestion slope
+    is identified over the panel's own non-summer utilisation range and the
+    forecast rides it well past the top of that, so
+    `max_observed_utilisation` and the scenario range are recorded side by
+    side rather than left to a reader to notice.
 
     The gate is RUN here rather than accepted as an argument. Taking a
     coverage dict from the caller would let a summary publish a result
@@ -1669,6 +2293,32 @@ def write_summary(
     gor_mcf_bbl = gor()
     basis_bound = tail_bound(basisfit)
 
+    # The scalar the limits are measured at. A per-month reference arrives
+    # as a list and nothing here can divide a fan by it, so the gate's own
+    # recovered scalar is used and the forwards, if the caller passed them,
+    # carry the per-month part.
+    reference_level = (
+        float(gate["hh_reference"])
+        if isinstance(gate["hh_reference"], (int, float))
+        else float(np.mean(gate["hh_reference"]))
+    )
+    forwards = (
+        {str(k): float(v) for k, v in hh_forward_by_month.items()}
+        if hh_forward_by_month
+        else {month: reference_level for month in sorted(
+            {m for by_month in util_by_scenario.values() for m in by_month}
+        )}
+    )
+    # Scanned, not remembered: see `_band_grain` and `_scenario_collapse`
+    # for why these two limits cannot be literals any more.
+    grain = _band_grain(
+        qfit, basisfit, reference_level, rng=rng, paths=paths
+    )
+    collapse = _scenario_collapse(
+        util_by_scenario, forwards, qfit, basisfit, grain,
+        rng=rng, paths=paths,
+    )
+
     body = {
         "component": "WahaPrice",
         "components": ["WahaPrice", "WahaBasis"],
@@ -1676,7 +2326,10 @@ def write_summary(
         "issued_at": today.isoformat(),
         "source_vintage": source_vintage.isoformat(),
         "validated": False,
-        "validated_reason": VALIDATED_REASON,
+        "validated_reason": _validated_reason(
+            gate, direction, holdout, panel, floor_usd, gor_mcf_bbl,
+            observed_max,
+        ),
         "observations": int(len(panel)),
         "parameter_budget": 7,
         "fitted_parameters": _fitted_parameters(qfit, basisfit),
@@ -1718,7 +2371,20 @@ def write_summary(
         # wrong: it is on the BASIS and is forward-independent. The outright
         # bound is this plus the month's own forward -- see `tail_bound`.
         "tail_bound_basis_usd_mmbtu": round(basis_bound, 4),
-        "known_limits": _known_limits(floor_usd, gor_mcf_bbl, basis_bound),
+        "known_limits": _known_limits(
+            floor_usd,
+            gor_mcf_bbl,
+            basis_bound,
+            grain=grain,
+            collapse=collapse,
+            gate=gate,
+            holdout=holdout,
+            panel=panel,
+            observed_max=observed_max,
+            forecast_range=[min(forecast), max(forecast)],
+            hh_reference=reference_level,
+            hh_by_month=forwards,
+        ),
     }
 
     path = Path(path)
@@ -1968,7 +2634,7 @@ def run(
     history and the STEO release have observation dates of their own and the
     vintage has to be the oldest claim, not the newest.
 
-    `hh_reference` is the Henry Hub level the 25-month panel's basis is taken
+    `hh_reference` is the Henry Hub level the panel's basis is taken
     against. A scalar, because no monthly Henry Hub history is wired into
     this repo; `price.py` explains what that costs -- Henry Hub's own
     movement over the panel stays in the residuals and is bootstrapped back
@@ -2025,6 +2691,9 @@ def run(
         out / "summary.json", panel, qfit, basisfit, util_by_scenario,
         rng=np.random.default_rng(seed), today=today,
         source_vintage=source_vintage, paths=paths, hh_reference=hh_reference,
+        # So the TAIL limit can name the month this run's outright bound is
+        # deepest in, instead of quoting one from a run three commits ago.
+        hh_forward_by_month=hh_forward,
     )
 
     body = json.loads(summary_path.read_text())
