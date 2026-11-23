@@ -1,0 +1,18 @@
+# One shared environment for the whole pricing project.
+#
+# The components used to carry a venv each, which was right while they were
+# separately pushable folders and wrong the moment one of them needed a
+# solver: installing AMPL and HiGHS five times over buys nothing. Component
+# requirements.txt files stay as the record of what each one needs; this is
+# what actually gets installed, at the repo root, and `.venv/` is gitignored.
+
+pandas>=2.2
+numpy>=1.26
+scipy>=1.11
+openpyxl>=3.1,<4
+python-calamine>=0.2      # reads the EIA weekly regional .xls
+matplotlib>=3.8           # charts
+pypdf>=5                  # RRC G-3 and the flaring summary tables
+requests>=2.31            # live tariff, notice and EBB fetches
+amplpy>=0.14              # the disposal LP, and the dual that is the price
+pytest>=8
