@@ -43,6 +43,7 @@ from __future__ import annotations
 import importlib.util
 import sys
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -65,6 +66,21 @@ def _load(name: str, path: Path):
 
 
 floor = _load("waha_netback_floor", _PRICING_DIR / "waha_price" / "src" / "floor.py")
+congestion = _load(
+    "waha_netback_congestion",
+    _PRICING_DIR / "waha_price" / "src" / "congestion.py",
+)
+
+#: WTI Midland daily settles, `USCRWTIM`. The shut-in floor scales with the
+#: oil price, so the floor argument needs the price that actually applied on
+#: each day rather than one illustrative level.
+WTI_MIDLAND_XLSX = (
+    _PRICING_DIR
+    / "waha_price"
+    / "data"
+    / "bwahm+midland+aguaDulce+soCalBorder"
+    / "WTI_Midland.xlsx"
+)
 tariffs = _load(
     "waha_netback_tariffs", _PRICING_DIR / "net_exports" / "src" / "tariffs.py"
 )
@@ -142,10 +158,28 @@ OIL_VARIABLE_DEDUCT_USD_BBL = 0.50
 #:
 #: This is its OWN constant, deliberately not folded into the netback
 #: arithmetic, so that it cannot quietly become a fudge factor capable of
-#: justifying any floor you like. At WTI Midland $66 the two readings are
-#: -$9.96 (NRI) and -$12.93 (working interest), and the worst Waha daily
-#: print on record is -$9.52 -- 40 cents above the first and three dollars
-#: above the second. The data picks NRI.
+#: justifying any floor you like.
+#:
+#: **The price history does NOT settle NRI against working interest, and an
+#: earlier version of this comment claimed it did.** That claim read the
+#: worst print as sitting 40 cents above the NRI floor and three dollars
+#: above the working-interest one, with both floors evaluated at a fixed $66
+#: WTI Midland. The floor is a FUNCTION of the oil price, so a fixed oil
+#: price is the wrong instrument: the deepest print on record, -$10.0298 on
+#: 2026-04-24, fell on a day when WTI Midland was $100.49 and that day's NRI
+#: floor was -$15.37 -- the print cleared it by $5.34, where the fixed
+#: reading made it look like a 7-cent breach.
+#:
+#: Checked against each day's own oil price, 0 of 1,401 prints breach either
+#: floor. The closest the market has ever come is 2025-10-02: 30 cents to
+#: NRI and $3.04 to working interest, and note that this is a CHEAP OIL day
+#: ($61.19) rather than a cheap gas day, because a floor that scales with
+#: oil is approached when the barrel is cheap. Nothing has come near enough
+#: to the wider floor to rule it out.
+#:
+#: NRI is kept on the reasoning, which is unaffected: shutting a well in
+#: forgoes the operator's NET share of the oil and stops the royalty being
+#: paid on it. What is no longer true is that the data decides.
 NET_REVENUE_INTEREST = 0.77
 
 #: What flaring costs the producer per Mcf, and the range it was averaged
@@ -193,7 +227,38 @@ def oil_netback(wti_midland: float) -> float:
     ) - OIL_VARIABLE_DEDUCT_USD_BBL
 
 
-def shut_in_netback(wti_midland: float, gor_value: float | None = None) -> float:
+def congestion_prints() -> pd.DataFrame:
+    """The daily Waha prints the panel is built from, `date` and price."""
+    return congestion.read_daily_prints()
+
+
+@lru_cache(maxsize=1)
+def wti_midland_daily() -> pd.DataFrame:
+    """WTI Midland daily settles, `date` and `wti_midland` in $/bbl.
+
+    The shut-in floor scales with the oil price, so a floor argued at one
+    fixed oil level is not an argument about the market that happened. This
+    is `USCRWTIM`, 2021-01 to 2026-11, from the Bloomberg drop.
+    """
+    raw = pd.read_excel(WTI_MIDLAND_XLSX, header=6)
+    frame = raw.rename(columns={"Date": "date", "PX_LAST": "wti_midland"})
+    frame = frame[["date", "wti_midland"]].dropna()
+    frame["date"] = pd.to_datetime(frame["date"])
+    frame["wti_midland"] = pd.to_numeric(frame["wti_midland"], errors="coerce")
+    return frame.dropna().sort_values("date").reset_index(drop=True)
+
+
+def latest_wti_midland() -> float:
+    """The newest WTI Midland settle, for a run that is not given one."""
+    return float(wti_midland_daily()["wti_midland"].iloc[-1])
+
+
+def shut_in_netback(
+    wti_midland: float,
+    gor_value: float | None = None,
+    *,
+    net_revenue_interest: float | None = None,
+) -> float:
     """What the last Mcf earns if the answer is to stop producing, $/MMBtu.
 
     Negative, because shutting in to dispose of gas means forgoing the oil
@@ -201,7 +266,12 @@ def shut_in_netback(wti_midland: float, gor_value: float | None = None) -> float
     Mcf of gas not produced costs 1/4.49 of a barrel of oil.
     """
     gas_oil_ratio = floor.gor() if gor_value is None else float(gor_value)
-    per_mcf = oil_netback(wti_midland) * NET_REVENUE_INTEREST / gas_oil_ratio
+    interest = (
+        NET_REVENUE_INTEREST
+        if net_revenue_interest is None
+        else float(net_revenue_interest)
+    )
+    per_mcf = oil_netback(wti_midland) * interest / gas_oil_ratio
     return -per_mcf / floor.MMBTU_PER_MCF
 
 

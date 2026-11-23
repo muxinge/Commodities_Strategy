@@ -301,3 +301,88 @@ def test_a_panel_with_no_slack_month_cannot_fit_the_residual():
     )
     with pytest.raises(ValueError, match="no slack month"):
         stack.fit_residual_spread(panel, {"2026-03": 3.0, "2026-04": 3.0})
+
+
+# --------------------------------------------------------------------------
+# The floor, tested against the oil price that actually applied
+# --------------------------------------------------------------------------
+
+
+def test_no_print_has_ever_breached_the_floor_at_that_days_oil_price():
+    """The floor is a FUNCTION of the oil price, and the evidence has to be
+    read that way.
+
+    Evaluated at a fixed $66 WTI Midland, the worst Waha print on record --
+    -$10.0298 on 2026-04-24 -- sits 7 cents THROUGH the NRI floor of
+    -$9.9572, which would make the floor something the market has already
+    pierced. It did not. WTI Midland was $100.49 that day, so that day's
+    floor was -$15.37 and the print was $5.34 above it.
+
+    Checked against each day's own oil price: 0 of 1,401 prints breach."""
+    import pandas as pd
+
+    prints = stack.congestion_prints()
+    oil = stack.wti_midland_daily()
+    joined = prints.merge(oil, on="date", how="inner")
+    assert len(joined) > 1_300
+    floors = [stack.shut_in_netback(w) for w in joined["wti_midland"]]
+    breaches = [
+        (d, p, f)
+        for d, p, f in zip(joined["date"], joined["waha_usd_mmbtu"], floors)
+        if p < f
+    ]
+    assert breaches == [], breaches[:3]
+
+
+def test_the_closest_approach_is_a_low_oil_day_not_the_deepest_print():
+    """And this is why the fixed-$66 reading misleads in BOTH directions.
+
+    The tightest the market has ever come to the floor is 2025-10-02 --
+    about 30 cents -- when Waha printed -$8.91 and WTI Midland was $61.19.
+    That is not the deepest gas print; it is the deepest gas print relative
+    to a cheap barrel. A floor that scales with oil is approached on cheap
+    oil days, not on cheap gas days."""
+    import pandas as pd
+
+    prints = stack.congestion_prints()
+    oil = stack.wti_midland_daily()
+    joined = prints.merge(oil, on="date", how="inner")
+    gap = pd.Series(
+        [
+            p - stack.shut_in_netback(w)
+            for p, w in zip(joined["waha_usd_mmbtu"], joined["wti_midland"])
+        ],
+        index=joined["date"],
+    )
+    assert gap.min() == pytest.approx(0.296, abs=0.03)
+    assert str(gap.idxmin().date()) == "2025-10-02"
+
+
+def test_the_data_does_not_discriminate_nri_from_working_interest():
+    """And the plan said it did, so this records the correction.
+
+    The claim was that the worst print sat 40 cents above the NRI floor and
+    three dollars above the working-interest one, so "the data picks NRI".
+    Against each day's own oil price neither floor is ever reached: the
+    closest approach is 30 cents to NRI and $3.04 to working interest, on
+    the same day. Nothing has come near enough to the wider floor to rule
+    it out.
+
+    NRI is still the right choice, on reasoning rather than evidence: an
+    operator shutting a well in forgoes their NET share of the oil and
+    stops paying royalty on it. That argument is unaffected. What is no
+    longer true is that the price history settles it."""
+    import pandas as pd
+
+    prints = stack.congestion_prints()
+    oil = stack.wti_midland_daily()
+    joined = prints.merge(oil, on="date", how="inner")
+    working_interest = [
+        stack.shut_in_netback(w, net_revenue_interest=1.0)
+        for w in joined["wti_midland"]
+    ]
+    gap = min(
+        p - f for p, f in zip(joined["waha_usd_mmbtu"], working_interest)
+    )
+    assert gap == pytest.approx(3.04, abs=0.15)
+    assert gap > 1.0, "a floor the market came within a dollar of would be ruled out"
