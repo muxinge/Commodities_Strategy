@@ -356,3 +356,20 @@ def test_the_model_cannot_produce_a_small_band(frame):
     crossings = [e["band_if_crossed_usd"] for e in body["months"].values()]
     assert min(crossings) > 1.0
     assert all(e["published_band_usd"] == 0.0 for e in body["months"].values())
+
+
+def test_the_forward_does_not_pin_the_capacity_survey():
+    """The backtest pins to the date the survey was valid, because it is a
+    historical reconstruction. The forward must NOT, because there the
+    capacity boundary sets the published price directly -- the nine
+    scenarios' quantities land relative to it -- so an expired survey is
+    an alarm about the forecast rather than an inconvenience.
+
+    Blackcomb (+2.5 Bcf/d) is due 2026-12, so this component goes red from
+    December until the anchor is re-measured from a fresh NAGF drop. That
+    is intended."""
+    import inspect
+
+    source = inspect.getsource(publish.scenario_frame)
+    assert "today=" not in source
+    assert "ANCHOR_SURVEY_DATE" not in source

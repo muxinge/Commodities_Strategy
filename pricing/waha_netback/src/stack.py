@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import datetime
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -70,6 +71,13 @@ congestion = _load(
     "waha_netback_congestion",
     _PRICING_DIR / "waha_price" / "src" / "congestion.py",
 )
+capacity = _load(
+    "waha_netback_capacity", _PRICING_DIR / "net_exports" / "src" / "capacity.py"
+)
+#: The date the capacity survey was measured and is valid as of. A
+#: historical reconstruction pins to it; the forward does not.
+if not hasattr(capacity, "ANCHOR_SURVEY_DATE"):
+    capacity.ANCHOR_SURVEY_DATE = datetime.date(2026, 11, 21)
 
 #: WTI Midland daily settles, `USCRWTIM`. The shut-in floor scales with the
 #: oil price, so the floor argument needs the price that actually applied on
@@ -108,8 +116,15 @@ GULF_COAST_TRANSPORT_USD_MMBTU = 0.0092
 # ---------------------------------------------------------------------------
 
 #: PHP, Matterhorn, Whistler and GCX, delivering into Houston Ship Channel
-#: and Katy. The swing route: it is both the largest and the one with no
-#: public maintenance source whatsoever.
+#: and Katy, AT THE ANCHOR MONTH. The swing route: it is both the largest
+#: and the one with no public maintenance source whatsoever.
+#:
+#: This is the anchor-month level, not a constant. Capacity is a time
+#: series -- `net_exports.capacity.monthly()` publishes 21.134 Bcf/d total
+#: for 2022 rising to 25.254 by 2026 -- and every addition in it is a Gulf
+#: Coast leg: GCX 2019 and 2026, PHP 2021 and 2023, Whistler 2021 and
+#: 2023, Matterhorn 2024. `available_capacity` reads the month's total and
+#: puts the whole difference here, because that is where it was built.
 GULF_COAST_BCF_D = 9.570
 
 #: El Paso (two legs) and Transwestern, delivering into the El Paso San Juan
@@ -314,9 +329,27 @@ _BY_NAME = {route.name: route for route in DISPOSAL_ROUTES}
 
 
 def available_capacity(
-    month: str, derates: dict[str, float] | None = None
+    month: str,
+    derates: dict[str, float] | None = None,
+    *,
+    today: datetime.date | None = None,
 ) -> dict[str, float]:
     """Each route's capacity for `month`, Bcf/d, after observed outages.
+
+    **Read per month, not pinned.** `net_exports.capacity.monthly()` is a
+    step series -- 21.134 Bcf/d in 2022, 25.254 by 2026 -- and the whole
+    difference from the anchor is put on the Gulf Coast, because every
+    documented addition is a Gulf Coast leg. Pinning the anchor instead
+    priced 2022 against four Bcf/d of pipe that had not been built, and
+    was the same defect class this branch exists to remove.
+
+    It also means the STALENESS GUARD is no longer bypassed.
+    `capacity._check_survey` refuses to serve the series once a documented
+    addition has come due -- Blackcomb, +2.5 Bcf/d, due 2026-12 -- and
+    pinned constants never asked. This component will therefore go red in
+    December until the anchor is re-measured from a fresh NAGF drop. That
+    is the alarm working. `today=` pins it for a historical
+    reconstruction, which is what the backtest passes.
 
     `derates` is in Bcf/d off nameplate, keyed by route name, and is
     normally built from `net_exports.maintenance`. A derate for a route with
@@ -327,6 +360,19 @@ def available_capacity(
     the model look better in exactly the spring months it currently misses.
     """
     derates = dict(derates or {})
+    period = pd.Period(str(month), freq="M")
+    total = float(capacity.monthly(period, period, today=today).iloc[0])
+    #: Every addition is a Gulf Coast leg, so the difference from the
+    #: anchor goes there rather than being spread across all three.
+    #: Spreading it would invent Desert Southwest capacity nobody built.
+    gulf = GULF_COAST_BCF_D + (total - capacity.anchor_total())
+    nameplate = {
+        "gulf_coast": gulf,
+        "desert_southwest": DESERT_SOUTHWEST_BCF_D,
+        "residual": RESIDUAL_BCF_D,
+        "flare": FLARE_CAPACITY_BCF_D,
+        "shut_in": SHUT_IN_CAPACITY_BCF_D,
+    }
     unknown = sorted(set(derates) - set(_BY_NAME))
     if unknown:
         raise ValueError(
@@ -336,6 +382,7 @@ def available_capacity(
         )
     out: dict[str, float] = {}
     for route in DISPOSAL_ROUTES:
+        available = nameplate[route.name]
         reduction = float(derates.get(route.name, 0.0))
         if reduction and not route.has_maintenance_source:
             raise ValueError(
@@ -346,14 +393,14 @@ def available_capacity(
                 f"Whistler and Matterhorn post no notices and GCX and PHP "
                 f"post empty pages."
             )
-        if reduction > route.capacity_bcf_d:
+        if reduction > available:
             raise ValueError(
                 f"a derate of {reduction} Bcf/d exceeds {route.name}'s "
-                f"{route.capacity_bcf_d} Bcf/d of capacity. Negative "
+                f"{available:.3f} Bcf/d of capacity. Negative "
                 f"capacity would make the LP infeasible, which publishes no "
                 f"price rather than a wrong one, but the cause belongs here."
             )
-        out[route.name] = route.capacity_bcf_d - reduction
+        out[route.name] = available - reduction
     return out
 
 
@@ -389,6 +436,7 @@ def netbacks(
     wti_midland: float,
     residual_spread_usd: float,
     derates: dict[str, float] | None = None,
+    today: datetime.date | None = None,
 ) -> pd.DataFrame:
     """Every disposal route's economic profit for `month`, descending.
 
@@ -415,7 +463,7 @@ def netbacks(
     its netback like the cheapest, which puts a priced route in the wrong
     half of the stack.
     """
-    capacity = available_capacity(month, derates)
+    available = available_capacity(month, derates, today=today)
     prices = dict(destination_prices)
 
     rows: list[dict] = []
@@ -450,7 +498,7 @@ def netbacks(
             {
                 "route": route.name,
                 "netback_usd_mmbtu": value,
-                "capacity_bcf_d": capacity[route.name],
+                "capacity_bcf_d": available[route.name],
                 "basis": route.basis,
             }
         )

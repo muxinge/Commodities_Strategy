@@ -102,13 +102,12 @@ def test_the_metric_set_matches_the_old_models(actual, scored):
 
 def test_the_lp_is_indistinguishable_from_the_residual_rung_alone(actual, scored):
     """THE FINDING. The dual equals `gulf_coast_price - fitted_spread` in 38
-    of 39 months, because egress runs 12.95 to 18.78 Bcf/d against 25.25 of
-    capacity and no route ever runs out. On the headline target, scoring
-    the two gives MAE $1.1048 for the LP against **$1.0914** for the rung
-    alone -- the optimisation is marginally WORSE than one of its own
-    rungs, where against the settlement index it was marginally better.
+    of 39 months -- **39 of 39** once capacity is read per month rather
+    than pinned at the 2026 anchor -- because egress never exhausts a
+    route. The LP output and the rung alone are not merely close: they are
+    the same number, to machine precision, in every month.
 
-    Either way the optimisation contributes about a cent of MAE.
+    The optimisation contributes exactly nothing on this sample.
     What the model is measuring is `Waha ≈ HSC − $0.53`: a basis identity
     with one fitted constant, dressed as a disposal LP. The LP's structure
     only starts doing work in months where a route fills, and no month in
@@ -118,7 +117,10 @@ def test_the_lp_is_indistinguishable_from_the_residual_rung_alone(actual, scored
     ).reindex(scored.index)
     rung_only = gulf - scored["residual_spread"]
     identical = (scored["predicted"] - rung_only).abs().lt(1e-9).sum()
-    assert identical >= len(scored) - 1
+    # ALL of them, once capacity is read per month rather than pinned: the
+    # one month that had sat at the Gulf Coast rung did so only because
+    # 2022 was being priced against 2026 capacity.
+    assert identical == len(scored)
 
     full = compare.metrics(scored["predicted"], actual)
     naive = compare.metrics(rung_only, actual)
@@ -181,10 +183,18 @@ def test_the_errors_are_not_concentrated_in_the_tight_months(actual, scored):
     egress never leaves one -- that is shown by the rung-only comparison
     and by the zero-width fan, neither of which needs the errors to be
     concentrated anywhere. What is withdrawn is the claim that the error
-    pattern independently corroborates it."""
+    pattern independently corroborates it.
+
+    The statistic is also not stable enough to claim the OPPOSITE. Reading
+    capacity per month rather than pinning the anchor moved it from 15.82
+    against 16.13 to 16.20 against 16.13 -- the sign flipped on a 0.07
+    Bcf/d difference across a 16 Bcf/d mean. On 39 months that is noise,
+    and the honest assertion is that the errors are not materially sorted
+    by egress in either direction."""
     error = (scored["predicted"] - actual.reindex(scored.index)).abs()
     worst = error.sort_values(ascending=False).index[:5]
-    assert scored.loc[worst, "must_leave"].mean() < scored["must_leave"].mean()
+    gap = scored.loc[worst, "must_leave"].mean() - scored["must_leave"].mean()
+    assert abs(gap) < 0.5, gap
 
 
 def test_a_nowcast_is_not_compared_to_a_forecast(scored):
@@ -307,7 +317,7 @@ def test_the_long_window_r2_is_a_window_effect_not_skill(duel, actual, scored):
     comparison may use."""
     long_window = compare.metrics(scored["predicted"], actual)["r2"]
     matched = duel["netback"]["metrics"]["r2"]
-    assert long_window == pytest.approx(0.64, abs=0.06)
+    assert long_window == pytest.approx(0.65, abs=0.06)
     assert matched < 0.0
     assert duel["netback"]["metrics"]["n"] == 10
 

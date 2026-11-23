@@ -340,7 +340,15 @@ def netback_price(month: str, *, wti_midland: float = 66.0) -> dict:
     if month in dsw:
         prices["desert_southwest"] = dsw[month]
     routes = stack.netbacks(
-        month, prices, wti_midland=wti_midland, residual_spread_usd=spread
+        month,
+        prices,
+        wti_midland=wti_midland,
+        residual_spread_usd=spread,
+        # A historical reconstruction, pinned to the date the capacity
+        # survey was valid. The FORWARD path deliberately does not pin:
+        # there the boundary sets the published price, so an expired
+        # survey is an alarm rather than an inconvenience.
+        today=stack.capacity.ANCHOR_SURVEY_DATE,
     )
     solved = lp.solve(must_leave=must_leave, routes=routes)
     return {

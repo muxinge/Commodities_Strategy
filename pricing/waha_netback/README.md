@@ -67,11 +67,10 @@ window spans 2022's high prices through 2024's collapse, so anything
 tracking the level scores well on it. On the ten shared months, which have
 far less level variation, the same model scores **R² −0.484**.
 
-**The optimisation contributes nothing — and is marginally worse than one
-of its own rungs.** The dual equals `gulf_coast_price − fitted_spread` in
-**10 of 10** shared months (38 of 39 over the long window). On the long
-window the LP scores $1.1048 and the rung alone $1.0914. Egress runs
-12.95–18.78 Bcf/d against 25.25 Bcf/d of capacity, so no route ever fills.
+**The optimisation contributes exactly nothing.** The dual equals
+`gulf_coast_price − fitted_spread` in **39 of 39** months, to machine
+precision — not approximately, identically. Egress runs 12.95–18.78 Bcf/d
+and never exhausts a route.
 What the model measures is **Waha ≈ Gulf Coast price − $0.53**: a basis
 identity with one fitted constant. The destination price *alone* — no
 spread, no LP — correlates **+0.883** over the long window against the full
@@ -188,7 +187,15 @@ daily-mean score and disclosed only the horizon difference.
 
 ## The routes
 
-| route | Bcf/d | destination | netback basis |
+Capacities below are the **2026-11 anchor**. They are not constants:
+`net_exports.capacity.monthly()` is a step series — 21.134 Bcf/d total in
+2022 rising to 25.254 by 2026 — and every documented addition is a Gulf
+Coast leg (GCX 2019 and 2026, PHP 2021 and 2023, Whistler 2021 and 2023,
+Matterhorn 2024), so the whole difference from the anchor is allocated
+there. An earlier version pinned the anchor for every month and priced
+2022 against four Bcf/d of pipe that had not been built.
+
+| route | Bcf/d (2026-11) | destination | netback basis |
 |---|---:|---|---|
 | gulf_coast | 9.570 | HSC / Katy | observed price, **inferred** transport |
 | desert_southwest | 3.399 | El Paso San Juan | observed price, **measured** FERC tariff |
@@ -209,7 +216,25 @@ days and sum to 25.254 Bcf/d.
    level: an absolute level fitted over 2022–2026 and applied to a 2027
    forward would be a four-year-old dollar figure in a market whose Henry
    Hub halved.
-3. **Henry Hub's monthly contracts have a 25-month hole**, 2025-05 through
+3. **The capacity boundary that sets the price is uncertain by more than
+   the distance being measured to it.** The nine-scenario band is zero
+   because all nine quantities land inside one 12.285 Bcf/d step; the gap
+   from the highest scenario to the next boundary is 0.75–2.17 Bcf/d. But
+   `KNOWN_UNMODELLED` carries **4.7 Bcf/d** of documented additions with
+   in-service dates inside the forecast window — Blackcomb 2.5 (2026-12),
+   Hugh Brinson 1.5 (2026-12) and 0.7 (2027-03) — all excluded for low
+   confidence. The uncertainty in *where the boundary is* is more than
+   twice the distance to it, so whether a band is reachable cannot be
+   settled from here.
+
+   Relatedly, `capacity._check_survey` refuses the series once a
+   documented addition comes due, and this component **does not pin it on
+   the forward path**. It will go red from 2026-12 until the anchor is
+   re-measured from a fresh NAGF drop. The backtest pins to 2026-11-21
+   because it is a historical reconstruction. That asymmetry is
+   deliberate: on the forward, the boundary sets the published price.
+
+4. **Henry Hub's monthly contracts have a 25-month hole**, 2025-05 through
    2027-05. Every destination here is quoted as a basis to Henry Hub, so
    those months cannot be priced from settles at all. EIA's keyless series
    was tested as a substitute and **rejected**: over the 40 overlapping
@@ -217,24 +242,24 @@ days and sum to 25.254 Bcf/d.
    $1.58, because the NYMEX contract settles the month *before* delivery
    and is a forward while EIA's is the realised average. Closing it is one
    pull: `NG{K,M,N,Q,U,V,X,Z}25`, `NG{F..Z}26`, `NG{F..K}27 COMB Comdty`.
-4. **Maintenance reaches 19% of takeaway** — 4.9 of 25.254 Bcf/d, from EPNG
+5. **Maintenance reaches 19% of takeaway** — 4.9 of 25.254 Bcf/d, from EPNG
    notices and Transwestern's planned-service-outage CSV. The 9.570 Bcf/d
    Gulf Coast swing route publishes nothing: Whistler and Matterhorn post
    no notices, GCX and PHP post empty pages. Maintenance therefore cannot
    be shown to explain the spring gap.
-5. **Gulf Coast transport is a declared proxy.** Those are intrastate Texas
+6. **Gulf Coast transport is a declared proxy.** Those are intrastate Texas
    lines whose rates are confidentially negotiated. El Paso's measured
    long-haul usage and fuel stands in as a lower bound. It is nearly
    inconsequential — the Gulf Coast netback only sets the dual below 12.969
    Bcf/d of egress, and no observed month is close — and a guard fires if
    that stops being true.
-6. **The flare ceiling is a revealed lower bound**, the largest month ever
+7. **The flare ceiling is a revealed lower bound**, the largest month ever
    reported to the RRC. Rule 32's legal limit is granted per permit and is
    not published.
-7. **`observed_burn_scale` is one scalar fitted on 2025** against EIA-923
+8. **`observed_burn_scale` is one scalar fitted on 2025** against EIA-923
    and applied to every period; `pricing/balance_history.py` names it. R/C/I and
    field use always read the latest EIA vintage.
-8. **`runs/supply.csv` publishes STEO *marketed* gas** under the contract's
+9. **`runs/supply.csv` publishes STEO *marketed* gas** under the contract's
    `Supply` name — 31.201 Bcf/d for 2026-12 where dry is 23.806 — so this
    component applies `DRY_FACTOR` itself. A strict-xfail guard in
    `pricing/tests/test_balance_history.py` turns red the day that is corrected.

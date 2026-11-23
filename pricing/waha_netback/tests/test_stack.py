@@ -15,6 +15,7 @@ order cannot produce a negative price; a disposal problem produces one
 whenever every route is full.
 """
 
+import datetime
 import sys
 from pathlib import Path
 
@@ -386,3 +387,68 @@ def test_the_data_does_not_discriminate_nri_from_working_interest():
     )
     assert gap == pytest.approx(3.04, abs=0.15)
     assert gap > 1.0, "a floor the market came within a dollar of would be ruled out"
+
+
+# --------------------------------------------------------------------------
+# Where the capacity boundary comes from
+# --------------------------------------------------------------------------
+
+
+def test_capacity_is_read_per_month_not_pinned_to_the_anchor():
+    """The boundary that decides the price is a cumulative capacity, and
+    capacity is a TIME SERIES, not a constant.
+
+    `net_exports.capacity.monthly()` publishes 21.134 Bcf/d for 2022 rising
+    to 25.254 by 2026, stepped by documented in-service dates. This module
+    pinned the 2026 anchor and used it for every month, which priced 2022
+    against four Bcf/d of pipe that did not exist -- the same defect class
+    this whole branch exists to remove, committed in the component built to
+    replace the one that had it."""
+    early = available_capacity("2022-06", today=datetime.date(2026, 11, 21))
+    late = available_capacity("2026-08", today=datetime.date(2026, 11, 21))
+    assert sum(early.values()) < sum(late.values())
+    assert sum(late.values()) == pytest.approx(25.254 + stack.SHUT_IN_CAPACITY_BCF_D
+                                               + stack.FLARE_CAPACITY_BCF_D, abs=0.02)
+
+
+def test_every_addition_lands_on_the_gulf_coast():
+    """Not spread proportionally. Every modelled addition is a Gulf Coast
+    leg -- GCX, PHP, Whistler, Matterhorn -- and so is every unmodelled
+    one. Scaling all three routes together would invent Desert Southwest
+    capacity that nobody built."""
+    early = available_capacity("2022-06", today=datetime.date(2026, 11, 21))
+    late = available_capacity("2026-08", today=datetime.date(2026, 11, 21))
+    assert early["desert_southwest"] == pytest.approx(late["desert_southwest"])
+    assert early["residual"] == pytest.approx(late["residual"])
+    assert early["gulf_coast"] < late["gulf_coast"]
+
+
+def test_the_stale_survey_guard_is_not_bypassed():
+    """THE POINT OF READING IT RATHER THAN PINNING IT.
+
+    `capacity._check_survey` refuses to serve a series once a documented
+    addition has come due -- Blackcomb, +2.5 Bcf/d, due 2026-12. Pinned
+    constants never ask, so this component would have gone on publishing a
+    boundary from an expired survey in silence. It asks now, and it will go
+    red in December until the anchor is re-measured. That is the alarm
+    working, not a regression."""
+    with pytest.raises(ValueError, match="stale|Blackcomb"):
+        available_capacity("2027-01", today=datetime.date(2026, 12, 1))
+
+
+def test_the_unmodelled_additions_dwarf_the_gap_to_the_boundary():
+    """And this is why the band question cannot be settled from here.
+
+    Blackcomb (2.5), Hugh Brinson phase 1 (1.5) and phase 2 (0.7) are all
+    documented with in-service dates inside the forecast window and all
+    excluded from the series for low confidence -- 4.7 Bcf/d. The gap from
+    the highest scenario to the price boundary is 0.75 to 2.17 Bcf/d. The
+    uncertainty in where the boundary IS is more than twice the distance
+    being measured to it."""
+    unmodelled = sum(
+        e["bcf_d_added"]
+        for e in stack.capacity.KNOWN_UNMODELLED
+        if e["month"] <= "2027-05"
+    )
+    assert unmodelled == pytest.approx(4.7, abs=0.01)
+    assert unmodelled > 2.17 * 2
