@@ -636,6 +636,95 @@ LIMITS: tuple[str, ...] = (
 )
 
 
+def band_diagnosis(
+    frame: pd.DataFrame, component_dir: str | Path = COMPONENT_DIR
+) -> dict:
+    """Why the nine-scenario envelope has no width, per month, with numbers.
+
+    The nine scenarios ARE each solved separately through the LP -- that is
+    what `scenario_frame` does -- and they do carry genuinely different
+    quantities, spanning about 2.1 Bcf/d. They return the identical price
+    because the dual is a step function of how much gas has to leave, and
+    the step they all land in is **12.285 Bcf/d wide**: the residual
+    route's capacity. A 2.1 Bcf/d spread inside a 12.3 Bcf/d flat region
+    produces no spread in the answer.
+
+    So this reports the distance from the highest scenario to the nearest
+    boundary, and what crossing it would pay. Both matter, because this
+    model cannot produce a small band: either the scenarios stay inside the
+    step and the band is exactly $0, or they cross and the band is $1.5 to
+    $2.6 at once. There is no intermediate regime.
+
+    The gaps are small enough to be interesting. They run 0.75 to 2.17
+    Bcf/d, which is 8% to 23% of the Gulf Coast's 9.570 -- against a
+    measured EPNG derate of 0.458 Bcf/d, or 11.6% of that pipe. An
+    unobserved Gulf Coast outage of the size we routinely observe on the
+    pipes we CAN see would be enough to cross the boundary. That is why
+    the band this model could have is a CAPACITY band and not a quantity
+    band, and it is the one thing in this component where the missing
+    maintenance data is not merely a caveat but the whole story.
+    """
+    residual = _residual_spread()
+    oil = resolve_wti_midland()
+    out: dict[str, dict] = {}
+    for month in sorted(set(frame["period"]), key=_month_key):
+        rows = frame[frame["period"] == month]
+        prices = _destination_prices([month])
+        month_prices = {
+            route: by_month[month]
+            for route, by_month in prices.items()
+            if month in by_month
+        }
+        routes = stack.netbacks(
+            month, month_prices, wti_midland=oil, residual_spread_usd=residual
+        )
+        boundary = float(routes["capacity_bcf_d"].iloc[:3].sum())
+        highest = float(rows["must_leave"].max())
+        inside = lp.solve(must_leave=boundary - 0.01, routes=routes)
+        outside = lp.solve(must_leave=boundary + 0.01, routes=routes)
+        out[month] = {
+            "scenario_span_bcf_d": round(
+                float(rows["must_leave"].max() - rows["must_leave"].min()), 4
+            ),
+            "published_band_usd": round(
+                float(rows["value"].max() - rows["value"].min()), 6
+            ),
+            "highest_scenario_bcf_d": round(highest, 4),
+            "next_boundary_bcf_d": round(boundary, 4),
+            "gap_to_boundary_bcf_d": round(boundary - highest, 4),
+            "gap_as_share_of_gulf_coast": round(
+                (boundary - highest) / stack.GULF_COAST_BCF_D, 4
+            ),
+            "band_if_crossed_usd": round(
+                float(inside["dual_usd_mmbtu"] - outside["dual_usd_mmbtu"]), 4
+            ),
+        }
+    return {
+        "why_zero": (
+            "the nine scenarios are each solved separately and do carry "
+            "different quantities, but the LP dual is constant inside a "
+            "capacity step and the step they all land in is 12.285 Bcf/d "
+            "wide. A ~2.1 Bcf/d scenario spread inside it produces no "
+            "spread in the price."
+        ),
+        "no_intermediate_regime": (
+            "this model cannot produce a SMALL band. Either the scenarios "
+            "stay inside the step and the band is exactly $0, or they "
+            "cross and it is $1.5-$2.6 at once."
+        ),
+        "the_band_it_could_have_is_a_capacity_band": (
+            "the gaps below are 8%-23% of the Gulf Coast's 9.570 Bcf/d, "
+            "against a measured EPNG derate of 0.458 Bcf/d (11.6% of that "
+            "pipe). An unobserved Gulf Coast outage of the size routinely "
+            "seen on the pipes that DO publish would cross the boundary. "
+            "Adding that would mean a distribution over capacity, which is "
+            "the component's first distributional assumption and is not "
+            "made here."
+        ),
+        "months": out,
+    }
+
+
 def _implied_capacity_report(frame: pd.DataFrame, limit: int = 2) -> dict:
     """Run the diagnostic for the published months and report brackets.
 
@@ -697,6 +786,7 @@ def summary(component_dir: str | Path = COMPONENT_DIR) -> dict:
         "spread_source": frame.attrs["spread_source"],
         "spread_note": frame.attrs["spread_note"],
         "implied_available_capacity": _implied_capacity_report(frame),
+        "band_diagnosis": band_diagnosis(frame, component_dir),
         "implied_capacity_is_an_input": False,
         "limits": list(LIMITS),
         "validated": False,

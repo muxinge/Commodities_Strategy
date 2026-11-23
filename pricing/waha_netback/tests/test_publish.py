@@ -331,3 +331,28 @@ def test_the_nine_scenario_band_cannot_contain_anything(frame):
     assert (envelope == 0.0).all(), envelope.to_dict()
     assert frame.attrs["band_coverage_is_zero_by_construction"] is True
     assert "nine" in frame.attrs["band_note"].lower()
+
+
+def test_the_band_diagnosis_says_how_far_from_a_band_the_model_is(frame):
+    """Zero is a measurement, not an explanation. The diagnosis reports
+    the distance from the highest scenario to the nearest price step and
+    what crossing it would pay, because those two numbers are what a
+    reader needs to judge whether a band is reachable."""
+    body = publish.band_diagnosis(frame)
+    assert "12.285" in body["why_zero"]
+    for month, entry in body["months"].items():
+        assert entry["published_band_usd"] == 0.0
+        # Real quantity spread, no price spread -- the whole finding.
+        assert entry["scenario_span_bcf_d"] > 0.5
+        assert 0.0 < entry["gap_to_boundary_bcf_d"] < 3.0
+        assert entry["band_if_crossed_usd"] > 1.0
+
+
+def test_the_model_cannot_produce_a_small_band(frame):
+    """Either $0 or $1.5+ at once. A reader expecting the band to widen
+    gradually as the scenarios widen will be wrong at the moment it
+    matters."""
+    body = publish.band_diagnosis(frame)
+    crossings = [e["band_if_crossed_usd"] for e in body["months"].values()]
+    assert min(crossings) > 1.0
+    assert all(e["published_band_usd"] == 0.0 for e in body["months"].values())
