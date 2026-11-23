@@ -337,12 +337,22 @@ REFERENCE_TOL = 1e-9
 FIT_TOL = 1e-9
 
 #: The smallest expanding-window training size `out_of_sample` will forecast
-#: from. 14 because it is the first size at or above 10 that `congestion.fit`
-#: will SERVE: at 10, 11, 12 and 13 months the fitted utilisation slope is
-#: negative (-37.617, -45.852, -13.708, -20.532) and the fit's own sign guard
-#: raises. So this is not a power choice that could be relaxed for more
-#: origins -- asking for min_train=12 returns the identical measurement,
-#: because both extra origins are refused before a path is drawn.
+#: from.
+#:
+#: 14 WAS the first size `congestion.fit` would serve: on the 25-month panel
+#: the 10-, 11-, 12- and 13-month windows all produced a NEGATIVE utilisation
+#: slope (-37.617, -45.852, -13.708, -20.532), congestion falling as the
+#: pipes fill, and the fit's own sign guard refused them. So the number was
+#: forced, not chosen.
+#:
+#: On the 56-month panel it is no longer forced. Every window from 10 months
+#: up now fits with a positive slope, because the panel starts in 2022 when
+#: utilisation ran near 59% and so spans a real range rather than one level.
+#: 14 is therefore a floor this module ships, and what actually bounds the
+#: scored sample is the STEO archive: `jun24` is the first release carrying
+#: the Permian breakout, which refuses every origin before 2024-06
+#: regardless of how much training data precedes it. `min_train_note` states
+#: whichever of the two is binding at run time rather than asserting it here.
 MIN_TRAIN = 14
 
 #: The lowest `min_train` `out_of_sample` will accept at all. Below 6 months
@@ -351,8 +361,10 @@ MIN_TRAIN = 14
 #: the data -- 4 and 5 months refuse for the same negative-slope reason 10-13
 #: do. It is a floor on the ARGUMENT, not the window the sweep starts at: the
 #: shipped sweep fits only the windows it forecasts from, which is why
-#: `refused_windows` is empty at `MIN_TRAIN` and carries 10-13 at
-#: `min_train=10`.
+#: `refused_windows` carried 10-13 at `min_train=10` on the 25-month panel.
+#: On the 56-month panel the negative-slope refusal does not fire at any
+#: window size, and `refused_windows` instead carries the origins whose STEO
+#: release predates the Permian breakout.
 MIN_CANDIDATE_TRAIN = 6
 
 #: The horizons scored, in months ahead of the origin. 1 through 6 because
@@ -771,6 +783,56 @@ def sign_accuracy(
     }
 
 
+def _min_train_note(min_train: int, panel: pd.DataFrame, refused: list[dict]) -> str:
+    """Why the window starts where it does, measured rather than asserted.
+
+    This note used to be a hard-coded sentence naming the slopes that
+    refused the 12- and 13-month windows. Those slopes were real on the
+    25-month panel and are false on the 56-month one, where every window
+    fits -- so the sentence became a published claim that the code
+    contradicted. It is derived now, and says whichever constraint is
+    actually binding.
+    """
+    archive = [row for row in refused if "predates" in row["reason"]]
+    slope = [row for row in refused if "congestion falling" in row["reason"]]
+    parts = [
+        f"min_train = {min_train} over a {len(panel)}-month panel, leaving "
+        f"{len(panel) - min_train} candidate windows."
+    ]
+    if slope:
+        sizes = ", ".join(str(row["train_months"]) for row in slope)
+        parts.append(
+            f"`congestion.fit` refuses {len(slope)} of them ({sizes} months "
+            f"of training) for a negative utilisation slope -- congestion "
+            f"falling as the pipes fill -- so for those the window size is "
+            f"the binding constraint."
+        )
+    else:
+        parts.append(
+            f"`congestion.fit` serves every one of them, so the window size "
+            f"is NOT the binding constraint: it was on the 25-month panel, "
+            f"where 10 through 13 months all produced a falling slope, and "
+            f"it is not here."
+        )
+    if archive:
+        through = [row["trained_through"] for row in archive]
+        parts.append(
+            f"What bounds the scored sample is the STEO archive: "
+            f"{len(archive)} window(s), {through[0]} through {through[-1]}, "
+            f"are refused because the release current at that origin "
+            f"predates {supply_fetch.FIRST_PERMIAN_RELEASE!r}, the first one "
+            f"carrying the Permian breakout. No amount of training data "
+            f"recovers them -- the vintage does not exist."
+        )
+    return " ".join(parts)
+
+
+@functools.lru_cache(maxsize=4)
+def _archived_releases(today: datetime.date) -> frozenset[str]:
+    """The STEO releases whose workbooks carry the Permian breakout."""
+    return frozenset(supply_fetch.permian_vintages(today))
+
+
 @functools.lru_cache(maxsize=64)
 def _marketed_as_of(release: str) -> pd.Series:
     """Permian marketed gas, Bcf/d, as one STEO release saw it.
@@ -829,7 +891,7 @@ def point_in_time_utilisation(
     the same two components rather than reading a saved panel column, so the
     regression's denominator and the holdout's cannot drift apart:
 
-        (marketed * DRY_FACTOR - LOCAL_DEMAND_BCF_D) / takeaway capacity
+        (marketed * DRY_FACTOR - local demand - net storage) / takeaway
 
     Measured on the 51 scored pairs, the point-in-time number differs from
     the final vintage by **0.0313 on average and 0.0862 at worst**, and the
@@ -849,8 +911,54 @@ def point_in_time_utilisation(
             f"this function exists to remove."
         )
     dry = float(marketed[period]) * supply_fetch.DRY_FACTOR
-    return (dry - congestion.LOCAL_DEMAND_BCF_D) / _capacity_level(
-        str(period), today
+    local_demand, net_storage = _local_balance_before(str(pd.Period(origin, freq="M")), period.month)
+    return (dry - local_demand - net_storage) / _capacity_level(str(period), today)
+
+
+@functools.lru_cache(maxsize=256)
+def _local_balance_before(origin: str, calendar_month: int) -> tuple[float, float]:
+    """Local demand and net storage for a future month, as of `origin`.
+
+    The delivery month has not happened at the origin, so there is nothing
+    to observe: what an origin HAS is the demand and storage components'
+    history through that month. This takes the mean of the same calendar
+    month across every month strictly before the origin, which is the
+    seasonal level a forecaster standing there would have used, and falls
+    back to the whole prior mean when that calendar month has not come
+    round yet.
+
+    This replaced `congestion.LOCAL_DEMAND_BCF_D`, a flat 1.8 Bcf/d. The
+    constant made this function trivially point-in-time by making it
+    constant, which is not the same as correct: over the panel the real
+    series runs 1.30 to 1.87.
+
+    **This is TRAINING point-in-time, not VINTAGE point-in-time, and the two
+    are different claims.** Only months before the origin are used, so no
+    future month leaks in. But the values are the latest vintage's estimate
+    of those months rather than the vintage on the screen at the time,
+    because the R/C/I and field-use component is a transformation of the
+    current EIA release with no archive behind it. `pricing/history.py`'s
+    `contaminated_inputs()` names that, and `out_of_sample`'s note repeats
+    it beside the training-panel leak it already declared.
+    """
+    origin_period = pd.Period(origin, freq="M")
+    balance = congestion.history.monthly_balance(
+        congestion.BALANCE_START, congestion.BALANCE_END
+    )
+    months = pd.PeriodIndex(balance["month"], freq="M")
+    before = balance[months < origin_period]
+    if before.empty:
+        raise ValueError(
+            f"no published balance month precedes origin {origin}, so there "
+            f"is no demand level that origin could have used. The panel "
+            f"starts at {congestion.BALANCE_START}."
+        )
+    before_months = pd.PeriodIndex(before["month"], freq="M")
+    seasonal = before[before_months.month == calendar_month]
+    source = seasonal if not seasonal.empty else before
+    return (
+        float(source["local_demand"].mean()),
+        float(source["net_storage"].mean()),
     )
 
 
@@ -1364,6 +1472,32 @@ def out_of_sample(
             continue
 
         release = release_at(periods[k])
+        if release not in _archived_releases(today):
+            # The panel now reaches back to 2022-01, where the published
+            # balance starts. STEO's archive only carries the Permian
+            # breakout from `jun24`, so an earlier origin has no vintage to
+            # read and the workbook parser fails deep inside a sheet lookup.
+            # Refusing it here puts the reason in `refused_windows` instead
+            # of in a traceback, and keeps the scored sample the one the
+            # headline is documented on.
+            refused.append(
+                {
+                    "train_months": train_months,
+                    "trained_through": labels[k],
+                    "origin": labels[k],
+                    "horizons_lost": [h for h in wanted if k + h < len(panel)],
+                    "scored": False,
+                    "reason": (
+                        f"release {release!r} predates "
+                        f"{supply_fetch.FIRST_PERMIAN_RELEASE!r}, the first "
+                        f"STEO archive release carrying the Permian "
+                        f"breakout, so this origin has no point-in-time "
+                        f"supply forecast to read."
+                    ),
+                }
+            )
+            continue
+
         expanding_mean = float(train["price"].mean())
         window_fits.append(
             {
@@ -1722,16 +1856,7 @@ def out_of_sample(
         "point_in_time": True,
         "hh_forward": round(reference, 9),
         "min_train": min_train,
-        "min_train_note": (
-            f"{min_train}, and NOT 12, because 12 and 13 months of training "
-            f"do not produce a curve at all: `congestion.fit` raises on both "
-            f"-- the fitted utilisation slope is -13.708 and -20.532, "
-            f"congestion falling as the pipes fill -- as it does on 10 and "
-            f"11. 14 is simply the first size at or above 10 that the fit "
-            f"will serve. This is not a power choice that could be relaxed "
-            f"for more pairs: min_train=10 returns the identical 51 pairs, "
-            f"because those four windows are refused before a path is drawn."
-        ),
+        "min_train_note": _min_train_note(min_train, panel, refused),
         "candidate_windows": len(window_fits) + len(refused),
         "refused_windows": refused,
         "window_fits": window_fits,

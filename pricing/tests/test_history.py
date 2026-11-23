@@ -97,3 +97,29 @@ def test_the_power_replay_matches_what_the_power_component_publishes():
     # this panel is history -- so the comparison is of level, not of month.
     assert mine.max() <= base.max() * 1.25
     assert mine.min() >= base.min() * 0.75
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="pricing/runs/supply.csv publishes STEO MARKETED gas under the "
+    "contract's `Supply` name: 31.201 Bcf/d for 2026-12 where dry is "
+    "23.806. balance.py's implied_exports therefore overstates basin "
+    "egress by about 7.4 Bcf/d, a third of the quantity. Recorded here "
+    "rather than fixed, because the supply component is not this plan's "
+    "to change; waha_price works around it by applying DRY_FACTOR to the "
+    "published leg, which is documented at the call site.",
+)
+def test_the_published_supply_component_is_dry_gas():
+    """`Supply` and `SupplyMarketed` are separate contract components and
+    the bands are documented as dry beside wet. A consumer summing the
+    balance identity off `Supply` is entitled to dry gas."""
+    published = pd.read_csv(REPO / "pricing" / "runs" / "supply.csv")
+    base = published[
+        (published.scenario == "base") & (published.period_type == "month")
+    ].set_index("period").value
+
+    b = monthly_balance("2022-01", "2026-08")
+    observed = b.set_index("month").supply_dry
+    # Dry runs 23-24 Bcf/d; marketed runs 30-32. A published Supply above
+    # the observed dry maximum by more than a Bcf/d is the wet series.
+    assert base.min() < observed.max() + 1.0, (base.min(), observed.max())

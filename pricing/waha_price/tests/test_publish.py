@@ -10,11 +10,14 @@ The **scenario mapping**: `p05`-`p95` have to be percentiles of the base fan
 and not four more assumptions, and `warm`/`cold`/`high_production`/
 `low_production` have to dispatch at their own utilisation rather than
 repeating `base` -- the bug net exports shipped. The fixture path for those
-tests deliberately sits INSIDE the panel's own 72.7-86.6% utilisation range,
-because above about 88.8% off-summer `q` is pinned at its cap and every
+tests deliberately sits INSIDE the panel's own 58.7-86.4% utilisation range,
+because above **93.0%** off-summer `q` is pinned at its cap and every
 scenario collapses onto `base`: a fan drawn up there cannot tell "used its
 own utilisation" from "repeated base", so a test drawn up there would pass
-against the very bug it is written to catch.
+against the very bug it is written to catch. (That cap crossing was 88.8% on
+the 25-month panel; the 56-month fit is flatter, so it takes four more points
+of utilisation to saturate, and the full collapse no longer happens anywhere
+inside the live forecast's range.)
 
 The **regime**: it buckets this model's own predicted price, so the model has
 one set of errors rather than a price model plus a separately-fitted regime
@@ -39,7 +42,7 @@ import pytest
 
 import contract
 import publish
-from congestion import Q_MAX, fit, monthly_panel
+from congestion import Q_MAX, fit, monthly_panel, panel_inputs
 from price import fit_basis
 from publish import (
     chart, paths_frame, regime, scenario_frame, to_contract, write_summary,
@@ -61,10 +64,10 @@ MONTHS = (
 )
 
 #: Base takeaway utilisation per delivery month. These sit inside the panel's
-#: measured 72.7-86.6% range rather than at the live forecast's 87-94%, and
-#: that is the point: off-summer `q` reaches its 0.98 cap at about 88.8%, and
-#: above it the whole scenario fan is bit-identical from one utilisation to
-#: the next. A scenario test run up there would pass whether or not each
+#: measured 58.7-86.4% range rather than at the live forecast's 83-97%, and
+#: that is the point: off-summer `q` reaches its 0.98 cap at 93.0%, and above
+#: it the whole scenario fan is bit-identical from one utilisation to the
+#: next. A scenario test run up there would pass whether or not each
 #: scenario actually dispatched at its own utilisation.
 #: `test_the_scenarios_collapse_where_q_is_capped` covers the live regime.
 BASE_UTIL = dict(zip(MONTHS, (0.818, 0.826, 0.834, 0.830, 0.838, 0.842, 0.846)))
@@ -100,7 +103,7 @@ SEED = 7
 
 @pytest.fixture(scope="module")
 def panel():
-    return monthly_panel()
+    return monthly_panel(**panel_inputs())
 
 
 @pytest.fixture(scope="module")
@@ -260,16 +263,25 @@ def test_five_scenarios_at_one_utilisation_produce_one_number(qfit, basisfit):
 def test_the_scenarios_collapse_where_q_is_capped(qfit, basisfit):
     """The documented limit, pinned rather than left to be rediscovered.
 
-    Off-summer, `q` is at its 0.98 cap from about 88.8% utilisation up, and
-    the live forecast runs 87-94%. Up there every named scenario draws from
-    the identical distribution, so with common random numbers the nine
-    scenarios collapse to EXACTLY one number -- not one number plus noise.
-    This is accepted -- the fix would be a larger `Q_MAX` or more than 25
-    residuals, neither of which this panel supports -- but it is not allowed
-    to be a surprise, and it is not allowed to be hidden behind noise that
-    makes the CSV contradict its own `method` text.
+    Off-summer, `q` is at its 0.98 cap from **93.0%** utilisation up. Up
+    there every named scenario draws from the identical distribution, so with
+    common random numbers the nine scenarios collapse to EXACTLY one number --
+    not one number plus noise. This is accepted -- the fix would be a larger
+    `Q_MAX` or more than 56 residuals, neither of which this panel supports --
+    but it is not allowed to be a surprise, and it is not allowed to be
+    hidden behind noise that makes the CSV contradict its own `method` text.
+
+    THE FIXTURE HAD TO MOVE FROM 94% TO 98%, and that is a finding rather
+    than a fixture detail. The collapse needs EVERY scenario capped, and
+    `low_production` sits 3.8 points below base, so base must reach 96.8%.
+    On the 25-month panel, whose cap crossing was 88.8%, 94% did that; on this
+    one 94% leaves low_production at 90.2% with a q of 0.946, where it still
+    prices $0.16 away from base. So the total collapse no longer happens
+    anywhere in the live forecast's 83-97% range -- it is a property of the
+    construction, measured at 98%, and the partial version is what the live
+    run actually ships.
     """
-    live = 0.94
+    live = 0.98
     util = {"base": {"2027-01": live}} | {
         name: {"2027-01": live + shift} for name, shift in SHIFTS.items()
     }
@@ -284,11 +296,26 @@ def test_the_scenarios_collapse_where_q_is_capped(qfit, basisfit):
     assert {qfit.q(live + shift, False) for shift in SHIFTS.values()} == {Q_MAX}
     central = rows.loc[["base", *SHIFTS], "value"]
     assert float(central.max() - central.min()) == 0.0
-    # The band around them is the documented frozen one, to the cent.
+    # The band around them is the documented frozen one, to the cent. $3.82
+    # on the 25-month residual pool, $6.27 on this one -- the width is a
+    # property of the atoms, which is why nothing downstream hard-codes it.
     assert float(rows.loc["p95", "value"] - rows.loc["p05", "value"]) == pytest.approx(
-        3.82, abs=0.01
+        6.27, abs=0.01
     )
     assert "capped" in rows.loc["high_production", "method"]
+    # And 94%, where this test used to run, is NOT a full collapse any more.
+    half = {"base": {"2027-01": 0.94}} | {
+        name: {"2027-01": 0.94 + shift} for name, shift in SHIFTS.items()
+    }
+    partial = scenario_frame(
+        half, {"2027-01": 4.60}, qfit, basisfit,
+        paths=TEST_PATHS, rng=np.random.default_rng(SEED),
+    ).set_index("scenario")
+    still_moving = partial.loc[["base", *SHIFTS], "value"]
+    assert float(still_moving.max() - still_moving.min()) == pytest.approx(
+        0.163, abs=0.005
+    )
+    assert qfit.q(0.94 + SHIFTS["low_production"], False) < Q_MAX
 
 
 def test_a_scenario_that_still_moves_the_price_is_not_called_collapsed(
@@ -296,11 +323,18 @@ def test_a_scenario_that_still_moves_the_price_is_not_called_collapsed(
 ):
     """`q >= Q_MAX` is not the same question as "did this scenario matter".
 
-    At 89.8% utilisation base and the named scenarios still price $0.20
-    apart, because the low-production path drops below the cap. Labelling
-    that "numerically indistinguishable from base" would be false in the one
-    channel a reader reaches for when a number looks wrong, so the note has
-    to fire on the measured gap and not on the cap alone.
+    At 89.8% utilisation base and the named scenarios still price **$0.79**
+    apart, because base itself is below the cap here and the low-production
+    path is far below it. Labelling that "numerically indistinguishable from
+    base" would be false in the one channel a reader reaches for when a
+    number looks wrong, so the note has to fire on the measured gap and not
+    on the cap alone.
+
+    The spread at this utilisation was $0.20 on the 25-month panel, where
+    89.8% was already past the 88.8% cap crossing and only low_production
+    escaped it. On this panel the cap crossing is 93.0%, so 89.8% is a
+    regime where every scenario still moves -- which makes the point more
+    strongly, with the same fixture.
     """
     live = 0.898
     util = {"base": {"2027-01": live}} | {
@@ -523,16 +557,20 @@ def test_the_method_records_the_utilisation_the_q_and_the_path_count(published):
 def test_the_band_rows_declare_the_frozen_width_where_q_is_capped(
     qfit, basisfit
 ):
-    """The p05-p95 width is $3.82 for every off-summer utilisation from 87%
-    up. The band rows are the ones a reader reads as uncertainty, so they
-    are the ones that have to say the uncertainty stopped moving.
+    """The p05-p95 width is $6.2666 for every off-summer utilisation from
+    93.0% up. The band rows are the ones a reader reads as uncertainty, so
+    they are the ones that have to say the uncertainty stopped moving.
 
-    This is the TRIVIAL side of the freeze: at 92% `q` is pinned at its cap,
+    This is the TRIVIAL side of the freeze: at 94% `q` is pinned at its cap,
     so the band's equality with the capped band is input identity. The test
-    below covers the side that is a finding, and the side the live run
-    actually ships in."""
-    util = {"base": {"2027-01": 0.92}} | {
-        name: {"2027-01": 0.92 + shift} for name, shift in SHIFTS.items()
+    below covers what used to be the side that was a finding.
+
+    THE FIXTURE MOVED FROM 92% TO 94%. At 92% this panel's `q` is 0.971, under
+    the 0.98 cap, and the measured width is $5.91 -- 35 cents off the
+    fully-bound $6.2666, so the note correctly does not fire there. 92% was
+    past the cap on the 25-month panel and is not on this one."""
+    util = {"base": {"2027-01": 0.94}} | {
+        name: {"2027-01": 0.94 + shift} for name, shift in SHIFTS.items()
     }
     rows = scenario_frame(
         util, {"2027-01": 4.60}, qfit, basisfit,
@@ -541,28 +579,47 @@ def test_the_band_rows_declare_the_frozen_width_where_q_is_capped(
     for scenario in ("p05", "p25", "p75", "p95"):
         assert "FROZEN" in rows.loc[scenario, "method"]
         assert "off-summer" in rows.loc[scenario, "method"]
+        # The measured width is quoted rather than a hard-coded "$3.82": the
+        # width is a property of the residual pool, and this is the proof --
+        # the pool grew from 25 atoms to 56 and the string followed it to
+        # $6.2666 with no code change.
+        assert "$6.2666" in rows.loc[scenario, "method"]
+        assert "3.8225" not in rows.loc[scenario, "method"]
     assert "FROZEN" not in rows.loc["base", "method"]
 
 
 @pytest.mark.parametrize("base_util", (0.870, 0.880, 0.885))
-def test_the_frozen_note_fires_in_the_granularity_band_not_only_at_the_cap(
+def test_the_granularity_freeze_has_closed_and_the_note_follows_it(
     qfit, basisfit, base_util
 ):
-    """The regime the caveat exists FOR, and the regime it used to miss.
+    """THE REGIME THE CAVEAT EXISTS FOR NO LONGER EXISTS, which is why this
+    test now asserts the note's SILENCE at the three utilisations it used to
+    demand the note at.
 
-    The note was triggered on `base_q >= Q_MAX`. But equality above 88.8%
-    utilisation is input identity -- `q` has returned exactly `Q_MAX` and
-    nothing has been learned -- while the genuine granularity freeze is
-    87.0-88.5%, where `q` still moves (0.959 -> 0.977) and the measured band
-    does not. Triggering on the cap therefore fired in the inverse of the
-    regime it was written for, and the live run showed what that costs: five
-    of seven published months shipped a p05-p95 of exactly $3.822488 with no
-    note at all (base q = 0.961, 0.962, 0.970, 0.976), and only 2027-05 --
-    the one month at the cap -- carried it.
+    The note was once triggered on `base_q >= Q_MAX`. That was wrong, because
+    equality above the cap is input identity -- `q` has returned exactly
+    `Q_MAX` and nothing has been learned -- while the genuine granularity
+    freeze on the 25-month panel was 87.0-88.5%, where `q` still moved (0.959
+    -> 0.977) and the measured band did not. Triggering on the cap fired in
+    the inverse of the regime it was written for, and the live run showed what
+    that cost: five of seven published months shipped a p05-p95 of exactly
+    $3.822488 with no note at all, and only the one month at the cap carried
+    it. The fix was to trigger on the MEASURED band width against the measured
+    width of a fully bound month.
 
-    So the trigger is the MEASURED band width against the measured width of a
-    fully bound month, which is the same lesson `_collapsed_note` already
-    learned: measure the thing the sentence claims."""
+    That fix is what makes this test's reversal free. On 56 residual atoms the
+    band is finer-grained and keeps reading utilisation through 87.0-88.5%:
+    the measured widths are **$7.3445, $6.8088 and $6.4861** against a
+    fully-bound $6.2666, so the gaps are $1.08, $0.54 and $0.22 -- all far
+    outside the half-cent tolerance -- and the note correctly stays off. The
+    only frozen regime left is the cap itself at 93.0%, which the test above
+    covers, and the remaining sub-cap plateau is 90.75-91.25%, too narrow and
+    too far from the fully-bound width to trigger anything
+    (`test_price.py` pins it).
+
+    So this is now the regression test for the CLOSED plateau: if a future
+    panel re-freezes this band, the note's trigger has to be re-examined
+    rather than rediscovered from a published CSV."""
     assert qfit.q(base_util, False) < Q_MAX
     util = {"base": {"2027-01": base_util}} | {
         name: {"2027-01": base_util + shift} for name, shift in SHIFTS.items()
@@ -571,23 +628,29 @@ def test_the_frozen_note_fires_in_the_granularity_band_not_only_at_the_cap(
         util, {"2027-01": 4.60}, qfit, basisfit,
         paths=TEST_PATHS, rng=np.random.default_rng(SEED),
     ).set_index("scenario")
+    expected_width = {0.870: 7.3445, 0.880: 6.8088, 0.885: 6.4861}[base_util]
+    width = float(rows.loc["p95", "value"] - rows.loc["p05", "value"])
+    assert width == pytest.approx(expected_width, abs=0.01)
+    # Still reading utilisation here, so still well clear of the fully-bound
+    # $6.2666 -- which is the measurement the note is triggered on.
+    assert width - 6.2666 > publish.COLLAPSE_TOL_USD
     for scenario in ("p05", "p25", "p75", "p95"):
         method = rows.loc[scenario, "method"]
-        assert "FROZEN" in method, (base_util, method)
-        # The measured width is quoted rather than a hard-coded "$3.82": the
-        # width is a property of the residual pool, so a string carrying it
-        # would go stale the moment the panel grows a month.
-        assert "$3.8225" in method
-        assert "3.82 " not in method
+        assert "FROZEN" not in method, (base_util, method)
 
 
 def test_a_fan_below_the_granularity_band_carries_no_frozen_note(
     qfit, basisfit
 ):
-    """The discriminating twin. A note that fired everywhere would pass the
-    test above and tell a reader nothing, so a utilisation where the band
-    genuinely still reads utilisation must NOT carry it: at 84% `q` is 0.77
-    and the measured width is well clear of the fully-bound one."""
+    """The discriminating twin of the CAPPED test above. A note that fired
+    everywhere would tell a reader nothing, so a utilisation where the band
+    genuinely still reads utilisation must NOT carry it: at 84% `q` is 0.64
+    and the measured width, $8.75, is $2.48 clear of the fully-bound
+    $6.2666.
+
+    `q` at 84% was 0.77 on the 25-month panel; the flatter 56-month curve
+    reads 0.64 at the same utilisation, so this fixture is further below the
+    cap than it was rather than closer to it."""
     assert qfit.q(0.84, False) < 0.90
     util = {"base": {"2027-01": 0.84}} | {
         name: {"2027-01": 0.84 + shift} for name, shift in SHIFTS.items()
@@ -603,10 +666,13 @@ def test_a_fan_below_the_granularity_band_carries_no_frozen_note(
 def test_the_frozen_band_note_does_not_call_a_summer_month_off_summer(
     qfit, basisfit
 ):
-    """Summer `q` reaches the cap too -- q(1.05, summer) = 0.98 -- so a
+    """Summer `q` reaches the cap too -- q(1.05, summer) = 0.98, the crossing
+    being 97.6% on this panel against about 103% on the 25-month one -- so a
     hardcoded "off-summer" in the one channel a reader reaches for when a
     number already looks wrong would state the wrong season at exactly the
-    wrong moment."""
+    wrong moment. The fully-bound summer band is $6.4429 against off-summer's
+    $6.2666, which is the other reason the season is a parameter: the two
+    seasons do not even freeze at the same width."""
     assert qfit.q(1.05, True) == Q_MAX
     util = {"base": {"2027-08": 1.05}} | {
         name: {"2027-08": 1.05 + shift} for name, shift in SHIFTS.items()
@@ -677,16 +743,20 @@ def summary_body(tmp_path_factory, panel, qfit, basisfit):
 
 
 def test_the_summary_lists_every_fitted_parameter(summary_body):
-    """At most 7 on 25 observations, and the file must say which.
+    """At most 7 on 56 observations, and the file must say which.
 
     The budget: 3 for `q` (intercept, slope, summer term), 1 for the
-    overdispersion, 2 for the basis line, and the 25-atom residual pool as
+    overdispersion, 2 for the basis line, and the 56-atom residual pool as
     one. A parameter hidden in a module constant is still a parameter, so the
     file also names the ones that were CHOSEN rather than fitted -- otherwise
     the budget is satisfied by relabelling.
+
+    The observation count went from 25 to 56 and the parameter count did not
+    move, which is the one unambiguously good consequence of the longer
+    panel: the same seven parameters now rest on twice the data.
     """
     assert len(summary_body["fitted_parameters"]) <= 7
-    assert summary_body["observations"] == 25
+    assert summary_body["observations"] == 56
     names = {entry["name"] for entry in summary_body["fitted_parameters"]}
     assert {"q.intercept", "q.slope", "q.summer_coef"} <= names
     assert {"basis.intercept", "basis.slope"} <= names
@@ -766,10 +836,13 @@ def test_the_published_tail_bound_is_the_basis_one_not_the_dollar_at_three(
 
     It used to read "THE TAIL CANNOT PRINT WORSE THAN -$5.90 ... to the cent",
     unconditionally. That is false in the shipped run: `waha_price_paths.csv`
-    prints -$6.429 in 2027-04, because -$5.90 is the bound at a $3.00 forward
-    and that month's forward is $2.466. The forward-independent invariant is
-    the BASIS bound, `intercept + slope + min(residual)` = -$8.8952, and the
-    outright bound is that plus whatever Henry Hub is quoted at.
+    reaches -$6.245 in 2027-04, because -$5.90 was the bound at a $3.00
+    forward and that month's forward is $2.466. The forward-independent
+    invariant is the BASIS bound, `intercept + slope + min(residual)`, which
+    is **-$8.7112** on the 56-month residual pool against -$8.8952 on the 25,
+    and the outright bound is that plus whatever Henry Hub is quoted at. That
+    the published figure moved by 18 cents when the panel grew is the second
+    reason it has to be computed rather than written down.
 
     So the file must publish the basis bound and must not publish a bare
     outright one. `price.py` has always stated this correctly; this test is
@@ -777,11 +850,11 @@ def test_the_published_tail_bound_is_the_basis_one_not_the_dollar_at_three(
     bound = float(
         basisfit.intercept + basisfit.slope + basisfit.residuals.min()
     )
-    assert bound == pytest.approx(-8.8952, abs=1e-4)
+    assert bound == pytest.approx(-8.7112, abs=1e-4)
     tail = next(
         limit for limit in summary_body["known_limits"] if "TAIL" in limit
     )
-    assert "-$8.89" in tail or "-$8.90" in tail
+    assert "-$8.71" in tail
     assert "basis" in tail.lower()
     # -$5.90 may only appear WITH the forward it was measured at.
     if "-$5.90" in tail:
@@ -813,9 +886,10 @@ def test_the_summary_runs_the_gate_itself_rather_than_being_told_the_answer(
     backtest from the panel it is given. Accepting them as arguments would let
     a caller publish a result measured on months the model was never scored
     against."""
-    assert summary_body["coverage"]["months"] == 25
+    assert summary_body["coverage"]["months"] == 56
     assert summary_body["coverage"]["in_sample"] is True
-    assert summary_body["sign_accuracy"]["n"] <= 25
+    assert summary_body["sign_accuracy"]["n"] == 54
+    assert summary_body["sign_accuracy"]["n"] <= 56
     taken = inspect.signature(publish.write_summary).parameters
     assert "coverage" not in taken
     assert "out_of_sample" not in taken
@@ -827,10 +901,13 @@ def test_the_summary_carries_the_out_of_sample_block_beside_the_coverage_one(
     """The headline a consumer reads is in sample, and until this block
     existed the file did not say so and offered nothing to compare it with.
 
-    Both blocks ship, side by side, because the comparison IS the finding:
-    0.69 coverage point-in-time out of sample against 18/25 = 0.72 in sample,
-    failing the same bar the in-sample figure clears, with all four
-    magnitude benchmarks per horizon and pooled.
+    Both blocks ship, side by side, because the comparison IS the finding,
+    and on the 56-month panel the two have pulled 24 points apart: **0.65
+    coverage point-in-time out of sample against 50/56 = 0.89 in sample**,
+    failing the same bar the in-sample figure now clears by eleven months,
+    with all four magnitude benchmarks per horizon and pooled. It was 0.69
+    against 0.72 -- three points -- so a reader of the in-sample figure alone
+    is being misled by four times as much as before.
 
     The holdout also runs at its OWN path count rather than the published
     fan's, because the figures it produces are quoted in `validated_reason`
@@ -838,10 +915,10 @@ def test_the_summary_carries_the_out_of_sample_block_beside_the_coverage_one(
     gate = summary_body["coverage"]
     oos = summary_body["out_of_sample"]
     pooled = oos["pooled"]
-    assert oos["pairs"] == 51
-    assert oos["delivery_months"] == 11
+    assert oos["pairs"] == 141
+    assert oos["delivery_months"] == 26
     assert oos["horizons"] == [1, 2, 3, 4, 5, 6]
-    assert oos["window"] == "2025-12..2026-10"
+    assert oos["window"] == "2024-07..2026-08"
     assert oos["in_sample"] is False
     assert oos["point_in_time"] is True
     assert oos["paths"] == 8_000
@@ -852,37 +929,48 @@ def test_the_summary_carries_the_out_of_sample_block_beside_the_coverage_one(
     assert gate["passes"] is True
     assert pooled["passes"] is False
     assert oos["threshold"] == gate["threshold"]
-    # All four benchmarks, pooled and per horizon.
-    assert pooled["mae"] == pytest.approx(2.34, abs=0.01)
-    assert pooled["persistence_mae"] == pytest.approx(3.2331, abs=1e-4)
-    assert pooled["seasonal_naive_mae"] == pytest.approx(2.7774, abs=1e-4)
-    assert pooled["expanding_mean_mae"] == pytest.approx(2.5060, abs=1e-4)
-    assert pooled["beats_persistence"] is True
-    assert pooled["beats_seasonal_naive"] is True
-    assert pooled["beats_expanding_mean"] is True
-    # And the ceiling: the model does not beat an unconditional forecast.
-    assert pooled["realised_sd"] == pytest.approx(2.7558, abs=1e-4)
+    # All four benchmarks, pooled and per horizon. ALL THREE IMPLEMENTABLE
+    # BASELINES NOW BEAT THE MODEL, where on the 25-month panel it beat all
+    # three ($2.34 against $3.2331, $2.7774 and $2.5060). The artefact has to
+    # carry that reversal, because the README and `validated_reason` were
+    # written when the MAE table read the other way.
+    assert pooled["mae"] == pytest.approx(2.26, abs=0.01)
+    assert pooled["persistence_mae"] == pytest.approx(1.9131, abs=1e-4)
+    assert pooled["seasonal_naive_mae"] == pytest.approx(1.8573, abs=1e-4)
+    assert pooled["expanding_mean_mae"] == pytest.approx(2.1927, abs=1e-4)
+    assert pooled["beats_persistence"] is False
+    assert pooled["beats_seasonal_naive"] is False
+    assert pooled["beats_expanding_mean"] is False
+    # And the ceiling: the model does not beat an unconditional forecast
+    # either, by a wider margin than before.
+    assert pooled["realised_sd"] == pytest.approx(1.9769, abs=1e-4)
     assert pooled["beats_unconditional"] is False
-    assert pooled["effective_n"] == 11
+    assert pooled["effective_n"] == 26
     per = {row["horizon"]: row for row in oos["per_horizon"]}
-    assert [per[h]["n"] for h in range(1, 7)] == [11, 10, 9, 8, 7, 6]
+    assert [per[h]["n"] for h in range(1, 7)] == [26, 25, 24, 23, 22, 21]
     assert per[1]["beats_persistence"] is False
     assert per[3]["beats_expanding_mean"] is False
     assert per[4]["beats_expanding_mean"] is False
-    # Nothing is refused at the shipped min_train: every window the horizons
-    # forecast from is 14 months or longer.
-    assert oos["refused_windows"] == []
-    assert oos["vintage"]["mean_abs_diff"] == pytest.approx(0.0313, abs=1e-4)
+    # 16 windows ARE refused at the shipped min_train, and not for the reason
+    # the old panel's refusals had: the STEO archive has no release before
+    # `jun24` carrying the Permian breakout, so origins 2023-02..2024-05 have
+    # no point-in-time input to forecast from at all.
+    assert len(oos["refused_windows"]) == 16
+    assert all(
+        "predates 'jun24'" in w["reason"] for w in oos["refused_windows"]
+    )
+    assert oos["vintage"]["mean_abs_diff"] == pytest.approx(0.0227, abs=1e-4)
     assert oos["vintage"]["training_is_point_in_time"] is False
     # THE DIAGNOSTICS THAT MAKE THE MAE TABLE READABLE, in the file and not
     # only in the README. Three commits published "beats all three pooled"
     # from this block with no correlation beside it; a consumer reading the
-    # artefact has to get both or the MAE row reads as a verdict again.
-    assert pooled["correlation"] == pytest.approx(0.0613, abs=1e-4)
-    assert pooled["r2"] == pytest.approx(-0.4079, abs=1e-4)
-    assert pooled["rmse"] == pytest.approx(3.2369, abs=1e-4)
-    assert pooled["sd_predicted"] == pytest.approx(1.2504, abs=1e-4)
-    assert pooled["sd_realised"] == pytest.approx(2.7551, abs=1e-4)
+    # artefact has to get both. The MAE table no longer says that, and these
+    # are what said so first.
+    assert pooled["correlation"] == pytest.approx(0.1371, abs=1e-4)
+    assert pooled["r2"] == pytest.approx(-1.0667, abs=1e-4)
+    assert pooled["rmse"] == pytest.approx(2.9052, abs=1e-4)
+    assert pooled["sd_predicted"] == pytest.approx(0.5602, abs=1e-4)
+    assert pooled["sd_realised"] == pytest.approx(2.0281, abs=1e-4)
     assert pooled["rmse_above_realised_sd"] is True
     assert pooled["beats_expanding_mean_rmse"] is False
     for row in oos["per_horizon"]:
@@ -1004,11 +1092,25 @@ def test_the_cli_reports_the_gate_and_declines_to_call_it_validation(cli_run):
 def test_the_cli_runs_at_the_live_utilisation_the_readme_quotes(cli_run):
     """The utilisation path is rebuilt from STEO and the capacity survey --
     the same two series the panel's own denominator uses -- rather than
-    typed in, so the forecast and the regression cannot drift apart."""
+    typed in, so the forecast and the regression cannot drift apart.
+
+    Measured: **83.2% to 97.0%** across the six months and nine scenarios,
+    against the 87-94% this test was written at. The denominator moved with
+    the panel repair (utilisation now nets net storage as well as local
+    demand), so a hard-coded band here would have been asserting a range the
+    run no longer produces."""
     _, body = cli_run
     low, high = body["forecast_utilisation_range"]
-    assert 0.80 < low < high < 0.95
+    assert 0.80 < low < high < 0.98
+    assert low == pytest.approx(0.832, abs=0.01)
+    assert high == pytest.approx(0.970, abs=0.01)
     assert high > body["max_observed_utilisation"]
+    # The top of the range is now ABOVE the 93.0% cap crossing, so the
+    # highest-utilisation scenario months publish a frozen band. That was not
+    # true of the 25-month panel's 87-94% range against an 88.8% crossing
+    # either -- but there only the last month reached it, and here five of the
+    # six scenarios do at the top month.
+    assert high > 0.93
 
 
 def test_a_missing_input_file_is_named_rather_than_guessed(tmp_path):
@@ -1019,3 +1121,92 @@ def test_a_missing_input_file_is_named_rather_than_guessed(tmp_path):
             out=tmp_path, today=TODAY, source_vintage=VINTAGE, paths=100,
             seed=SEED, curve_dir=tmp_path / "nowhere",
         )
+
+
+# --------------------------------------------------------------------------
+# Scenarios come from the components, not from two chosen numbers
+# --------------------------------------------------------------------------
+
+
+def test_the_scenario_shift_constants_are_gone():
+    """The nine scenarios used to separate by +/-0.80 Bcf/d of production and
+    +/-0.35 of demand, both read out of `pricing-output-fixture` because the
+    risk model had been built against those magnitudes. Four of the nine
+    scenarios were exactly as wide as two numbers nobody estimated."""
+    import publish
+
+    assert not hasattr(publish, "PRODUCTION_SCENARIO_BCF_D")
+    assert not hasattr(publish, "WEATHER_SCENARIO_BCF_D")
+
+
+def test_high_production_utilisation_derives_from_high_production_supply():
+    """The whole point of the repair. `high_production` must enter this
+    model as the supply component's own high_production path, not as base
+    plus a constant."""
+    import publish
+
+    paths = publish.utilisation_paths(publish.component_months())
+    for month in paths["base"]:
+        assert paths["high_production"][month] > paths["base"][month]
+        assert paths["low_production"][month] < paths["high_production"][month]
+
+
+def test_warm_sends_more_gas_out_of_the_basin_in_the_heating_months():
+    """The sign that catches people out, and it is seasonal.
+
+    November through March, warm means less gas burned heating buildings
+    inside the basin, so MORE of it has to leave against a fixed takeaway:
+    warm RAISES utilisation and weakens Waha. The demand component's own
+    warm path is 0.032 to 0.071 Bcf/d below cold across those months.
+
+    This test originally asserted the sign for every month and failed on
+    2027-05, where warm is 0.0012 Bcf/d ABOVE cold. The component is right
+    and the assertion was wrong: by May the binding weather sensitivity is
+    cooling load, not heating, so a warm May burns MORE gas in basin. The
+    crossover is pinned below rather than smoothed away, because a model
+    that applied one sign all year would have the weather view backwards
+    for a third of the year."""
+    import publish
+
+    paths = publish.utilisation_paths(publish.component_months())
+    heating = [m for m in paths["base"] if m.endswith(("-11", "-12", "-01", "-02", "-03"))]
+    assert len(heating) >= 5
+    for month in heating:
+        assert paths["warm"][month] > paths["cold"][month], month
+
+
+def test_the_weather_sign_crosses_over_by_late_spring():
+    """The cooling-season half of the same mechanism, asserted so a future
+    change that imposes one sign on every month fails here."""
+    import publish
+
+    paths = publish.utilisation_paths(publish.component_months())
+    if "2027-05" in paths["base"]:
+        assert paths["warm"]["2027-05"] < paths["cold"]["2027-05"]
+
+
+def test_the_published_weather_spread_is_far_narrower_than_the_old_constant():
+    """Reported rather than hidden: the demand component's own warm/cold
+    scenarios differ by about 0.042 Bcf/d, where the deleted constant
+    asserted 0.70. The price fan will narrow by roughly that ratio, and
+    that is the components speaking instead of a fixture."""
+    import publish
+
+    paths = publish.utilisation_paths(publish.component_months())
+    month = sorted(paths["base"])[0]
+    takeaway_spread = abs(paths["warm"][month] - paths["cold"][month])
+    assert 0.0 < takeaway_spread < 0.70 / 25.254
+
+
+def test_the_dry_conversion_is_applied_to_the_published_supply_leg():
+    """`supply.csv` publishes STEO MARKETED gas under the contract's `Supply`
+    name -- 31.201 Bcf/d for 2026-12, where dry is 23.806. Takeaway capacity
+    moves dry gas, so utilisation must be taken on the dry leg. Without the
+    conversion every scenario prints above 100% utilisation and the model
+    saturates everywhere."""
+    import publish
+
+    paths = publish.utilisation_paths(publish.component_months())
+    for scenario, by_month in paths.items():
+        for month, util in by_month.items():
+            assert 0.3 < util < 1.05, (scenario, month, util)

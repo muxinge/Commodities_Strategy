@@ -13,8 +13,6 @@ guard that gets switched off the first time the network blinks.
 
 from pathlib import Path
 
-import pytest
-
 from hardcoded_quantities import scan_for_hardcoded_component_quantities
 
 REPO = Path(__file__).resolve().parents[2]
@@ -55,13 +53,6 @@ def test_an_offender_names_the_component_that_publishes_it():
     assert local.line > 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="waha_price still carries LOCAL_DEMAND_BCF_D, "
-    "PRODUCTION_SCENARIO_BCF_D and WEATHER_SCENARIO_BCF_D. Task 3 removes "
-    "all three and this marker with them; strict=True means the marker "
-    "cannot outlive the defect.",
-)
 def test_no_component_quantity_is_hard_coded_anywhere():
     """THE defect this plan exists to remove: waha_price hard-coded local
     demand at 1.8 while the demand component published it. Scans every

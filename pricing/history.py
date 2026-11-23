@@ -267,20 +267,16 @@ def contaminated_inputs() -> list[str]:
     ]
 
 
-def monthly_balance(
-    start: str, end: str, *, as_of: date | None = None
-) -> pd.DataFrame:
-    """The observed monthly Permian balance over `start`..`end`, inclusive.
+@lru_cache(maxsize=16)
+def _monthly_balance_cached(start: str, end: str, as_of: date) -> pd.DataFrame:
+    """Assemble once per (window, vintage).
 
-    Months are `"YYYY-MM"` strings, matching the contract's convention so
-    this frame joins to component output without a cast. Every quantity is
-    Bcf/d. `local_demand` is the five demand components summed, which is
-    what the balance identity means by it -- it is derived, so it inherits
-    power burn's provenance rather than claiming to be observed.
+    Four fetches, about fifty seconds, and every model in the project wants
+    the same window. Without this the waha_price suite alone would pay for
+    it nine times. Callers get a copy, so a caller mutating the frame cannot
+    corrupt the next caller's.
     """
-    as_of = as_of or date.today()
     months = _months(start, end)
-
     frame = pd.DataFrame(
         {
             "supply_dry": supply_dry(months, as_of),
@@ -297,4 +293,21 @@ def monthly_balance(
     frame.attrs["as_of"] = as_of.isoformat()
     frame.attrs["steo_release"] = release_published_by(as_of)
     frame.attrs["contaminated_inputs"] = contaminated_inputs()
+    return frame
+
+
+def monthly_balance(
+    start: str, end: str, *, as_of: date | None = None
+) -> pd.DataFrame:
+    """The observed monthly Permian balance over `start`..`end`, inclusive.
+
+    Months are `"YYYY-MM"` strings, matching the contract's convention so
+    this frame joins to component output without a cast. Every quantity is
+    Bcf/d. `local_demand` is the five demand components summed, which is
+    what the balance identity means by it -- it is derived, so it inherits
+    power burn's provenance rather than claiming to be observed.
+    """
+    cached = _monthly_balance_cached(start, end, as_of or date.today())
+    frame = cached.copy()
+    frame.attrs = dict(cached.attrs)
     return frame

@@ -87,10 +87,24 @@ supply_fetch = _load_sibling_component(
     "waha_price_supply_fetch", _PRICING_DIR / "supply" / "fetch.py"
 )
 
-#: Daily Waha spot settles, 2024-10 to 2026-10. Read in place from the
-#: net_exports reference folder rather than copied here: this component is
-#: layer 2 over that balance, and a second copy is a copy that can go stale
-#: against the one the balance is built on.
+#: Daily Waha prints, 2021-01 to 2026-11, from the Bloomberg NGTXOASI GNXF
+#: drop. This replaced a 500-print oilpriceapi CSV covering 2024-10 to
+#: 2026-10, and the replacement was checked rather than assumed: on the 500
+#: days both series cover they disagree on the SIGN of the print on 13 days
+#: of 500 (2.6%), and the monthly binding share -- the dependent variable of
+#: this whole module -- is 0.362 against 0.348. They are the same
+#: measurement. What the longer file buys is months: 56 that also have a
+#: published balance, against 25.
+#:
+#: The headline negative-print share looks very different between the two
+#: files (18% against 36%) and that difference is ENTIRELY the window: 2021
+#: through 2023 ran almost no negative days, before PHP and Matterhorn and
+#: before the 2024 takeaway squeeze. Comparing the two shares as published
+#: would have condemned the better source.
+WAHA_SPOT_XLSX = _PRICING_DIR.parent / "data" / "waha basis" / "NGTXOASI GNXF.xlsx"
+
+#: The superseded source, kept addressable so the old panel can be
+#: reproduced on demand -- `monthly_panel(csv=WAHA_SPOT_CSV)`.
 WAHA_SPOT_CSV = (
     _PRICING_DIR
     / "net_exports"
@@ -98,6 +112,30 @@ WAHA_SPOT_CSV = (
     / "data"
     / "waha_oilpriceapi_2024_2026.csv"
 )
+
+
+def read_daily_prints(source: str | Path | None = None) -> pd.DataFrame:
+    """Daily Waha prints as `date, waha_usd_mmbtu`, oldest first.
+
+    Two shapes, because the sources have two shapes: the Bloomberg drop is
+    an .xlsx with six header rows and PX_ASK/PX_BID/PX_LAST newest-first,
+    and the superseded file is a two-column CSV. Reading both here means a
+    caller comparing the panels is comparing panels and not parsers.
+    """
+    path = Path(WAHA_SPOT_XLSX if source is None else source)
+    if path.suffix.lower() in (".xlsx", ".xls"):
+        raw = pd.read_excel(path, header=6)
+        if "PX_LAST" not in raw.columns:
+            raise ValueError(
+                f"{path.name} has no PX_LAST column; its header row moved. "
+                f"Columns found: {list(raw.columns)}"
+            )
+        frame = raw.rename(columns={"Date": "date", "PX_LAST": "waha_usd_mmbtu"})
+        frame = frame[["date", "waha_usd_mmbtu"]].dropna()
+    else:
+        frame = pd.read_csv(path)
+    frame["date"] = pd.to_datetime(frame["date"])
+    return frame.sort_values("date").reset_index(drop=True)
 
 #: The STEO release the production leg of utilisation is read from. PINNED,
 #: not resolved from today's date: letting it float would mean this curve —
@@ -116,14 +154,13 @@ STEO_RELEASE = "nov26"
 #: capacity series as it stood on this date.
 CAPACITY_SURVEY_DATE = datetime.date(2026, 11, 21)
 
-#: Permian local demand netted out of production before utilisation is taken,
-#: Bcf/d. Held FLAT, which is an assumption and not a measurement: the
-#: component series that would move it (Far West power burn, New Mexico burn,
-#: lease and plant fuel) have histories shorter than this 25-month panel, so
-#: using them would mean splicing a forecast into the denominator of the very
-#: regression the forecast is built on. One constant, one edit, if a longer
-#: demand history ever arrives.
-LOCAL_DEMAND_BCF_D = 1.8
+#: The window `panel_inputs` reads the observed balance over. Bounded below
+#: by the first month STEO's archive carries the Permian breakout for, and
+#: above by the last month net storage and field use have both reported --
+#: 56 months, where the flat constant this replaced was defended on there
+#: being only 25.
+BALANCE_START = "2022-01"
+BALANCE_END = "2026-08"
 
 #: Months counted as summer. Chosen as the months when ERCOT and Desert
 #: Southwest power burn pull gas out of the basin on the demand side of the
@@ -172,27 +209,87 @@ SHARE_CLIP = 1e-3
 Q_MAX = 0.98
 
 
+history = _load_sibling_component(
+    "waha_price_history", _PRICING_DIR / "history.py"
+)
+
+
+def _as_monthly(series: pd.Series, name: str) -> pd.Series:
+    """Put a caller's series on a monthly `PeriodIndex`.
+
+    Three components publish these quantities on three different month
+    conventions -- a `PeriodIndex`, a month-start `DatetimeIndex`, and the
+    contract's `"YYYY-MM"` strings. Accepting all three and normalising here
+    is the difference between a caller getting an answer and a caller
+    getting a silently all-NaN column after `reindex`.
+    """
+    if not isinstance(series, pd.Series):
+        raise TypeError(f"{name} must be a pandas Series, got {type(series)!r}")
+    index = series.index
+    if isinstance(index, pd.PeriodIndex):
+        return series
+    return pd.Series(
+        series.to_numpy(),
+        index=pd.PeriodIndex(pd.to_datetime(index.astype(str)), freq="M"),
+        name=series.name,
+    )
+
+
+def panel_inputs(
+    start: str = BALANCE_START,
+    end: str = BALANCE_END,
+    as_of: datetime.date | None = None,
+) -> dict[str, pd.Series]:
+    """`local_demand` and `net_storage`, Bcf/d, as published.
+
+    A named loader rather than a default argument. The difference matters:
+    a default hides which number went in, and the number that went in for
+    the whole of this module's life was 1.8 flat. A call site now reads
+    `monthly_panel(**panel_inputs())`, which says where the series came
+    from, and anyone wanting a different vintage passes `as_of`.
+    """
+    balance = history.monthly_balance(start, end, as_of=as_of)
+    months = pd.PeriodIndex(balance["month"], freq="M")
+    return {
+        "local_demand": pd.Series(
+            balance["local_demand"].to_numpy(), index=months, name="local_demand"
+        ),
+        "net_storage": pd.Series(
+            balance["net_storage"].to_numpy(), index=months, name="net_storage"
+        ),
+    }
+
+
 def monthly_panel(
     csv: str | Path | None = None,
     release: str = STEO_RELEASE,
     today: datetime.date = CAPACITY_SURVEY_DATE,
+    *,
+    local_demand: pd.Series,
+    net_storage: pd.Series,
 ) -> pd.DataFrame:
     """One row per month: utilisation, the binding share, and the day count.
 
     `share` is the fraction of that month's prints strictly below zero —
     strictly, because a $0.00 print is a market that cleared, not one that
     paid someone to take gas. `util` is the gas balance's own quantity,
-    `(dry production - local demand) / takeaway capacity`, rebuilt here from
-    the same two components the balance uses rather than from a saved number,
-    so the denominator of this regression and the denominator of the forecast
-    cannot drift apart.
+    `(dry production - local demand - net storage) / takeaway capacity`,
+    rebuilt here from the same components the balance uses rather than from a
+    saved number, so the denominator of this regression and the denominator
+    of the forecast cannot drift apart.
 
-    Columns: `month, util, share, price, days, summer`. `price` is carried
-    for the layers above, which regress the level on this share; it plays no
-    part in the fit here.
+    `local_demand` and `net_storage` are required, in Bcf/d, on a monthly
+    index. They have NO default: a default is how this module came to carry
+    a flat 1.8 Bcf/d for its whole life while the demand component published
+    the real series, seasonal swing and all, every month. `panel_inputs()`
+    returns both from `pricing/history.py` if that is what the caller wants.
+
+    Columns: `month, util, share, price, days, summer, local_demand,
+    net_storage`. `price` is carried for the layers above, which regress the
+    level on this share; it plays no part in the fit here.
     """
-    path = Path(WAHA_SPOT_CSV if csv is None else csv)
-    spot = pd.read_csv(path, parse_dates=["date"])
+    path = Path(WAHA_SPOT_XLSX if csv is None else csv)
+    spot = read_daily_prints(path)
     spot["month"] = spot["date"].dt.to_period("M")
 
     by_month = spot.groupby("month")["waha_usd_mmbtu"]
@@ -204,6 +301,21 @@ def monthly_panel(
         }
     )
     panel = panel[panel["days"] >= MIN_PRINTS_PER_MONTH]
+    # The price series is longer than the published balance at both ends, so
+    # the panel is the intersection. Trimming the ENDS is expected and is
+    # recorded; a hole in the MIDDLE is a defect and raises below, because a
+    # silently shorter regression is a different regression than the one
+    # this curve is documented on.
+    local_demand = _as_monthly(local_demand, "local_demand")
+    net_storage = _as_monthly(net_storage, "net_storage")
+    covered = local_demand.dropna().index.intersection(net_storage.dropna().index)
+    if len(covered) == 0:
+        raise ValueError(
+            "local_demand and net_storage share no month with a value, so "
+            "there is no utilisation to take."
+        )
+    trimmed = [str(m) for m in panel.index if m < covered.min() or m > covered.max()]
+    panel = panel[(panel.index >= covered.min()) & (panel.index <= covered.max())]
     if panel.empty:
         raise ValueError(
             f"{path.name} carries no month with at least "
@@ -215,22 +327,42 @@ def monthly_panel(
         panel.index.min(), panel.index.max(), today=today
     )
     dry = marketed.reindex(panel.index) * supply_fetch.DRY_FACTOR
-    panel["util"] = (dry - LOCAL_DEMAND_BCF_D) / takeaway.reindex(panel.index)
+    panel["local_demand"] = local_demand.reindex(panel.index)
+    panel["net_storage"] = net_storage.reindex(panel.index)
+    # The balance identity's own arithmetic: what has to leave the basin is
+    # production less what is burned in it less what goes into the ground.
+    # `balance.py` calls the same quantity `implied_exports`.
+    panel["util"] = (
+        dry - panel["local_demand"] - panel["net_storage"]
+    ) / takeaway.reindex(panel.index)
 
     missing = panel.index[panel["util"].isna()]
     if len(missing):
         raise ValueError(
-            f"release {release!r} and the capacity series do not cover "
-            f"{len(missing)} panel month(s): "
-            f"{', '.join(str(m) for m in missing)}. A missing utilisation "
-            f"would drop those months from the regression silently, which is "
-            f"a different panel than the one this curve is documented on."
+            f"release {release!r}, the capacity series and the published "
+            f"demand and storage series do not cover {len(missing)} panel "
+            f"month(s): {', '.join(str(m) for m in missing)}. A missing "
+            f"utilisation would drop those months from the regression "
+            f"silently, which is a different panel than the one this curve "
+            f"is documented on."
         )
 
     panel["summer"] = panel.index.month.isin(SUMMER_MONTHS)
-    return panel.reset_index()[
-        ["month", "util", "share", "price", "days", "summer"]
+    out = panel.reset_index()[
+        [
+            "month",
+            "util",
+            "share",
+            "price",
+            "days",
+            "summer",
+            "local_demand",
+            "net_storage",
+        ]
     ]
+    out.attrs["trimmed_to_balance"] = trimmed
+    out.attrs["spot_source"] = Path(path).name
+    return out
 
 
 @dataclass(frozen=True)

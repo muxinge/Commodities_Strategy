@@ -137,15 +137,25 @@ from backtest import (  # noqa: E402
 )
 from backtest import coverage as coverage_gate  # noqa: E402
 from congestion import (  # noqa: E402
-    CAPACITY_SURVEY_DATE, LOCAL_DEMAND_BCF_D, MIN_PRINTS_PER_MONTH, Q_MAX,
-    SHARE_CLIP, STEO_RELEASE, SUMMER_MONTHS, WAHA_SPOT_CSV, QFit, capacity,
-    _load_sibling_component, fit, monthly_panel, supply_fetch,
+    BALANCE_END, BALANCE_START, CAPACITY_SURVEY_DATE, MIN_PRINTS_PER_MONTH,
+    Q_MAX, SHARE_CLIP, STEO_RELEASE, SUMMER_MONTHS, WAHA_SPOT_XLSX, QFit,
+    capacity, _load_sibling_component, fit, monthly_panel, panel_inputs,
+    supply_fetch,
 )
 from dispersion import DAYS_REF, OVERDISPERSION  # noqa: E402
 from floor import (  # noqa: E402
     MMBTU_PER_MCF, OIL_NETBACK_USD_BBL, TRAILING_MONTHS, gor, shut_in_floor,
 )
 from price import PATHS, BasisFit, fit_basis, simulate  # noqa: E402
+
+#: `pricing/balance.py`, which assembles the component contract files into
+#: one frame per (period, scenario). Loaded by path for the same reason every
+#: other sibling here is: `balance` is a common enough module name that a
+#: bare import is a hostage to whatever else is on sys.path.
+balance = _load_sibling_component(
+    "waha_price_balance",
+    Path(__file__).resolve().parents[2] / "balance.py",
+)
 
 #: Price at or above which a month reads as LOOSE, $/MMBtu. Midway between
 #: the measured non-summer regime means +$1.57 (loose) and +$0.65 (tight).
@@ -1275,18 +1285,23 @@ def _chosen_not_fitted() -> list[dict]:
             "why": "unit conversion, not an estimate.",
         },
         {
-            "name": "congestion.LOCAL_DEMAND_BCF_D",
-            "value": LOCAL_DEMAND_BCF_D,
+            "name": "supply_fetch.DRY_FACTOR",
+            "value": supply_fetch.DRY_FACTOR,
             "why": (
-                "held flat across the panel because the demand components' "
-                "history is shorter than it. It enters the utilisation "
-                "numerator, so it shifts every month's q by the same amount."
+                "the marketed-to-dry conversion, a fixed scalar rather than "
+                "a per-month measurement. It is applied here because "
+                "runs/supply.csv publishes STEO MARKETED gas under the "
+                "contract's `Supply` name -- 31.201 Bcf/d for 2026-12 where "
+                "dry is 23.806 -- and takeaway capacity moves dry gas. "
+                "Without the conversion every scenario prints above 100% "
+                "utilisation. Local demand is no longer on this list: it is "
+                "read per scenario from the demand and power components."
             ),
         },
         {
             "name": "congestion.MIN_PRINTS_PER_MONTH",
             "value": MIN_PRINTS_PER_MONTH,
-            "why": "the month-inclusion rule. 25 months clear it out of 25.",
+            "why": "the month-inclusion rule. 56 months clear it out of 71.",
         },
         {
             "name": "congestion.SHARE_CLIP",
@@ -1353,19 +1368,21 @@ def _chosen_not_fitted() -> list[dict]:
             ),
         },
         {
-            "name": (
-                "publish.PRODUCTION_SCENARIO_BCF_D / "
-                "publish.WEATHER_SCENARIO_BCF_D"
-            ),
-            "value": [PRODUCTION_SCENARIO_BCF_D, WEATHER_SCENARIO_BCF_D],
+            "name": "publish.COMPONENT_FILES",
+            "value": list(COMPONENT_FILES),
             "why": (
-                "the shifts that separate high_production/low_production and "
-                "warm/cold from base when the run resolves its own "
-                "utilisation. STEO publishes one production path and this "
-                "component has no distribution over it, so these are taken "
-                "from pricing-output-fixture, which the risk model was built "
-                "against. Four of the nine scenarios are exactly as wide as "
-                "these two numbers, and neither was estimated from anything."
+                "which published scenarios each price is computed from. This "
+                "entry replaced PRODUCTION_SCENARIO_BCF_D = 0.80 and "
+                "WEATHER_SCENARIO_BCF_D = 0.35, two shifts lifted from "
+                "pricing-output-fixture because the risk model had been "
+                "built against those magnitudes: four of the nine scenarios "
+                "used to be exactly as wide as two numbers nobody had "
+                "estimated. They are now as wide as the components say, "
+                "which is WIDER on production (2.14 Bcf/d between high and "
+                "low, against 1.60) and far NARROWER on weather (0.042, "
+                "against 0.70). power_observed.csv rather than power.csv, "
+                "so the forecast's numerator is the same quantity the panel "
+                "was fitted on."
             ),
         },
     ]
@@ -1737,20 +1754,128 @@ HH_CURVE_DIR = Path(__file__).resolve().parents[2] / "net-storage" / "data"
 #: a run nobody can reproduce is not a forecast.
 SEED = 7
 
-#: Production scenario, Bcf/d on the dry-gas leg. CHOSEN, not measured: STEO
-#: publishes one path and this component has no distribution over it, so the
-#: magnitude is taken from `pricing/pricing-output-fixture`, which the risk
-#: model was built against and which uses +/-0.80 Bcf/d for these same two
-#: scenario names. It moves utilisation by about 3.2 points at the current
-#: 25.25 Bcf/d takeaway.
-PRODUCTION_SCENARIO_BCF_D = 0.80
+#: The component contract files each scenario's quantities are read from.
+#: `power_observed.csv` rather than `power.csv`: the observed calibration is
+#: the one anchored on EIA-923's measured burn through `observed_burn_scale`,
+#: and it is what `pricing/history.py` replays for the panel. Mixing the raw
+#: calibration into the forward path while the panel used the observed one
+#: would make the regression's numerator and the forecast's numerator two
+#: different quantities -- the exact drift this component's docstrings keep
+#: warning about.
+COMPONENT_DIR = Path(__file__).resolve().parents[2] / "runs"
+COMPONENT_FILES: tuple[str, ...] = (
+    "supply.csv",
+    "demand.csv",
+    "power_observed.csv",
+    "net_storage.csv",
+)
 
-#: Weather scenario, Bcf/d on local demand, from the same fixture. The sign
-#: is the one that catches people out: a WARM winter burns less gas inside
-#: the basin, so more of it has to leave against a fixed takeaway, and warm
-#: therefore RAISES utilisation and weakens Waha. Cold does the reverse, and
-#: freeze-offs push the same way by taking production down.
-WEATHER_SCENARIO_BCF_D = 0.35
+
+def _assembled_components(component_dir: str | Path = COMPONENT_DIR):
+    """The four components' published scenarios, as one balance frame."""
+    component_dir = Path(component_dir)
+    paths = [component_dir / name for name in COMPONENT_FILES]
+    absent = [str(path) for path in paths if not path.exists()]
+    if absent:
+        raise SystemExit(
+            f"missing component contract file(s): {', '.join(absent)}. Every "
+            f"scenario's price is computed from that scenario's own published "
+            f"quantities, so a missing component is not something to fill in "
+            f"with a shift -- filling it in with a shift is what this "
+            f"component used to do."
+        )
+    return balance.assemble(paths)
+
+
+def component_months(component_dir: str | Path = COMPONENT_DIR) -> list[str]:
+    """The monthly delivery periods every component publishes, sorted."""
+    frame = _assembled_components(component_dir).reset_index()
+    monthly = frame[frame["period_type"].isin(("bom", "month"))]
+    return sorted(set(monthly["period"]), key=_month_key)
+
+
+def utilisation_paths(
+    months: list[str],
+    component_dir: str | Path = COMPONENT_DIR,
+    survey_date: datetime.date = CAPACITY_SURVEY_DATE,
+) -> dict[str, dict[str, float]]:
+    """Base and the four named scenarios, each from its OWN quantities.
+
+    `(dry production - local demand - net storage) / takeaway capacity`, the
+    balance identity's own arithmetic, taken separately for every scenario
+    the components publish. `high_production` is the supply component's
+    high_production path; `warm` is the demand component's warm path. Neither
+    is base plus a number chosen here.
+
+    What that replaced: `+/-0.80` Bcf/d on production and `+/-0.35` on local
+    demand, both lifted from `pricing/pricing-output-fixture` because the risk
+    model had been built against those magnitudes. Four of the nine published
+    scenarios were exactly as wide as two numbers nobody had estimated.
+
+    **The published spreads are not the same size as the deleted constants,
+    and the weather one is far narrower.** The demand component's own warm
+    and cold paths differ by about 0.042 Bcf/d against the constant's 0.70,
+    so the warm/cold price band narrows by roughly that ratio. That is the
+    components speaking instead of a fixture, and it is the honest width.
+    Production goes the other way: 2.14 Bcf/d between high and low against
+    the constant's 1.60.
+
+    The percentile scenarios are deliberately absent. `p05` through `p95`
+    are read off the base fan, because this model's band is its own
+    simulated price uncertainty at a given quantity -- a different thing
+    from the components' quantity uncertainty, and not addable to it.
+    `_check_scenarios` refuses them for that reason.
+
+    `survey_date` is pinned to `CAPACITY_SURVEY_DATE` for the reason stated
+    there: `capacity.monthly` refuses a stale survey, and the earliest
+    documented-but-unmodelled addition comes due 2026-12, so a date resolved
+    from the calendar would turn this run red for a reason that has nothing
+    to do with the price model.
+    """
+    frame = _assembled_components(component_dir).reset_index()
+    frame = frame[frame["period_type"].isin(("bom", "month"))]
+
+    wanted = list(months)
+    published = set(frame["period"])
+    blind = [month for month in wanted if month not in published]
+    if blind:
+        raise SystemExit(
+            f"the components do not publish {blind}. Utilisation is the only "
+            f"thing in this model that moves the basis, so a month without it "
+            f"cannot be priced -- and carrying a neighbour's level forward "
+            f"would publish an invented congestion level under a real "
+            f"month's label."
+        )
+
+    index = pd.PeriodIndex([pd.Period(month, freq="M") for month in wanted])
+    takeaway = capacity.monthly(
+        index.min(), index.max(), today=survey_date
+    ).reindex(index)
+
+    paths: dict[str, dict[str, float]] = {}
+    for scenario in ("base", *NAMED_SCENARIOS):
+        rows = frame[frame["scenario"] == scenario].set_index("period")
+        if rows.empty:
+            raise SystemExit(
+                f"no component rows for scenario {scenario!r}. A scenario "
+                f"that silently repeated base would read downstream as a "
+                f"view of nil rather than as no view at all."
+            )
+        by_month: dict[str, float] = {}
+        for month, period in zip(wanted, index):
+            # runs/supply.csv publishes MARKETED gas under the contract's
+            # `Supply` name; capacity moves dry gas. See the DRY_FACTOR entry
+            # in `_chosen_not_fitted` and the strict-xfail guard in
+            # pricing/tests/test_history.py.
+            dry = float(rows.at[month, "Supply"]) * supply_fetch.DRY_FACTOR
+            egress = (
+                dry
+                - float(rows.at[month, "local_demand"])
+                - float(rows.at[month, "NetStorage"])
+            )
+            by_month[month] = egress / float(takeaway[period])
+        paths[scenario] = by_month
+    return paths
 
 
 def hh_forward_strip(
@@ -1817,62 +1942,6 @@ def hh_forward_strip(
     return strip, latest["as_of"].max().date()
 
 
-def utilisation_paths(
-    months: list[str],
-    release: str = STEO_RELEASE,
-    survey_date: datetime.date = CAPACITY_SURVEY_DATE,
-) -> dict[str, dict[str, float]]:
-    """The base utilisation path and the four named scenarios, by month.
-
-    `(dry production - local demand) / takeaway capacity`, rebuilt from the
-    same STEO series and the same capacity survey that
-    `congestion.monthly_panel` divides for the panel -- not read from a saved
-    number -- so the denominator of the regression and the denominator of the
-    forecast cannot drift apart.
-
-    `survey_date` is pinned to `CAPACITY_SURVEY_DATE` for the reason stated
-    there: `capacity.monthly` refuses a stale survey, and the earliest
-    documented-but-unmodelled addition comes due 2026-12, so a date resolved
-    from the calendar would turn this run red for a reason that has nothing
-    to do with the price model.
-
-    The four named scenarios are stated shifts on the numerator, not
-    forecasts of their own: see `PRODUCTION_SCENARIO_BCF_D` and
-    `WEATHER_SCENARIO_BCF_D` for where the magnitudes come from and why they
-    are listed in `summary.json` as chosen rather than fitted.
-    """
-    index = pd.PeriodIndex([pd.Period(month, freq="M") for month in months])
-    marketed = supply_fetch.steo_series(supply_fetch.MARKETED_GAS, release=release)
-    dry = marketed.reindex(index) * supply_fetch.DRY_FACTOR
-    takeaway = capacity.monthly(
-        index.min(), index.max(), today=survey_date
-    ).reindex(index)
-
-    blind = [str(m) for m, value in zip(index, dry) if not np.isfinite(value)]
-    if blind:
-        raise SystemExit(
-            f"STEO release {release!r} does not forecast marketed gas for "
-            f"{blind}. Utilisation is the only thing in this model that moves "
-            f"the basis, so a month without it cannot be priced -- and "
-            f"carrying a neighbour's level forward would publish an invented "
-            f"congestion level under a real month's label."
-        )
-
-    def path(numerator_shift: float) -> dict[str, float]:
-        util = (dry - LOCAL_DEMAND_BCF_D + numerator_shift) / takeaway
-        return {str(month): float(value) for month, value in zip(index, util)}
-
-    return {
-        "base": path(0.0),
-        # More production fills the pipes; less empties them.
-        "high_production": path(+PRODUCTION_SCENARIO_BCF_D),
-        "low_production": path(-PRODUCTION_SCENARIO_BCF_D),
-        # Warm burns less gas in basin, so more of it has to leave.
-        "warm": path(+WEATHER_SCENARIO_BCF_D),
-        "cold": path(-WEATHER_SCENARIO_BCF_D),
-    }
-
-
 def run(
     out: str | Path,
     today: datetime.date,
@@ -1909,7 +1978,7 @@ def run(
     curve_dir = Path(curve_dir)
 
     absent = [
-        str(source) for source in (Path(WAHA_SPOT_CSV), curve_dir)
+        str(source) for source in (Path(WAHA_SPOT_XLSX), curve_dir)
         if not source.exists()
     ]
     if absent:
@@ -1927,12 +1996,12 @@ def run(
             f"drop leaves nothing to add the basis to."
         )
 
-    panel = monthly_panel(release=release)
+    panel = monthly_panel(release=release, **panel_inputs(BALANCE_START, BALANCE_END))
     qfit = fit(panel)
     basisfit = fit_basis(panel, hh_reference=hh_reference)
 
     hh_forward, quote_date = hh_forward_strip(today, curve_dir)
-    util_by_scenario = utilisation_paths(sorted(hh_forward), release=release)
+    util_by_scenario = utilisation_paths(sorted(hh_forward, key=_month_key))
 
     frame = scenario_frame(
         util_by_scenario, hh_forward, qfit, basisfit,
