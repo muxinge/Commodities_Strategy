@@ -228,3 +228,36 @@ def test_a_netback_price_outside_the_band_is_refused():
     frame = pd.DataFrame([row])[list(CORE_COLUMNS)]
     with pytest.raises(ContractError):
         validate(frame, "WahaNetback")
+
+
+def test_every_price_component_declares_its_unit():
+    """MAGNITUDE and UNITS have to be extended together. When the netback
+    bands were added and UNITS was not, an out-of-band netback price was
+    reported in Bcf/d -- the exact defect the sibling test above exists to
+    prevent, reintroduced by adding a component rather than by editing a
+    message."""
+    from contract import MAGNITUDE, UNITS
+
+    price_components = [name for name in MAGNITUDE if "Price" in name or "Basis" in name
+                        or "Netback" in name]
+    missing = [name for name in price_components if name not in UNITS]
+    assert missing == [], missing
+
+
+def test_an_out_of_band_netback_price_is_not_described_in_bcf_per_day():
+    import pandas as pd
+    import pytest
+
+    from contract import CORE_COLUMNS, ContractError, validate
+
+    row = {
+        "component": "WahaNetback", "period": "2027-01", "period_type": "month",
+        "scenario": "base", "value": 250.0, "node": "waha",
+        "issued_at": "2026-11-22", "source_vintage": "2026-11-11",
+        "method": "a price in cents, or a units error",
+    }
+    frame = pd.DataFrame([row])[list(CORE_COLUMNS)]
+    with pytest.raises(ContractError) as raised:
+        validate(frame, "WahaNetback")
+    assert "Bcf/d" not in str(raised.value)
+    assert "$/MMBtu" in str(raised.value)

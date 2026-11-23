@@ -92,12 +92,21 @@ MAGNITUDE: dict[str, tuple[float, float]] = {
 }
 
 # Unit per component, for the out-of-band message. Every entry not listed
-# here is Bcf/d; WahaPrice and WahaBasis are the only two in $/MMBtu, so a
-# message that hard-coded "Bcf/d" told a price-series consumer to go check
-# a gas-volume unit.
+# here is Bcf/d; the price components are in $/MMBtu, so a message that
+# hard-coded "Bcf/d" told a price-series consumer to go check a gas-volume
+# unit.
+#
+# This list has to be extended whenever MAGNITUDE is. It was not when the
+# netback component's bands were added, so an out-of-band WahaNetback row
+# reported "(-20.0, 20.0) Bcf/d (are these Bcf/month instead of Bcf/d?)" --
+# exactly the defect `test_out_of_band_message_does_not_claim_bcf_per_day_
+# for_a_price_component` exists to prevent, reintroduced two lines below
+# the entries that falsified the comment above it.
 UNITS: dict[str, str] = {
     "WahaPrice": "$/MMBtu",
     "WahaBasis": "$/MMBtu",
+    "WahaNetback": "$/MMBtu",
+    "WahaNetbackBasis": "$/MMBtu",
 }
 _DEFAULT_UNIT = "Bcf/d"
 
