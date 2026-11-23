@@ -228,12 +228,33 @@ def _power_replay(as_of: date) -> pd.Series:
     """
     power = _power_forecast()
     frame = power.history_for("archive", today=as_of)
+    #: `history_for(today=)` does NOT truncate -- it returns rows through
+    #: 2026-10 whatever date it is handed, and `today` only moves some
+    #: internal cutoffs. So the truncation has to happen here, and it has
+    #: to happen for BOTH consumers. It used to happen for the load series
+    #: that gets averaged and NOT for the frame handed to
+    #: `observed_burn_scale`, which reads `history.loc["2025"]` -- so a
+    #: 2024-07 origin calibrated its conversion on load eleven months in
+    #: its own future.
+    frame = frame[frame.index.date <= as_of]
     load = frame["target"].dropna()
-    load = load[load.index.date <= as_of]
     if load.empty:
         raise ValueError(f"no Far West load had been observed by {as_of}")
     reference_load_mw = float(load.mean())
-    scale = power.observed_burn_scale(frame, reference_load_mw)
+
+    #: And once the frame is honestly truncated, an origin before the
+    #: calibration year has nothing to calibrate against. It falls back to
+    #: the raw anchoring and SAYS SO, because silently reusing a scalar
+    #: fitted on the future is the leak and silently dropping to raw is a
+    #: different number under the same name.
+    calibration_year = str(power.CALIBRATION_YEAR)
+    available = calibration_year in frame.index.year.astype(str)
+    if available:
+        scale = power.observed_burn_scale(frame, reference_load_mw)
+        calibration = "observed"
+    else:
+        scale = 1.0
+        calibration = "raw"
     monthly = load.groupby(pd.PeriodIndex(load.index, freq="M")).mean()
     texas = pd.Series(
         [float(power.texas_burn_bcfd(mw, reference_load_mw, scale)) for mw in monthly],
@@ -243,7 +264,14 @@ def _power_replay(as_of: date) -> pd.Series:
         [power.new_mexico_bcfd_for_month(p.month) for p in monthly.index],
         index=monthly.index,
     )
-    return (texas + new_mexico).rename("power_burn")
+    series = (texas + new_mexico).rename("power_burn")
+    series.attrs["calibration"] = calibration
+    series.attrs["calibration_year_available"] = bool(available)
+    series.attrs["calibrated_on"] = (
+        f"{calibration_year} EIA-923" if available else "nothing -- raw anchoring"
+    )
+    series.attrs["burn_scale"] = float(scale)
+    return series
 
 
 def power_burn(months: pd.PeriodIndex, as_of: date) -> pd.Series:
@@ -266,7 +294,11 @@ def contaminated_inputs() -> list[str]:
     return [
         f"observed_burn_scale: one scalar fitted on CALIBRATION_YEAR="
         f"{power.CALIBRATION_YEAR} against EIA-923 and applied to every "
-        f"period, so power_burn is in-sample everywhere",
+        f"period, so power_burn is in-sample everywhere it is available. "
+        f"An as_of before that year has nothing to calibrate against and "
+        f"falls back to the RAW anchoring, which is a different conversion "
+        f"under the same column name -- the series' attrs say which was "
+        f"used",
         "rci_fielduse: a transformation of the latest EIA vintage, with no "
         "archive to replay, so every backtest origin sees today's revisions",
         f"supply_dry: DRY_FACTOR={_supply_fetch().DRY_FACTOR} is a fixed "

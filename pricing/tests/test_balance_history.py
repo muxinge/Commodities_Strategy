@@ -123,3 +123,40 @@ def test_the_published_supply_component_is_dry_gas():
     # Dry runs 23-24 Bcf/d; marketed runs 30-32. A published Supply above
     # the observed dry maximum by more than a Bcf/d is the wet series.
     assert base.min() < observed.max() + 1.0, (base.min(), observed.max())
+
+
+def test_the_power_calibration_does_not_read_load_from_the_future():
+    """`history_for(today=)` does NOT truncate -- it returns rows through
+    2026-10 whatever date it is given. `_power_replay` truncated the load
+    series it averaged but passed the UNTRUNCATED frame into
+    `observed_burn_scale`, which reads `history.loc["2025"]`. So a 2024-07
+    origin calibrated its burn conversion on load eleven months in its own
+    future.
+
+    The leak was bounded and declared -- `contaminated_inputs()` names the
+    scalar -- but a point-in-time path that silently reads the future in
+    one of its two consumers is not point-in-time, and the plan asserted
+    the truncation as a measured fact."""
+    from balance_history import _power_replay
+
+    early = _power_replay(date(2024, 7, 1))
+    assert early.attrs["calibration"] in ("raw", "observed")
+    assert early.attrs["calibration_year_available"] is False
+    assert "2025" not in str(early.attrs["calibrated_on"])
+
+    late = _power_replay(date(2026, 11, 1))
+    assert late.attrs["calibration_year_available"] is True
+
+
+def test_an_origin_before_the_calibration_year_says_so_rather_than_guessing():
+    """With no calibration year to read, the conversion falls back to the
+    raw anchoring and records it. Silently reusing a scalar fitted on the
+    future would be the leak; silently dropping to raw without saying so
+    would be a different number under the same name."""
+    from balance_history import _power_replay, contaminated_inputs
+
+    early = _power_replay(date(2024, 7, 1))
+    assert early.attrs["calibration"] == "raw"
+    declared = " ".join(contaminated_inputs()).lower()
+    assert "raw anchoring" in declared
+    assert "calibration_year" in declared
