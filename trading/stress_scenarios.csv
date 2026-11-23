@@ -1,0 +1,9 @@
+﻿# *** SYNTHETIC PRACTICE DATA – NOT REAL MARKET PRICES ***
+scenario_name,near_month_shock_usd_per_mmbtu,far_month_shock_usd_per_mmbtu,exit_cost_multiplier,basis_for_numbers,source
+temporary near-term restriction,-0.7,-0.1,1.0,assumption: fictional exercise; not calibrated market shocks,SYNTHETIC
+deferred project delay,-0.1,-0.65,1.0,assumption: fictional exercise; not calibrated market shocks,SYNTHETIC
+faster congestion relief,0.55,0.05,1.0,assumption: fictional exercise; not calibrated market shocks,SYNTHETIC
+correlation breakdown,-0.4,0.2,1.0,assumption: fictional exercise; not calibrated market shocks,SYNTHETIC
+difficult liquidation,-0.2,0.2,3.0,assumption: fictional exercise; not calibrated market shocks,SYNTHETIC
+section 9 worked example,-0.7,-0.1,1.0,assumption: fictional exercise; not calibrated market shocks,SYNTHETIC
+parallel price shock,-0.5,-0.5,1.0,assumption: fictional exercise; not calibrated market shocks,SYNTHETIC

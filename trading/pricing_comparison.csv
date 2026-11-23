@@ -1,0 +1,8 @@
+﻿# *** SYNTHETIC PRACTICE DATA – NOT REAL MARKET PRICES ***
+split,model_name,sample,n_forecasts,rmse_usd_per_mmbtu,mean_error_usd_per_mmbtu,source
+test,baseline_no_change,identical valid OLS/baseline observations,50,0.31008878030654385,-0.061097599999999995,SYNTHETIC
+test,linear_ols,identical valid OLS/baseline observations,50,0.07798039059763255,0.010996422459600703,SYNTHETIC
+training,baseline_no_change,identical valid OLS/baseline observations,454,0.2898969072696247,0.015720308370044053,SYNTHETIC
+training,linear_ols,identical valid OLS/baseline observations,454,0.07825614824745636,0.005217752151739205,SYNTHETIC
+validation,baseline_no_change,identical valid OLS/baseline observations,121,0.30354369287925725,-0.05867231404958679,SYNTHETIC
+validation,linear_ols,identical valid OLS/baseline observations,121,0.08260944001308945,-0.03694210063674481,SYNTHETIC

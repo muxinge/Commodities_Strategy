@@ -1,0 +1,10 @@
+﻿# *** SYNTHETIC PRACTICE DATA – NOT REAL MARKET PRICES ***
+contract_id,product,provider_ticker,delivery_month,multiplier_mmbtu,price_units,last_trade_date,settlement_benchmark,source
+WAH_202406,WAH,FICTIONAL_2024-06,2024-06,2500,USD/MMBtu,2024-05-31,WAH: IFERC Waha monthly index minus matching NYMEX Henry Hub final settlement,SYNTHETIC
+WAH_202407,WAH,FICTIONAL_2024-07,2024-07,2500,USD/MMBtu,2024-06-28,WAH: IFERC Waha monthly index minus matching NYMEX Henry Hub final settlement,SYNTHETIC
+WAH_202412,WAH,FICTIONAL_2024-12,2024-12,2500,USD/MMBtu,2024-11-29,WAH: IFERC Waha monthly index minus matching NYMEX Henry Hub final settlement,SYNTHETIC
+WAH_202501,WAH,FICTIONAL_2025-01,2025-01,2500,USD/MMBtu,2024-12-31,WAH: IFERC Waha monthly index minus matching NYMEX Henry Hub final settlement,SYNTHETIC
+WAH_202506,WAH,FICTIONAL_2025-06,2025-06,2500,USD/MMBtu,2025-05-30,WAH: IFERC Waha monthly index minus matching NYMEX Henry Hub final settlement,SYNTHETIC
+WAH_202507,WAH,FICTIONAL_2025-07,2025-07,2500,USD/MMBtu,2025-06-30,WAH: IFERC Waha monthly index minus matching NYMEX Henry Hub final settlement,SYNTHETIC
+WAH_202512,WAH,FICTIONAL_2025-12,2025-12,2500,USD/MMBtu,2025-11-28,WAH: IFERC Waha monthly index minus matching NYMEX Henry Hub final settlement,SYNTHETIC
+WAH_202601,WAH,FICTIONAL_2026-01,2026-01,2500,USD/MMBtu,2025-12-31,WAH: IFERC Waha monthly index minus matching NYMEX Henry Hub final settlement,SYNTHETIC
