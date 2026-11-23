@@ -5,13 +5,22 @@ of that month's days print a negative Waha price? Everything downstream — the
 expected price, the coverage of the forecast interval — is built on it, so the
 shape of this curve is the shape of the model.
 
-The sharpest tests here are the seasonal ones. A `q` fitted on utilisation
-alone is not merely less accurate; it is wrong in the one regime the forecast
-horizon actually sits in. Summer 2026 ran 85-87% utilisation — the highest in
-the panel — with ZERO negative days, and a seasonless `q` read that
-utilisation as near-certain binding and predicted -$2.41 where +$1.97
-realised. `test_the_summer_2026_months_are_not_predicted_to_bind` is the
-regression guard for exactly that error.
+The sharpest tests here are the seasonal ones, and the argument behind them
+is thinner than it was. Summer 2026 ran 84.9% and 86.4% utilisation — the two
+highest months in the panel — with ZERO negative days, and a seasonless `q`
+fitted on these 56 months puts them at 0.503 and 0.631, which through the
+basis line prices them at -$0.22 and -$1.02 against the +$1.75 and +$2.00
+they printed. `test_the_summer_2026_months_are_not_predicted_mostly_to_bind`
+is the regression guard for exactly that error.
+
+What this docstring used to say — that a seasonless `q` reads the top of the
+panel as NEAR-CERTAIN binding, and predicted -$2.41 where +$1.97 realised —
+was measured on 25 months and does not reproduce. Dropping the season term
+now moves the utilisation slope only from 37.07 to 33.96 and the half-binding
+point from 82.5% to 84.8%, a level 2026-08 reached. The seasonless curve is
+wrong about these two months, not catastrophically wrong about the shape of
+the curve, and `congestion.py`'s module docstring carries the full
+re-measurement.
 """
 import pytest
 
@@ -46,8 +55,8 @@ def test_summer_is_inside_q_and_lowers_the_binding_share(qfit):
     760 (24.7%) otherwise, day-weighted over this panel. A q without this
     term predicted -$2.41 where +$1.97 realised.
 
-    The gap USED to be 17.4% against 46.6%, on 25 months. Four more years
-    of data more than halve the seasonal effect, so the mechanism survives
+    The gap USED to be 17.4% against 46.6%, on 25 months. Nearly three more
+    years of data more than halve the seasonal effect, so the mechanism survives
     and its magnitude does not: the 25-month reading was mostly the 2024
     squeeze happening to fall outside summer."""
     assert qfit.summer_coef < 0
@@ -85,18 +94,25 @@ def test_q_is_bounded_in_the_unit_interval_beyond_the_observed_range(qfit):
 
 
 def test_q_never_claims_certainty_beyond_the_observed_range(qfit):
-    """Seven non-summer months sit between 81.3% and 82.2% utilisation --
-    essentially one level -- and their shares run 0.476, 0.588, 0.714, 0.895,
-    1.000, 1.000, 1.000. The data says that utilisation does not determine
-    the share, so a logit extrapolated past its support must not claim a
-    point mass it never observed.
+    """Five non-summer months sit between 81.5% and 82.1% utilisation --
+    essentially one level -- and their shares run 0.619, 0.895, 1.000, 1.000,
+    0.524 (2025-12, 2026-02, 2026-03, 2026-05, 2026-06). The data says that
+    utilisation does not determine the share, so a logit extrapolated past
+    its support must not claim a point mass it never observed.
+
+    The 25-month panel read this as SEVEN months between 81.3% and 82.2% with
+    shares 0.476/0.588/0.714/0.895/1.000/1.000/1.000. Neither the count nor
+    the list survived the move to real demand and storage inputs, because the
+    utilisation denominator they were measured on no longer exists. The claim
+    they were offered as evidence for did survive, which is why the test is
+    still here and the docstring is not the old one.
 
     This matters downstream, not just philosophically. `dispersion` draws the
     realised share from a Beta whose variance is proportional to q(1-q), so
-    q = 1.0 is a draw with ZERO spread -- and the forecast spends almost all
-    of its time in the 87-94% band where an unclamped q saturates. The fan
-    would collapse to the residual bootstrap alone, at precisely the
-    utilisations nobody has observed."""
+    q = 1.0 is a draw with ZERO spread -- and the forecast runs in the 83-97%
+    band, where off-summer an unclamped q passes 0.95 at 90.4% and reaches
+    0.990 by 95%. The fan would collapse towards the residual bootstrap
+    alone, at precisely the utilisations nobody has observed."""
     f = qfit
     assert f.q(0.95, summer=False) <= Q_MAX
     assert f.q(1.20, summer=False) <= Q_MAX

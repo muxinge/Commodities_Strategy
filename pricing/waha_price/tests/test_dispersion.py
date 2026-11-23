@@ -128,13 +128,18 @@ def test_the_clamp_is_reachable_at_the_shipped_overdispersion_and_warns():
 
     `price.simulate` rescales the width by `overdispersion *
     sqrt(DAYS_REF/days)`, so a SHORT month asks for more spread than the
-    constant states. The panel's 2024-10 has 11 prints, giving
-    3.5*sqrt(20/11) = 4.719 > 4.472 -- the concentration goes negative, the
-    clamp engages, and the month is drawn as a Bernoulli on {0, 1} rather
-    than the sqrt-rescaled Beta this module documents. The impact on that
-    month is near-nil because its q is 0.0003, but the substitution was
-    silent, and a distribution quietly swapped for a different one inside the
-    shipped gate is the kind of thing that has to announce itself."""
+    constant states: 11 prints give 3.5*sqrt(20/11) = 4.719 > 4.472, the
+    concentration goes negative, the clamp engages, and the month is drawn
+    as a Bernoulli on {0, 1} rather than the sqrt-rescaled Beta this module
+    documents.
+
+    **No month in the shipped panel trips it any more.** When this was
+    written the panel's 2024-10 carried 11 prints, from a 500-print daily
+    source; the panel now reads a longer source where that month has 22 and
+    the shortest month in 56 has 17, which asks 3.796 against the 4.472
+    threshold. So the clamp is an unexercised guard, and this test is now a
+    property of the function rather than a report about the data -- which
+    is why it passes 11 explicitly instead of reading it off the panel."""
     short = OVERDISPERSION * np.sqrt(DAYS_REF / 11.0)
     assert short > np.sqrt(DAYS_REF)
     assert short == pytest.approx(4.7194, abs=1e-4)
@@ -156,9 +161,10 @@ def test_the_clamp_is_reachable_at_the_shipped_overdispersion_and_warns():
 
 def test_a_full_length_month_does_not_trip_the_clamp():
     """The discriminating twin: a warning that fired on every month would be
-    filtered out and tell nobody anything. 2024-10's 11 prints is the ONLY
-    month in the 25 that trips it -- the next shortest is 17, which asks for
-    3.796 against the 4.472 threshold."""
+    filtered out and tell nobody anything. On the shipped 56-month panel
+    NO month trips it -- the shortest carries 17 prints and asks 3.796
+    against the 4.472 threshold -- so the guard is unexercised and the
+    range below is the one the panel actually occupies."""
     for days in (17, 18, 19, 20, 21, 22):
         spread = OVERDISPERSION * np.sqrt(DAYS_REF / float(days))
         assert spread < np.sqrt(DAYS_REF)
@@ -168,9 +174,15 @@ def test_a_full_length_month_does_not_trip_the_clamp():
 
 
 def test_the_constants_carry_their_measured_provenance():
-    """3.5 is 0.379/0.108, measured on 500 daily prints; 20 is the panel's
-    mean prints per month. Both are numbers someone has to be able to find
-    and argue with, not literals inside a formula."""
+    """Both are numbers someone has to be able to find and argue with, not
+    literals inside a formula.
+
+    3.5 was 0.379/0.108, measured on 500 daily prints over 25 months. On
+    the shipped 1,135-print, 56-month panel the same ratio is **3.32**, and
+    the constant is INHERITED rather than re-centred -- see the module
+    docstring for what keeping it costs (a share draw about 5% wider than
+    the current panel supports). 20 remains the panel's mean prints per
+    month, now 20.3."""
     assert OVERDISPERSION == 3.5
     assert DAYS_REF == 20
     assert draw_shares(0.37, 100, np.random.default_rng(7)).std() == pytest.approx(

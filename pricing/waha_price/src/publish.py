@@ -1501,6 +1501,39 @@ def _clip_sweep(panel: pd.DataFrame) -> str:
     return ", ".join(pieces)
 
 
+def _price_on_util_r2(panel: pd.DataFrame) -> float:
+    """R2 of the monthly price level on utilisation, measured."""
+    return float(panel["util"].corr(panel["price"]) ** 2)
+
+
+def _summer_window_sweep(panel: pd.DataFrame) -> str:
+    """What moving the summer window does to the fit, measured each run.
+
+    The sentence here used to quote a slope sweep taken on the 25-month
+    panel. It is a statement about how sensitive the fit is to a calendar
+    convention, which is exactly the kind of claim that must not be typed
+    in once.
+    """
+    import congestion as _congestion
+
+    original = _congestion.SUMMER_MONTHS
+    base = _congestion.fit(panel)
+    try:
+        _congestion.SUMMER_MONTHS = (6, 7, 8, 9)
+        moved_panel = panel.assign(
+            summer=pd.PeriodIndex(panel["month"], freq="M").month.isin((6, 7, 8, 9))
+        )
+        moved = _congestion.fit(moved_panel)
+    finally:
+        _congestion.SUMMER_MONTHS = original
+    return (
+        f"takes the utilisation slope from {base.slope:.1f} to "
+        f"{moved.slope:.1f}, the summer shift from {base.summer_coef:.2f} to "
+        f"{moved.summer_coef:.2f} and the half-binding point from "
+        f"{base.half_bind_util:.1%} to {moved.half_bind_util:.1%}"
+    )
+
+
 def _octobers(panel: pd.DataFrame) -> int:
     return int((pd.PeriodIndex(panel["month"], freq="M").month == 10).sum())
 
@@ -1521,7 +1554,7 @@ def _fitted_parameters(qfit: QFit, basisfit: BasisFit, panel: pd.DataFrame) -> l
     Seven, and the budget against the observation count is the point, and the budget is the point: three for the
     congestion curve, one for the overdispersion, two for the basis line, and
     the residual pool counted as one. That last count is a CONVENTION and is
-    recorded as one -- the pool is 25 numbers, and calling it a single
+    recorded as one -- the pool is one number per panel month, and calling it a single
     parameter is the most generous reading available, not a measurement.
     """
     return [
@@ -1581,7 +1614,8 @@ def _fitted_parameters(qfit: QFit, basisfit: BasisFit, panel: pd.DataFrame) -> l
             "fitted_on": f"{basisfit.n} months, least squares",
             "note": (
                 f"R2 {round(basisfit.r2, 4)} on the share. The same panel "
-                "gives R2 0.047 regressing price on utilisation directly, "
+                f"gives R2 {_price_on_util_r2(panel):.3f} regressing price "
+                f"on utilisation directly, "
                 "0.172 with a summer control -- which is the whole reason "
                 "this model has three stages instead of one."
             ),
@@ -1595,7 +1629,8 @@ def _fitted_parameters(qfit: QFit, basisfit: BasisFit, panel: pd.DataFrame) -> l
                 "resampled rather than summarised by a Gaussian, because the "
                 f"worst residual is -$2.94 and the sd is "
                 f"${round(basisfit.residual_sd, 2)}. Counted as ONE parameter "
-                "by convention; it is 25 numbers, and it is the reason no "
+                f"by convention; it is {len(panel)} numbers, and it is the "
+                f"reason no "
                 "simulated path can print worse than the worst month ever "
                 "observed."
             ),
@@ -1683,14 +1718,11 @@ def _chosen_not_fitted(panel: pd.DataFrame) -> list[dict]:
             "why": (
                 "which months carry the season term at all, and therefore "
                 "which months the most expensive term in the model applies "
-                f"to. July-October: the {_octobers(panel)} October(s) in the "
-                f"panel are the "
-                "shoulder rather than the peak, and three of the gate's seven "
-                "misses are September and October months the curve says "
-                "essentially cannot bind. Dropping October takes the "
-                "utilisation slope from 40.9 to 46.3, the summer shift from "
-                "-5.91 to -7.13 and the half-binding point from 79.3% to "
-                "79.9%. A calendar convention, not an estimate."
+                f"to. July-October: the {_octobers(panel)} October(s) in "
+                f"the panel are the shoulder rather than the peak. Moving "
+                f"the window one month earlier, to June-September, "
+                f"{_summer_window_sweep(panel)}. A calendar convention, "
+                f"not an estimate."
             ),
         },
         {
@@ -2491,7 +2523,7 @@ SEED = 7
 #: The component contract files each scenario's quantities are read from.
 #: `power_observed.csv` rather than `power.csv`: the observed calibration is
 #: the one anchored on EIA-923's measured burn through `observed_burn_scale`,
-#: and it is what `pricing/history.py` replays for the panel. Mixing the raw
+#: and it is what `pricing/balance_history.py` replays for the panel. Mixing the raw
 #: calibration into the forward path while the panel used the observed one
 #: would make the regression's numerator and the forecast's numerator two
 #: different quantities -- the exact drift this component's docstrings keep
@@ -2600,7 +2632,7 @@ def utilisation_paths(
             # runs/supply.csv publishes MARKETED gas under the contract's
             # `Supply` name; capacity moves dry gas. See the DRY_FACTOR entry
             # in `_chosen_not_fitted` and the strict-xfail guard in
-            # pricing/tests/test_history.py.
+            # pricing/tests/test_balance_history.py.
             dry = float(rows.at[month, "Supply"]) * supply_fetch.DRY_FACTOR
             egress = (
                 dry

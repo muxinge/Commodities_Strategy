@@ -1289,7 +1289,7 @@ def _local_balance_before(origin: str, calendar_month: int) -> tuple[float, floa
     future month leaks in. But the values are the latest vintage's estimate
     of those months rather than the vintage on the screen at the time,
     because the R/C/I and field-use component is a transformation of the
-    current EIA release with no archive behind it. `pricing/history.py`'s
+    current EIA release with no archive behind it. `pricing/balance_history.py`'s
     `contaminated_inputs()` names that, and `out_of_sample`'s note repeats
     it beside the training-panel leak it already declared.
     """

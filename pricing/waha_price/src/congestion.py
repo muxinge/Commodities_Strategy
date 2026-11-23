@@ -12,41 +12,88 @@ only quantity the downstream price distribution can actually use.
 
 WHY SEASON IS INSIDE q RATHER THAN BOLTED ON AFTERWARDS
 -------------------------------------------------------
-Because a `q` without it is not merely noisier — it is wrong in precisely the
-regime the forecast horizon sits in. Summer 2026 ran 84.8-86.6% utilisation,
-the highest in the whole panel, with **zero** negative days. A q fitted on
-utilisation alone reads that as near-certain binding; it predicted -$2.41
-where +$1.97 realised, and drove whole-sample coverage to 16% on a 90% band.
+Because a `q` without it misreads the top of the panel, and the top of the
+panel is the part the forecast horizon sits above. Summer 2026 ran 84.9% and
+86.4% utilisation — the two highest months in the whole 56-month panel — with
+**zero** negative days. A q fitted on utilisation alone puts those two months
+at 0.503 and 0.631, which through the basis line in `price.py` prices them at
+-$0.22 and -$1.02 against the +$1.75 and +$2.00 they actually printed. The
+seasoned curve puts them at 0.307 and 0.439, which is still too high and is
+reported as too high in the regression guard, but it does not price the
+panel's two calmest high-utilisation months below zero.
 
 The mechanism is not subtle. Summer is when Permian gas has somewhere else to
 go: ERCOT and Desert Southwest power burn peak with the heat, pulling gas out
 of the basin on the demand side of the same pipes, while spring and autumn
 maintenance seasons are when capacity itself comes down. So the same physical
 utilisation means something different in August than in March, and a curve
-that cannot say so will keep making the August error.
+that cannot say so will keep making the August error. Day-weighted over this
+panel, summer prints 74 negative days out of 375 (19.7%) against 188 out of
+760 (24.7%) otherwise.
 
-Dropping the season term from this panel is visible in the fit, not just in
-the backtest: the utilisation slope collapses from 40.9 to 7.8 and the
-half-binding point is pushed out to 105% utilisation — a level no pipeline
-system can reach, i.e. a curve that says congestion never arrives.
+THE EVIDENCE FOR THAT DECISION IS REAL AND IS WEAKER THAN THIS MODULE CLAIMED
+------------------------------------------------------------------------------
+This section used to argue that dropping the season term collapses the
+utilisation slope **from 40.9 to 7.8** and pushes the half-binding point out
+**to 105% utilisation** — a level no pipeline system can reach, i.e. a curve
+saying congestion never arrives. **That reading was a 25-month artefact and
+it does not reproduce.** Refitting this panel with `summer` forced False —
+`fit(panel.assign(summer=False))`, which anyone can run in one line — moves
+the slope from **37.07 to 33.96**, an 8% flattening rather than a collapse,
+and moves the half-binding point from **82.5% to 84.8%**. 2026-08 reached
+86.4%, so the seasonless curve now says congestion arrives at a utilisation
+this panel has actually observed. The old argument is simply gone.
+
+What is left, measured on the same two fits:
+
+- the day-weighted R² **on the share scale** — the scale the predicted
+  quantity lives on — goes from **0.218 to -0.009**. The seasonless curve is
+  worse than a flat line at the panel's mean share. On the logit scale the
+  regression actually minimises on, the same comparison is **0.282 against
+  0.245**, a much smaller gap. Both are quoted, because quoting only the
+  share-scale figure would be the same mistake this section is correcting;
+- the two summer 2026 months above. They are the panel's extreme and they are
+  the months the forecast horizon most resembles, and the seasonless curve
+  prices both of them below zero;
+- the backtest's own seasonless control, which `backtest.py` computes on every
+  run rather than quoting: **47/56 covered against the shipped 50/56**. Three
+  months on 56 is about 1.3 binomial standard errors, and on the 25-month
+  panel this control ranked the *seasonless* curve first. It is a direction,
+  not a result.
+
+So the design decision stands, on one clear share-scale result, two decisive
+months and a coverage control inside its own noise — not on a slope that
+collapses. The regression guard is
+`test_the_summer_2026_months_are_not_predicted_mostly_to_bind`, and its own
+margin has narrowed: q 0.307 and 0.439 against a realised share of zero,
+where the 25-month fit put both below 0.35.
 
 WHAT THIS CURVE CANNOT DO
 -------------------------
-The panel is 25 months, 9 of them summer, and the four highest-utilisation
-months are *all* summer with zero binding. So the season dummy and the
-utilisation slope are partly identified off the same four observations: the
-data cannot fully separate "summer suppresses binding" from "the curve is
-flatter than it looks". Both terms are real — the mechanism above is physical
-— but their split is the least well determined thing in this module, and a
-forecast that leans on summer months far above 86.6% utilisation is leaning
-on that split.
+The panel is 56 months, 18 of them summer. The two highest-utilisation months
+are both summer with zero binding; the third and fourth — **2026-04 at 82.5%
+and 2026-06 at 82.1%, both non-summer** — bound on every day and on half of
+them. So the season dummy and the utilisation slope are no longer split off
+four observations at the very top, as they were on 25 months: six summer
+months now sit above 80% utilisation, with shares 0.000, 0.000, 0.000, 0.450,
+0.524 and 0.864 between them.
+
+That spread is the limitation in its new form. At essentially one utilisation
+the summer share is anything at all, and the fitted shift is **-1.69
+log-odds — 4.6 utilisation points at this slope**, against the -5.91 the
+25-month panel recorded. Nearly three more years of data more than halved the
+seasonal effect, so the mechanism survives and its magnitude does not: the
+25-month reading was mostly the 2024 takeaway squeeze happening to fall
+outside summer. A forecast leaning on summer months far above 86.4%
+utilisation is leaning on a term that is both smaller and less sharply
+identified than this module used to say.
 
 The fit is a day-weighted linear regression of the log-odds of the observed
 share on `[1, util, summer]`. A logit, not a probit or a GLM, because the
 quantity being modelled is a *share of days* that must stay in (0, 1) under
 extrapolation beyond the observed range, and because its coefficients read
 directly as log-odds per point of utilisation. Day weighting is there because
-the panel's months carry 11 to 22 prints; an 11-print month's share is a
+the panel's months carry 17 to 23 prints; a 17-print month's share is a
 weaker measurement and is not allowed to count the same.
 """
 from __future__ import annotations
@@ -165,9 +212,10 @@ BALANCE_END = "2026-08"
 #: Months counted as summer. Chosen as the months when ERCOT and Desert
 #: Southwest power burn pull gas out of the basin on the demand side of the
 #: same pipes, which is the physical reason the same utilisation binds less;
-#: it is also the window containing every zero-binding high-utilisation month
-#: in the panel. A dummy, not a harmonic, because 25 months cannot identify a
-#: smooth seasonal shape.
+#: it is also the window containing the panel's two zero-binding
+#: highest-utilisation months. A dummy, not a harmonic, because 56 months is
+#: four or five observations of each calendar month, which cannot identify a
+#: smooth seasonal shape any better than 25 could.
 SUMMER_MONTHS: tuple[int, ...] = (7, 8, 9, 10)
 
 #: Minimum daily prints for a month to enter the panel. The spot series is
@@ -177,8 +225,8 @@ SUMMER_MONTHS: tuple[int, ...] = (7, 8, 9, 10)
 #: where the share is barely a measurement at all.
 MIN_PRINTS_PER_MONTH = 10
 
-#: The logit is undefined at 0 and 1, and 13 of the 25 months sit exactly
-#: there — ten with no negative day, three with nothing but. Clipping puts
+#: The logit is undefined at 0 and 1, and 31 of the 56 months sit exactly
+#: there — 28 with no negative day, three with nothing but. Clipping puts
 #: them at ±6.9 log-odds, which is a stated choice with a stated consequence:
 #: those months pull the slope less hard than an unbounded fit would let
 #: them, so this curve is deliberately the flatter reading of the saturated
@@ -186,19 +234,24 @@ MIN_PRINTS_PER_MONTH = 10
 SHARE_CLIP = 1e-3
 
 #: Ceiling on `q`. A logit run past the top of its support goes to 1.0 fast
-#: -- 0.998 at 95% utilisation -- and 1.0 is a claim of CERTAINTY that this
-#: panel flatly contradicts. Seven non-summer months sit between 81.3% and
-#: 82.2% utilisation, essentially one level, and their shares are 0.476,
-#: 0.588, 0.714, 0.895, 1.000, 1.000, 1.000. Utilisation plainly does not
+#: -- 0.990 at 95% utilisation and 0.998 at 100% -- and 1.0 is a claim of
+#: CERTAINTY that this panel flatly contradicts. Five non-summer months sit
+#: between 81.5% and 82.1% utilisation, essentially one level, and their
+#: shares are 0.619, 0.895, 1.000, 1.000, 0.524. Utilisation plainly does not
 #: determine the share even where the data IS, so asserting that it does
-#: where the data is not would be inventing a measurement.
+#: where the data is not would be inventing a measurement. (It was seven
+#: months and 0.476/0.588/0.714/0.895/1.000/1.000/1.000 on the 25-month
+#: panel, on a utilisation denominator that no longer exists; the point the
+#: list is making is the one that survived, and the list itself is not.)
 #:
 #: The cost of not capping is paid downstream, not here. `dispersion` draws
 #: the realised monthly share from a Beta whose variance is proportional to
-#: q(1-q), so q = 1.0 draws a constant with ZERO spread -- and the live
-#: forecast runs at 87-94% utilisation, where an unclamped q is saturated
-#: almost everywhere. The price fan would quietly narrow to the residual
-#: bootstrap alone, in exactly the regime the model exists to speak about.
+#: q(1-q), so q = 1.0 draws a constant with ZERO spread. The live forecast
+#: runs at 83-97% utilisation; off-summer the uncapped logit passes 0.95 at
+#: 90.4% and reaches 0.990 by 95%, so it is saturated or nearly so
+#: across the whole upper half of that band. The price fan would quietly
+#: narrow to the residual bootstrap alone, in exactly the regime the model
+#: exists to speak about.
 #:
 #: 0.98 rather than something nearer 1.0 because the Beta's width scales with
 #: q(1-q): at 0.98 that is 0.0196, which is small but not nothing, and the
@@ -282,7 +335,7 @@ def monthly_panel(
     index. They have NO default: a default is how this module came to carry
     a flat 1.8 Bcf/d for its whole life while the demand component published
     the real series, seasonal swing and all, every month. `panel_inputs()`
-    returns both from `pricing/history.py` if that is what the caller wants.
+    returns both from `pricing/balance_history.py` if that is what the caller wants.
 
     Columns: `month, util, share, price, days, summer, local_demand,
     net_storage`. `price` is carried for the layers above, which regress the
@@ -371,9 +424,12 @@ class QFit:
 
     `intercept` and `slope` are on the logit scale, so `slope` reads as the
     change in log-odds of a binding day per 1.0 of utilisation — currently
-    about 40.9, i.e. roughly 0.41 log-odds per utilisation *point*, which is
-    the steepness that makes the threshold a threshold rather than a ramp.
-    `summer_coef` is the seasonal shift in those same units.
+    **37.07**, i.e. roughly 0.37 log-odds per utilisation *point*, which is
+    the steepness that makes the threshold a threshold rather than a ramp. It
+    was 40.9 on the 25-month panel, so the curve is slightly flatter on real
+    demand and storage inputs than the constants made it look.
+    `summer_coef` is the seasonal shift in those same units: **-1.69**, which
+    at this slope is 4.6 utilisation points, against -5.91 before.
     """
 
     intercept: float
@@ -388,14 +444,23 @@ class QFit:
 
         `summer` has no default on purpose. A default would make the
         seasonless call the easy one to write, and the seasonless call is
-        exactly the error this module exists to prevent: it predicted -$2.41
-        where +$1.97 realised. Stating the season is one word; getting it
-        wrong cost 74 points of coverage.
+        exactly the error this module exists to prevent. On the shipped
+        56-month fit, the seasonless curve prices 2026-07 and 2026-08 — the
+        panel's two highest-utilisation months, both of which printed no
+        negative day at all — at -$0.22 and -$1.02 against the +$1.75 and
+        +$2.00 realised. Stating the season is one word.
+
+        The -$2.41-where-+$1.97-realised figure this docstring used to quote
+        is the 25-month panel's version of the same error and is kept in
+        `backtest.py` as history; the 74-points-of-coverage figure beside it
+        was never this error's at all — 4/25 = 16% was the independent-day
+        fan, which is `dispersion`'s failure and not this one's.
 
         The result is capped at `Q_MAX`, and only at the top. See that
-        constant: an uncapped q reaches 0.998 by 95% utilisation, which is a
-        claim of certainty this panel contradicts at the one level where it
-        can be checked, and which collapses the downstream fan to nothing.
+        constant: an uncapped q reaches 0.990 by 95% utilisation and 0.998 by
+        100%, which is a claim of certainty this panel contradicts at the one
+        level where it can be checked, and which collapses the downstream fan
+        to nothing. Off-summer the cap starts binding at 93.0% utilisation.
         """
         z = (
             self.intercept
@@ -416,17 +481,23 @@ class QFit:
 def fit(panel: pd.DataFrame) -> QFit:
     """Day-weighted logit regression of the binding share on utilisation.
 
-    Weights are the day counts, so a 22-print month counts twice an 11-print
-    one; shares are clipped to `SHARE_CLIP` before the log-odds are taken,
-    because a third of the panel sits exactly at 0 or 1 (see that constant for
-    what the clip costs).
+    Weights are the day counts, so a 23-print month counts a third again as
+    much as a 17-print one; shares are clipped to `SHARE_CLIP` before the
+    log-odds are taken, because **55% of the panel — 31 of 56 months — sits
+    exactly at 0 or 1** (see that constant for what the clip costs). On the
+    25 months this module was first written against it was a third, so the
+    clip now binds on more than half the observations rather than a minority
+    of them, and the flatter reading it buys is correspondingly more of a
+    choice.
 
     `pseudo_r2` is the day-weighted R² **on the logit scale**, which is the
-    scale the regression actually minimises on — currently 0.28. It is not
-    the number to quote for how well the curve tracks the data: on the share
-    scale the same fit explains 0.52. Both are reported honestly rather than
-    picking the flattering one; the logit-scale figure is the one that would
-    move if the fit itself changed.
+    scale the regression actually minimises on — currently **0.282**. It is
+    not the number to quote for how well the curve tracks the data, and on
+    this panel it is the FLATTERING one: day-weighted on the share scale the
+    same fit explains **0.218** (0.234 unweighted), where on the 25-month
+    panel the share-scale figure was 0.52 and the comparison ran the other
+    way. Both are reported rather than picking whichever is higher; the
+    logit-scale figure is the one that would move if the fit itself changed.
     """
     required = {"share", "util", "summer", "days"}
     missing = required - set(panel.columns)
@@ -477,9 +548,12 @@ def fit(panel: pd.DataFrame) -> QFit:
         summer_coef=summer_coef,
         pseudo_r2=pseudo_r2,
         # q = 0.5 is log-odds 0, so the threshold is where the non-summer
-        # line crosses zero. Quoted off-summer because that is the regime the
-        # threshold is a threshold in: in summer the same crossing sits above
-        # any utilisation the system can physically reach.
+        # line crosses zero -- 82.5% on this panel. Quoted off-summer because
+        # that is the regime the threshold is a threshold in, but no longer
+        # because summer's crossing is unreachable: on 56 months it sits at
+        # 87.1%, which is inside the 83-97% band the live forecast runs, so
+        # the summer branch now has a threshold too and a caller reading this
+        # field as "the" threshold is reading the off-summer one only.
         half_bind_util=-intercept / slope,
         n=len(panel),
     )
