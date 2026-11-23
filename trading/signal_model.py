@@ -3313,7 +3313,7 @@ import io
 import runpy
 
 from make_templates import CSV_HEADERS, main as make_templates
-from make_synthetic_data import main as make_synthetic_data
+from src.make_synthetic_data import main as make_synthetic_data
 from src import step00_settings as S
 from src import step01_helpers as H
 from src import step02_load_and_check_data as data_stage
