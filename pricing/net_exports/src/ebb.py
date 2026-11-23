@@ -69,7 +69,13 @@ UNREACHABLE: dict[str, str] = {
         "Kinder Morgan pipeline2 Capacity/OpAvailPoint.aspx is ASP.NET "
         "WebForms behind __VIEWSTATE, serves no CSV and exposes no date "
         "parameter, so historical gas days are not addressable by URL. "
-        "Probed 2026-11-21. Scraping it would mean replaying form state."
+        "Probed 2026-11-21. Scraping it would mean replaying form state. "
+        "This names the capacity page ONLY: the same portal's notices "
+        "module is a plain GET that serves a per-gas-day maintenance "
+        "calendar with magnitudes in Dth/d, reachable back years by walking "
+        "the notice id, and it is the richest Permian outage source found "
+        "anywhere public. It is read by `maintenance.planned_outages`, so an "
+        "empty frame from here is not an empty answer about El Paso."
     ),
 }
 
