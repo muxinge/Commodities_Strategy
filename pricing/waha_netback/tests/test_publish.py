@@ -308,3 +308,26 @@ def test_the_published_run_records_the_oil_price_it_used(frame):
     assert frame.attrs["wti_midland"] == pytest.approx(
         publish.resolve_wti_midland(), abs=0.01
     )
+
+
+def test_the_nine_scenario_band_cannot_contain_anything(frame):
+    """THE ACCEPTANCE TEST THIS COMPONENT FAILS, stated as such.
+
+    The consumer's criterion is that the month's realised average price
+    falls inside the envelope of the nine published scenarios most of the
+    time. This component's envelope has zero width -- all nine scenarios
+    print the identical number, because the LP dual is constant inside a
+    capacity step and every scenario's quantity lands in the same step --
+    so the envelope contains the outcome only if it hits it exactly, which
+    it never will.
+
+    Band coverage is therefore 0, not by measurement but by construction,
+    and no amount of backtesting changes that. `waha_price`, whose band is
+    a Monte Carlo fan $6.8-8.2 wide, scores 0.645 raw and 0.874 with a
+    point-in-time debias. On this criterion the old model is usable and
+    this one is not."""
+    wide = frame.pivot_table(index="period", columns="scenario", values="value")
+    envelope = wide.max(axis=1) - wide.min(axis=1)
+    assert (envelope == 0.0).all(), envelope.to_dict()
+    assert frame.attrs["band_coverage_is_zero_by_construction"] is True
+    assert "nine" in frame.attrs["band_note"].lower()

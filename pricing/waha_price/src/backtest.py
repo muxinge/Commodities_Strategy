@@ -1667,6 +1667,9 @@ def _debias(
     origin = np.array([_month_ordinal(row["origin"]) for row in rows])
     delivery = np.array([_month_ordinal(row["month"]) for row in rows])
 
+    low = np.array([row["p_low"] for row in rows], dtype=float)
+    high = np.array([row["p_high"] for row in rows], dtype=float)
+
     def scored(adjusted: np.ndarray, kept: np.ndarray, peeks: bool) -> dict:
         """One debias variant, with the R2 and the correlation beside the MAE.
 
@@ -1679,6 +1682,8 @@ def _debias(
         # The debiased prediction, recovered from the adjusted error it was
         # scored on: `adjusted = shifted - outcome` by construction.
         shifted = outcome + adjusted
+        # And the shift itself, which the band moves by too.
+        shift_applied = predicted[kept] - shifted
         total = float(((outcome - outcome.mean()) ** 2).sum())
         return {
             "n": int(kept.size),
@@ -1695,6 +1700,23 @@ def _debias(
                 else None
             ),
             "uses_unresolved_errors": peeks,
+            #: What the band does when the same shift is applied to it.
+            #: This is the figure a consumer who brings their own
+            #: directional view asks for: not whether the point estimate
+            #: is good, but whether the published interval contains the
+            #: outcome. Every raw miss is BELOW the band, so the interval
+            #: is mis-centred rather than too narrow, and a location shift
+            #: is exactly the repair for that -- while changing nothing
+            #: about the correlation, as the docstring above insists.
+            "band_coverage": round(
+                float(
+                    (
+                        (outcome >= low[kept] - shift_applied)
+                        & (outcome <= high[kept] - shift_applied)
+                    ).mean()
+                ),
+                4,
+            ),
         }
 
     def expanding(history) -> tuple[np.ndarray, np.ndarray]:

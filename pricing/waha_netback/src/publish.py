@@ -325,6 +325,21 @@ def scenario_frame(
 
     frame = pd.DataFrame(rows)
     frame.attrs["months_without_a_forward_price"] = dropped_months
+    frame.attrs["band_coverage_is_zero_by_construction"] = True
+    frame.attrs["band_note"] = (
+        "The envelope of the nine published scenarios has ZERO width, so it "
+        "contains a realised price only by exactly hitting it. If the "
+        "acceptance test is 'the month's average falls inside the "
+        "nine-scenario band most of the time', this component scores 0 and "
+        "does so by construction, not by measurement: the LP dual is "
+        "constant inside a capacity step and all nine scenarios' quantities "
+        "land in the same step. waha_price scores 0.645 raw and 0.874 with a "
+        "point-in-time debias, on a fan $6.8-8.2 wide. Giving this model a "
+        "band needs finer routes or a distribution over capacity -- the "
+        "Gulf Coast's 9.570 Bcf/d has no maintenance visibility at all, so "
+        "a capacity distribution is the data-grounded option -- and both "
+        "are modelling decisions nobody has authorised."
+    )
     wide = frame.pivot_table(index="scenario", columns="period", values="value")
     frame.attrs["fan_width_usd"] = float((wide.max() - wide.min()).max())
     frame.attrs["spread_source"] = "component_scenarios"
@@ -693,6 +708,84 @@ def summary(component_dir: str | Path = COMPONENT_DIR) -> dict:
     }
 
 
+def chart(frame: pd.DataFrame, path: str | Path, history: pd.DataFrame | None = None):
+    """The forward path with its band, and the backtest beside it.
+
+    Two panels, and the left one is the point. The nine scenarios are
+    plotted as a shaded envelope and the envelope has no thickness, so what
+    a reader sees is a single line where every other component in this
+    project shows a fan. That is the component's central limitation and it
+    should be visible in the first thing anyone opens.
+    """
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    wide = frame.pivot_table(index="period", columns="scenario", values="value")
+    months = list(wide.index)
+    low, high, base = wide.min(axis=1), wide.max(axis=1), wide["base"]
+
+    panels = 2 if history is not None else 1
+    fig, axes = plt.subplots(1, panels, figsize=(6.2 * panels, 4.2))
+    axes = [axes] if panels == 1 else list(axes)
+
+    ax = axes[0]
+    ax.fill_between(
+        range(len(months)), low, high, alpha=0.35, label="nine-scenario envelope"
+    )
+    ax.plot(range(len(months)), base, marker="o", label="base")
+    ax.set_xticks(range(len(months)))
+    ax.set_xticklabels(months, rotation=45, ha="right", fontsize=8)
+    ax.set_ylabel("$/MMBtu")
+    ax.set_title(
+        f"Forward: envelope width ${float((high - low).max()):.4f}\n"
+        f"(all nine scenarios coincide)",
+        fontsize=9,
+    )
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+
+    if history is not None:
+        ax = axes[1]
+        ax.plot(
+            range(len(history)),
+            history["realised"],
+            marker="o",
+            ms=3,
+            label="realised monthly average",
+        )
+        ax.plot(
+            range(len(history)),
+            history["predicted"],
+            marker="s",
+            ms=3,
+            label="model (nowcast)",
+        )
+        step = max(1, len(history) // 10)
+        ax.set_xticks(range(0, len(history), step))
+        ax.set_xticklabels(
+            [m for i, m in enumerate(history["month"]) if i % step == 0],
+            rotation=45,
+            ha="right",
+            fontsize=8,
+        )
+        ax.set_ylabel("$/MMBtu")
+        ax.set_title(
+            "Backtest, monthly mean of daily prints\n"
+            "(nowcast: realised quantities and Gulf Coast price)",
+            fontsize=9,
+        )
+        ax.legend(fontsize=8)
+        ax.grid(alpha=0.3)
+
+    fig.tight_layout()
+    path = Path(path)
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+    return path
+
+
 def run(out: str | Path, today: datetime.date, source_vintage: datetime.date) -> dict:
     """Write the contract, the scenarios and the summary."""
     out = Path(out)
@@ -702,6 +795,30 @@ def run(out: str | Path, today: datetime.date, source_vintage: datetime.date) ->
     contract.validate(rows, "WahaNetback")
     rows.to_csv(out / "waha_netback.csv", index=False)
     frame.to_csv(out / "waha_netback_scenarios.csv", index=False)
+
+    compare = _load("waha_netback_compare", _SRC / "compare.py")
+    months = compare.scoreable_months()
+    scored = compare.netback_history(months)
+    realised = compare.targets(months)["daily_mean"]
+    history = pd.DataFrame(
+        {
+            "month": scored["month"],
+            "predicted": scored["predicted"].to_numpy(),
+            "realised": [
+                float(realised[pd.Period(m, freq="M")]) for m in scored["month"]
+            ],
+        }
+    )
+    history.to_csv(out / "backtest.csv", index=False)
+    chart(frame, out / "netback.png", history=history)
+
+    metrics = compare.metrics(
+        pd.Series(history["predicted"].to_numpy(), index=history["month"]),
+        pd.Series(history["realised"].to_numpy(), index=history["month"]),
+    )
+    (out / "metrics.json").write_text(json.dumps(metrics, indent=2, default=str))
+
     body = summary()
+    body["backtest_metrics"] = metrics
     (out / "summary.json").write_text(json.dumps(body, indent=2, default=str))
     return body

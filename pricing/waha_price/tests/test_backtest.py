@@ -1630,3 +1630,74 @@ def test_a_horizon_of_zero_or_less_is_refused(panel):
         out_of_sample(
             panel, horizons=[0, 1], rng=np.random.default_rng(7), paths=100
         )
+
+
+# --------------------------------------------------------------------------
+# Band coverage -- the acceptance test the consumer actually named
+# --------------------------------------------------------------------------
+
+
+def test_every_band_miss_is_the_realised_price_falling_below(oos):
+    """THE DIAGNOSIS, and it is not a width problem.
+
+    Fifty of 141 pairs miss the 90% band. All fifty miss because the
+    realised monthly average came in BELOW the band; not one came in above.
+    A band that is too narrow misses on both sides. A band that misses only
+    downwards is mis-CENTRED, and the model's +$2.09 pooled bias is where
+    it is mis-centred by."""
+    rows = oos["per_pair"]
+    above = [r for r in rows if r["realised_price"] > r["p_high"]]
+    below = [r for r in rows if r["realised_price"] < r["p_low"]]
+    assert len(below) > 40
+    assert above == []
+
+
+def test_widening_the_band_is_the_wrong_repair(oos):
+    """Keeping the midpoint where it is, reaching 90% coverage needs a band
+    about $10.70 wide against the $7.80 it already is -- on a series whose
+    own standard deviation is $2.03. A five-sd interval that still misses
+    one month in ten is not an interval anybody can trade against."""
+    import numpy as np
+
+    rows = oos["per_pair"]
+    width = np.array([r["p_high"] - r["p_low"] for r in rows])
+    mid = np.array([(r["p_high"] + r["p_low"]) / 2 for r in rows])
+    realised = np.array([r["realised_price"] for r in rows])
+    needed = float(np.percentile(np.abs(realised - mid) * 2, 90))
+    assert needed > width.mean() + 2.0
+    assert needed / oos["pooled"]["sd_realised"] > 4.0
+
+
+def test_a_point_in_time_debias_fixes_the_band_without_widening_it(oos):
+    """And this is the repair that follows from the diagnosis.
+
+    Correcting each origin by the mean error of the forecasts that had
+    ALREADY RESOLVED by then -- the same information set `persistence_price`
+    uses, no look-ahead -- takes band coverage from 0.645 to about 0.86,
+    with the band exactly as wide as before.
+
+    This does NOT make the model skilful. It is the right repair for a
+    DIFFERENT question -- whether the published band contains the outcome --
+    and that is the question a consumer who brings their own directional
+    view actually asks.
+
+    A detail worth keeping straight. A CONSTANT shift cannot change the
+    correlation, and the `in_sample` variant demonstrates it exactly: its
+    correlation equals the pooled figure to the last digit. The
+    point-in-time variant's shift is not constant -- it is re-estimated at
+    every origin -- so it CAN move the correlation, and it moves it the
+    wrong way, from +0.13 to -0.13. Coverage up, directional content down.
+    Both are reported because a reader choosing to apply this needs both."""
+    debias = oos["pooled"]["debias"]
+    raw = sum(r["inside"] for r in oos["per_pair"]) / len(oos["per_pair"])
+    pit = debias["point_in_time"]["band_coverage"]
+    assert raw == pytest.approx(0.645, abs=0.03)
+    assert pit > 0.85
+    assert pit - raw > 0.20
+
+    # A constant shift provably cannot change the correlation.
+    assert debias["in_sample"]["correlation"] == pytest.approx(
+        oos["pooled"]["correlation"], abs=1e-9
+    )
+    # A per-origin shift can, and here it costs the model its sign.
+    assert debias["point_in_time"]["correlation"] < 0.0
