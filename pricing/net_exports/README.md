@@ -258,7 +258,23 @@ result. What makes it worth more than the earlier null is that the tertile
 pattern is monotonic, convex, correctly signed, and matches what congestion
 pricing does everywhere else.
 
-**Nor can the EBB data fix it.** Transwestern's board is scrapable, keyless,
+**Nor can the outage data fix it, though there is more of it than this
+section first said.** El Paso's *capacity* page is unreachable, but the same
+portal's *notices* module is a plain GET serving per-gas-day maintenance
+calendars with magnitudes in Dth/d, reachable back years by walking the
+notice id — `src/maintenance.py` reads it, and it is the richest Permian
+outage source found anywhere public. With Transwestern's planned-service-
+outage csv it brings coverage to **4.9 of 25.254 Bcf/d, about 19%**.
+
+That still does not fix the binding condition, and the reason is which 19%.
+The 9.570 Bcf/d Gulf Coast swing route — PHP, Matterhorn, Whistler, GCX —
+publishes **nothing at all**: Whistler and Matterhorn post no notices, GCX
+and PHP post empty pages. Maintenance therefore cannot be shown to explain
+the spring gap, because the legs that would explain it are the invisible
+ones.
+
+**On the capacity boards specifically.** Transwestern's board is scrapable,
+keyless,
 and reaches back to at least 2023-04, and derates are real — 9 of 12 sampled
 days carry one. But they are **mean 0.033 Bcf/d, max 0.200**, measured on the
 *summed-across-points* series, which is the generous case: a derate posted at
@@ -291,7 +307,8 @@ operators inject more than our storage component predicts; and the
 |---|---|
 | `src/nagf.py` | parse the drop; capacity from flow ÷ utilisation; the vendor's own residual; staleness guard |
 | `src/capacity.py` | the step series: measured anchor, published in-service dates, constant unobservable share |
-| `src/ebb.py` | Transwestern's board; El Paso recorded as unreachable; never raises into capacity |
+| `src/ebb.py` | Transwestern's capacity board; El Paso's CAPACITY page recorded as unreachable; never raises into capacity |
+| `src/maintenance.py` | planned-outage NOTICES: EPNG's maintenance calendars and Transwestern's PSO csv; the two together are 19% of takeaway |
 | `src/forecast.py` | the dispatch, the per-scenario contract output, the sidecar, the CLI |
 | `src/reconcile.py` | the gate, the directional check, `summary.json` |
 | `reference_capacity_balance/` | **preserved source references only — not a model.** Holds the takeaway-additions survey `capacity.IN_SERVICE` and `KNOWN_UNMODELLED` are reconciled against, the Permian STEO history the 35-month reconstruction uses, and an earlier standalone balance script kept for provenance. |
