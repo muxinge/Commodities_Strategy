@@ -80,6 +80,15 @@ MAGNITUDE: dict[str, tuple[float, float]] = {
     # on purpose -- a basis above +$5 is a sign error, not a strong Waha.
     "WahaPrice": (-20.0, 20.0),
     "WahaBasis": (-20.0, 5.0),
+    # The competing netback model, same units and the same reasoning. Its
+    # floor is tighter in kind though not in number: that model prices the
+    # dual of a disposal problem whose last route is shutting the well in,
+    # so -$20 is far below anything its own stack can produce. The band is
+    # here because `validate` SKIPS a component it has no entry for, and a
+    # silently skipped component is how a NetExports file a hundred times
+    # too large once assembled without an error.
+    "WahaNetback": (-20.0, 20.0),
+    "WahaNetbackBasis": (-20.0, 5.0),
 }
 
 # Unit per component, for the out-of-band message. Every entry not listed

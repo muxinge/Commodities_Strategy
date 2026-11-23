@@ -194,3 +194,37 @@ def test_write_forecast_requires_all_nine_scenarios(tmp_path):
     )
     with pytest.raises(ContractError, match="scenario"):
         write_forecast(partial, tmp_path / "supply.csv")
+
+
+def test_the_netback_component_has_a_magnitude_band():
+    """`validate` SKIPS any component it has no band for. That is how a
+    NetExports file a hundred times too large once assembled in silence,
+    and the same hole would swallow a WahaNetback file emitted in cents, or
+    an outright emitted where a basis was meant."""
+    from contract import MAGNITUDE
+
+    assert "WahaNetback" in MAGNITUDE
+    assert "WahaNetbackBasis" in MAGNITUDE
+
+
+def test_a_netback_price_outside_the_band_is_refused():
+    """The band only earns its place if it fires."""
+    import pandas as pd
+    import pytest
+
+    from contract import CORE_COLUMNS, ContractError, validate
+
+    row = {
+        "component": "WahaNetback",
+        "period": "2027-01",
+        "period_type": "month",
+        "scenario": "base",
+        "value": 250.0,
+        "node": "waha",
+        "issued_at": "2026-11-22",
+        "source_vintage": "2026-11-11",
+        "method": "a price in cents, or a units error",
+    }
+    frame = pd.DataFrame([row])[list(CORE_COLUMNS)]
+    with pytest.raises(ContractError):
+        validate(frame, "WahaNetback")
