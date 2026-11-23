@@ -40,7 +40,7 @@ def test_each_scenario_enters_the_lp_with_its_own_quantities(frame):
     assert wide[month].nunique() > 1
 
 
-def test_the_published_fan_has_zero_width_because_the_stack_is_a_step(frame):
+def test_at_nameplate_the_fan_has_zero_width_because_the_stack_is_a_step():
     """THE CENTRAL FINDING ABOUT THIS COMPONENT, pinned so it cannot be
     discovered by surprise downstream.
 
@@ -58,21 +58,44 @@ def test_the_published_fan_has_zero_width_because_the_stack_is_a_step(frame):
     band would mean either finer routes or a distribution over capacity,
     and both are modelling decisions this plan did not authorise.
 
-    The plan expected the fan to be NARROWER than waha_price's $3.82. It is
-    zero."""
-    prices = frame.pivot_table(index="scenario", columns="period", values="value")
+    This is why the published run draws capacity instead: at a GIVEN
+    capacity the price is a step and the band is zero, and the band comes
+    from not knowing the capacity. `capacity_draws=0` reproduces the old
+    behaviour and is kept as the thing to compare against."""
+    flat = publish.scenario_frame(capacity_draws=0)
+    prices = flat.pivot_table(index="scenario", columns="period", values="value")
     widths = (prices.max() - prices.min()).round(6)
     assert (widths == 0.0).all(), widths.to_dict()
-    assert frame.attrs["fan_width_usd"] == 0.0
+    assert flat.attrs["fan_width_usd"] == 0.0
 
 
-def test_the_zero_width_is_declared_in_the_summary_not_only_in_a_test():
-    """A consumer reading nine identical numbers deserves to be told why
-    from the output, not from the test suite."""
-    body = publish.summary()
-    text = " ".join(str(v) for v in body["limits"])
-    assert "step" in text.lower()
-    assert "zero" in text.lower() or "0.0000" in text
+def test_the_band_comes_from_capacity_not_from_quantity(frame):
+    """THE MECHANISM, and it is worth being precise about.
+
+    The nine scenarios differ in how much gas has to leave, by about 2
+    Bcf/d. At a known capacity that produces NO price difference -- they
+    all land in one step. The band exists because capacity is NOT known:
+    at higher egress a larger share of capacity draws is breached, so the
+    expected price falls. The spread is a statement about what we do not
+    know about the pipes, not about what we do not know about supply."""
+    prices = frame.pivot_table(index="scenario", columns="period", values="value")
+    assert (prices.max() - prices.min()).min() > 1.0
+    assert frame.attrs["capacity_draws"] > 0
+    assert frame.attrs["band_coverage_is_zero_by_construction"] is False
+
+
+def test_the_price_falls_monotonically_as_more_gas_must_leave(frame):
+    """The mechanism has to be visible in the output, in every month. It
+    was not at first: drawing capacity separately per scenario let `warm`
+    price ABOVE `base` while carrying more gas, the ordering reversed by
+    sampling noise. Common random numbers fixed it -- capacity is drawn
+    once per month and reused by all nine."""
+    for month in sorted(set(frame.period)):
+        rows = frame[frame.period == month].sort_values("must_leave")
+        values = rows["value"].to_numpy()
+        assert all(
+            values[i] >= values[i + 1] - 1e-9 for i in range(len(values) - 1)
+        ), month
 
 
 def test_more_gas_leaving_the_basin_never_raises_the_price(frame):
@@ -310,35 +333,29 @@ def test_the_published_run_records_the_oil_price_it_used(frame):
     )
 
 
-def test_the_nine_scenario_band_cannot_contain_anything(frame):
-    """THE ACCEPTANCE TEST THIS COMPONENT FAILS, stated as such.
+def test_the_nine_scenario_band_now_has_width(frame):
+    """The acceptance test this component used to fail outright.
 
-    The consumer's criterion is that the month's realised average price
-    falls inside the envelope of the nine published scenarios most of the
-    time. This component's envelope has zero width -- all nine scenarios
-    print the identical number, because the LP dual is constant inside a
-    capacity step and every scenario's quantity lands in the same step --
-    so the envelope contains the outcome only if it hits it exactly, which
-    it never will.
+    The criterion is that the month's realised average falls inside the
+    envelope of the nine published scenarios most of the time. With the
+    price taken at nameplate capacity the envelope had zero width and
+    scored 0 by construction. Drawing capacity gives it $2.7 to $6.7 of
+    width, monotone in egress.
 
-    Band coverage is therefore 0, not by measurement but by construction,
-    and no amount of backtesting changes that. `waha_price`, whose band is
-    a Monte Carlo fan $6.8-8.2 wide, scores 0.645 raw and 0.874 with a
-    point-in-time debias. On this criterion the old model is usable and
-    this one is not."""
-    wide = frame.pivot_table(index="period", columns="scenario", values="value")
-    envelope = wide.max(axis=1) - wide.min(axis=1)
-    assert (envelope == 0.0).all(), envelope.to_dict()
-    assert frame.attrs["band_coverage_is_zero_by_construction"] is True
-    assert "nine" in frame.attrs["band_note"].lower()
+    Whether it CONTAINS the outcome often enough is a separate question
+    and is not answered here -- the forward months have not happened. The
+    backtest is the place for that and it is the obvious next thing."""
+    wide = frame.pivot_table(index="scenario", columns="period", values="value")
+    envelope = wide.max(axis=0) - wide.min(axis=0)
+    assert (envelope > 1.0).all(), envelope.to_dict()
 
 
-def test_the_band_diagnosis_says_how_far_from_a_band_the_model_is(frame):
+def test_the_band_diagnosis_describes_the_nameplate_step(frame):
     """Zero is a measurement, not an explanation. The diagnosis reports
     the distance from the highest scenario to the nearest price step and
     what crossing it would pay, because those two numbers are what a
     reader needs to judge whether a band is reachable."""
-    body = publish.band_diagnosis(frame)
+    body = publish.band_diagnosis(publish.scenario_frame(capacity_draws=0))
     assert "12.285" in body["why_zero"]
     for month, entry in body["months"].items():
         assert entry["published_band_usd"] == 0.0
@@ -352,7 +369,7 @@ def test_the_model_cannot_produce_a_small_band(frame):
     """Either $0 or $1.5+ at once. A reader expecting the band to widen
     gradually as the scenarios widen will be wrong at the moment it
     matters."""
-    body = publish.band_diagnosis(frame)
+    body = publish.band_diagnosis(publish.scenario_frame(capacity_draws=0))
     crossings = [e["band_if_crossed_usd"] for e in body["months"].values()]
     assert min(crossings) > 1.0
     assert all(e["published_band_usd"] == 0.0 for e in body["months"].values())

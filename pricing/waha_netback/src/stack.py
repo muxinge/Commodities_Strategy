@@ -602,3 +602,85 @@ def fit_residual_spread(
             "here is quoted as a basis to it."
         )
     return float(pd.Series(spreads).median())
+
+
+# ---------------------------------------------------------------------------
+# Capacity uncertainty, which is what turns the step into a curve
+# ---------------------------------------------------------------------------
+
+#: The pipe the observed derates were measured on, Bcf/d. EPNG is the only
+#: Permian route with a usable outage history: 49 quantified notices over
+#: 2024-01 to 2026-11, median 0.209 Bcf/d, p90 0.566, max 0.802.
+DERATE_REFERENCE_BCF_D = 3.946
+
+
+@lru_cache(maxsize=1)
+def observed_derate_fractions() -> tuple[float, ...]:
+    """Observed outage magnitudes as a fraction of the pipe's capacity.
+
+    Bootstrapped rather than fitted to a distribution family, because 49
+    observations do not identify a family and a lognormal would be a
+    choice nobody measured. Median works out near 5% of a route, p90 near
+    14%, max near 20%.
+
+    **Applied to every route, including the Gulf Coast, which publishes
+    nothing.** That is the load-bearing assumption here: outages on the
+    9.570 Bcf/d nobody reports on are assumed to look like outages on the
+    3.946 Bcf/d that does. It is the only evidence available and it is
+    stated rather than hidden. If Gulf Coast outages are systematically
+    larger or smaller, every band below is wrong by that ratio.
+    """
+    try:
+        import datetime as _dt
+
+        maintenance = _load(
+            "waha_netback_maintenance",
+            _PRICING_DIR / "net_exports" / "src" / "maintenance.py",
+        )
+        frame = maintenance.planned_outages(
+            "epng", _dt.date(2024, 1, 1), _dt.date(2026, 11, 1)
+        )
+        magnitudes = frame["reduced_capacity_mdth"].dropna()
+        if len(magnitudes) >= 10:
+            return tuple(
+                float(x) / 1000.0 / DERATE_REFERENCE_BCF_D for x in magnitudes
+            )
+    except Exception:  # noqa: BLE001 -- a scraper must never stop a price run
+        pass
+    # The measured summary, for a run with no network. Stated, not invented:
+    # these are the quantiles of the 49 notices above.
+    return (0.053, 0.053, 0.106, 0.143, 0.203)
+
+
+def capacity_draws(
+    month: str,
+    draws: int,
+    rng,
+    *,
+    today: datetime.date | None = None,
+) -> list[dict[str, float]]:
+    """`draws` samples of each route's available capacity for `month`.
+
+    ONE derate fraction per draw, applied to every route -- "how bad an
+    outage month is this" -- rather than an independent draw per route.
+    Independent draws were the first version and they were wrong twice
+    over: they imply five simultaneous unrelated outages, and because any
+    breach of total capacity falls straight to the shut-in rung, they
+    dragged the expected price to -$10 on the strength of coincidences
+    nobody has observed. Outages cluster -- weather, maintenance season,
+    a shared compressor -- so a common factor is both more realistic and
+    less flattering to the model's own tail.
+
+    The shut-in route is never derated: a producer can always stop
+    producing.
+    """
+    nameplate = available_capacity(month, today=today)
+    pool = observed_derate_fractions()
+    picks = rng.integers(0, len(pool), size=draws)
+    return [
+        {
+            name: value if name == "shut_in" else value * (1.0 - pool[index])
+            for name, value in nameplate.items()
+        }
+        for index in picks
+    ]

@@ -31,6 +31,8 @@ import importlib.util
 import sys
 import json
 import warnings
+
+import numpy as np
 from pathlib import Path
 
 import pandas as pd
@@ -251,13 +253,28 @@ def scenario_frame(
     component_dir: str | Path = COMPONENT_DIR,
     *,
     wti_midland: float | None = None,
+    capacity_draws: int = 200,
+    seed: int = 42,
 ) -> pd.DataFrame:
     """One row per (month, scenario): the dual, and what set it.
+
+    **The published price is the MEAN DUAL over `capacity_draws` samples
+    of available capacity**, not the dual at nameplate. That is what turns
+    the step function into a curve: at a given egress the chance of
+    exceeding capacity depends on how much gas has to leave, so a 0.05
+    Bcf/d increment moves the expected price a little instead of nothing
+    and then everything.
+
+    The draws are bootstrapped from 49 observed EPNG outage magnitudes --
+    see `stack.observed_derate_fractions`, including the assumption it
+    rests on. `capacity_draws=0` returns the nameplate dual, which is the
+    old behaviour and the thing to compare against.
 
     Columns: `period, scenario, must_leave, value, marginal_route,
     binding, degenerate, residual_netback, method`.
     """
     oil = resolve_wti_midland(wti_midland)
+    rng = np.random.default_rng(seed)
     quantities = must_leave_by_scenario(component_dir)
     months = sorted(set(quantities["period"]), key=_month_key)
     priceable = sorted(set(henry_hub_forward()) & set(months), key=_month_key)
@@ -284,6 +301,17 @@ def scenario_frame(
             month, month_prices, wti_midland=oil, residual_spread_usd=residual
         )
         dropped = routes.attrs["dropped"]
+        #: COMMON RANDOM NUMBERS. Drawn once per month and reused by all
+        #: nine scenarios, so two scenarios differ by their quantity and
+        #: by nothing else. Drawing per scenario made `warm` price ABOVE
+        #: `base` while carrying MORE gas -- the ordering reversed by
+        #: sampling noise, which is the same defect waha_price's
+        #: `scenario_frame` was fixed for once already.
+        draws = (
+            stack.capacity_draws(month, capacity_draws, rng)
+            if capacity_draws
+            else []
+        )
         for scenario in contract.SCENARIOS:
             match = quantities[
                 (quantities["period"] == month) & (quantities["scenario"] == scenario)
@@ -296,6 +324,29 @@ def scenario_frame(
                 )
             must_leave = float(match["must_leave"].iat[0])
             solved = lp.solve(must_leave=must_leave, routes=routes)
+            if capacity_draws:
+                # greedy_dual, not the LP, and only for the draws. It is a
+                # single node with parallel routes so the two are the same
+                # number -- `test_the_solver_matches_the_hand_answer` holds
+                # them together -- and 200 draws x 9 scenarios x 6 months
+                # is 10,800 solves, which AMPL would spend three minutes on
+                # and this spends under a second.
+                samples = [
+                    lp.greedy_dual(
+                        must_leave,
+                        [
+                            (r.route, r.netback_usd_mmbtu, draw[r.route])
+                            for r in routes.itertuples()
+                        ],
+                    )
+                    for draw in draws
+                ]
+                expected = float(np.mean(samples))
+                low = float(np.percentile(samples, 5))
+                high = float(np.percentile(samples, 95))
+            else:
+                expected = solved["dual_usd_mmbtu"]
+                low = high = expected
             note = (
                 f"dual of the disposal LP at {must_leave:.3f} Bcf/d leaving "
                 f"the basin, marginal route {solved['marginal_route']}, "
@@ -314,7 +365,10 @@ def scenario_frame(
                     "period": month,
                     "scenario": scenario,
                     "must_leave": round(must_leave, PRECISION),
-                    "value": round(solved["dual_usd_mmbtu"], PRECISION),
+                    "value": round(expected, PRECISION),
+                    "nameplate_value": round(solved["dual_usd_mmbtu"], PRECISION),
+                    "p05": round(low, PRECISION),
+                    "p95": round(high, PRECISION),
                     "marginal_route": solved["marginal_route"],
                     "binding": solved["binding"],
                     "degenerate": solved["degenerate"],
@@ -325,7 +379,8 @@ def scenario_frame(
 
     frame = pd.DataFrame(rows)
     frame.attrs["months_without_a_forward_price"] = dropped_months
-    frame.attrs["band_coverage_is_zero_by_construction"] = True
+    frame.attrs["capacity_draws"] = capacity_draws
+    frame.attrs["band_coverage_is_zero_by_construction"] = capacity_draws == 0
     frame.attrs["band_note"] = (
         "The envelope of the nine published scenarios has ZERO width, so it "
         "contains a realised price only by exactly hitting it. If the "
@@ -600,7 +655,20 @@ def implied_available_capacity(
     }
 
 LIMITS: tuple[str, ...] = (
-    "THE PUBLISHED FAN HAS ZERO WIDTH. The dual of an LP over five "
+    "THE BAND IS A CAPACITY BAND, NOT A QUANTITY BAND. At a KNOWN "
+    "capacity the dual of this LP is a step function and all nine "
+    "scenarios land in one step, so the envelope would be exactly $0 -- "
+    "`capacity_draws=0` still reproduces that. The published band comes "
+    "from drawing capacity from 49 observed EPNG outage magnitudes and "
+    "taking the mean dual, which is why it is $2.7-$6.7 wide and falls "
+    "monotonically as more gas has to leave. It is therefore a statement "
+    "about what we do not know about the PIPES, and it rests on assuming "
+    "the dark 9.570 Bcf/d of Gulf Coast behaves like the 3.946 Bcf/d that "
+    "publishes. TO IMPROVE: the tail is dominated by a single un-graded "
+    "shut-in rung at -$12.79, so any breach costs the same whatever its "
+    "size; RRC lease-level GOR would grade it into a curve and is the "
+    "next thing to build.",
+    "The superseded note: the dual of an LP over five "
     "fixed-capacity routes is a STEP function of how much gas has to leave, "
     "and inside a step it is exactly constant. The nine scenarios' "
     "quantities span 21.0 to 23.1 Bcf/d and all nine land inside the "
