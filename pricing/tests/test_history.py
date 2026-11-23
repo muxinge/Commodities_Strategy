@@ -1,0 +1,99 @@
+"""The observed monthly balance panel.
+
+One module assembles the months that actually happened, from the
+components that publish them, and says for each column whether it was
+observed or reconstructed -- a panel that does not say which invites the
+reader to trust all of it equally.
+
+The guard against hard-coding those same quantities is a source-text
+question, not a data question, so it lives in
+test_hardcoded_quantities.py and does not wait on four fetches.
+"""
+
+from datetime import date
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from history import contaminated_inputs, monthly_balance
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def test_the_balance_covers_the_price_panel():
+    b = monthly_balance("2022-01", "2026-08")
+    assert len(b) == 56
+
+
+def test_every_column_declares_its_provenance():
+    """PowerBurn is reconstructed from one calibration year; the other
+    three are observed. A panel that does not say which is which invites
+    the reader to trust all four equally."""
+    b = monthly_balance("2022-01", "2026-08")
+    assert b.attrs["provenance"]["power_burn"] == "reconstructed"
+    assert b.attrs["provenance"]["supply_dry"] == "observed"
+    assert b.attrs["provenance"]["net_storage"] == "observed"
+
+
+def test_the_one_contaminated_scalar_is_named():
+    """observed_burn_scale is fitted on CALIBRATION_YEAR=2025 and applied
+    to every period. One declared scalar, not a hidden refit."""
+    assert "observed_burn_scale" in " ".join(contaminated_inputs())
+
+
+def test_point_in_time_uses_the_vintage_available_then():
+    """Supply and NetStorage support it; a 2024 as_of must not see a 2026
+    STEO revision."""
+    early = monthly_balance("2024-01", "2024-06", as_of=date(2024, 7, 1))
+    late = monthly_balance("2024-01", "2024-06")
+    assert not early.supply_dry.equals(late.supply_dry)
+
+
+def test_every_quantity_sits_inside_its_contract_band():
+    """The failure mode worth a test of its own is not a missing number,
+    it is a number present and in the wrong unit. Net storage is a Bcf
+    month-end level upstream and a Bcf/d flow here; field use arrives in
+    Mcf. Each would assemble in silence and be wrong by three orders of
+    magnitude, so each is checked against the band the contract already
+    declares."""
+    from contract import MAGNITUDE
+
+    b = monthly_balance("2022-01", "2026-08")
+    for column, component in (
+        ("supply_dry", "Supply"),
+        ("power_burn", "PowerBurn"),
+        ("net_storage", "NetStorage"),
+    ):
+        low, high = MAGNITUDE[component]
+        assert b[column].min() >= low, (column, b[column].min())
+        assert b[column].max() <= high, (column, b[column].max())
+
+
+def test_local_demand_carries_the_seasonal_swing_the_constant_flattened():
+    """`LOCAL_DEMAND_BCF_D = 1.8` was not merely the wrong level -- it had
+    no within-year shape at all, in a basin where winter heating and
+    summer power burn pull in different months. The swing is modest, about
+    a tenth of a Bcf/d, which is precisely why a constant looked
+    defensible and was not."""
+    b = monthly_balance("2022-01", "2026-08")
+    periods = pd.PeriodIndex(b.month, freq="M")
+    swings = b.groupby(periods.year).local_demand.agg(lambda s: s.max() - s.min())
+    # 2026 is a part year; every complete year must show a real swing.
+    assert (swings[swings.index < 2026] > 0.05).all(), swings.to_dict()
+
+
+def test_the_power_replay_matches_what_the_power_component_publishes():
+    """This module reconstructs power burn rather than reading it, which
+    means it could quietly invent a different conversion from the one the
+    component ships. Pinned against the component's own calibrated output
+    so a drift in either is a failing test and not a surprise."""
+    published = pd.read_csv(REPO / "pricing" / "runs" / "power_observed.csv")
+    base = published[published.scenario == "base"].set_index("period").value
+
+    b = monthly_balance("2026-01", "2026-08")
+    mine = b.set_index("month").power_burn
+    # No overlap in period -- the component publishes forward months and
+    # this panel is history -- so the comparison is of level, not of month.
+    assert mine.max() <= base.max() * 1.25
+    assert mine.min() >= base.min() * 0.75
