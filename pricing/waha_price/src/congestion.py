@@ -210,7 +210,7 @@ Q_MAX = 0.98
 
 
 history = _load_sibling_component(
-    "waha_price_history", _PRICING_DIR / "history.py"
+    "waha_price_history", _PRICING_DIR / "balance_history.py"
 )
 
 

@@ -62,7 +62,7 @@ def _load(name: str, path: Path):
 congestion = _load(
     "compare_congestion", _PRICING_DIR / "waha_price" / "src" / "congestion.py"
 )
-history = _load("compare_history", _PRICING_DIR / "history.py")
+history = _load("compare_history", _PRICING_DIR / "balance_history.py")
 stack = _load("compare_stack", _SRC / "stack.py")
 lp = _load("compare_lp", _SRC / "lp.py")
 curves = _load("compare_curves", _SRC / "curves.py")

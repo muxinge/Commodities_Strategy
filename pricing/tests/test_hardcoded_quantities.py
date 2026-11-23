@@ -68,3 +68,34 @@ def test_the_scanner_leaves_a_data_quality_threshold_alone():
     publishes a trust threshold, so flagging it would be noise."""
     offenders = scan_for_hardcoded_component_quantities(SAMPLE)
     assert "COMPLETE_DAY_MIN_SUPPLY_BCF_D" not in {o.name for o in offenders}
+
+
+def test_no_shared_module_shadows_a_component_module():
+    """A module in `pricing/` must not share a name with one inside a
+    component, because the components put `pricing/` on `sys.path` to reach
+    the shared contract and whichever lands first wins for the whole
+    process.
+
+    This is not hypothetical. A new `pricing/history.py` shadowed
+    `pricing/net-storage/src/history.py` and broke that component's entire
+    suite at collection -- the same collision `congestion.py` documents for
+    `fetch.py`, walked into from the other direction. The shared layer is
+    the one that has to yield, because it is on every component's path and
+    they are not on each other's.
+    """
+    shared = {
+        path.stem
+        for path in (REPO / "pricing").glob("*.py")
+        if not path.name.startswith(("test_", "conftest"))
+    }
+    clashes = []
+    for component in (REPO / "pricing").iterdir():
+        if not component.is_dir() or component.name in ("tests", "runs", "__pycache__"):
+            continue
+        for path in component.rglob("*.py"):
+            parts = set(path.parts)
+            if parts & {"__pycache__", ".venv", "site-packages", "tests"}:
+                continue
+            if path.stem in shared:
+                clashes.append(f"{path} shadows pricing/{path.stem}.py")
+    assert clashes == [], "\n".join(sorted(clashes))

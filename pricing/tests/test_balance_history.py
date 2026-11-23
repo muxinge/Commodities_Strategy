@@ -16,7 +16,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from history import contaminated_inputs, monthly_balance
+from balance_history import contaminated_inputs, monthly_balance
 
 REPO = Path(__file__).resolve().parents[2]
 

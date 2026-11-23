@@ -1,5 +1,12 @@
 """The months that actually happened, assembled from the components.
 
+Named `balance_history` and not `history`, which is what it was first
+called. `pricing/net-storage/src/history.py` already exists, and net-storage
+puts `pricing/` on `sys.path` to reach the shared contract -- so a module
+called `history.py` here shadowed theirs and broke their suite at
+collection. It is the same name collision `congestion.py` documents for
+`fetch.py`, walked into from the other direction.
+
 Every model in this project is fitted or scored against the observed
 Permian balance, and until now each one assembled it for itself. That is
 how `waha_price` came to carry `LOCAL_DEMAND_BCF_D = 1.8`: assembling the

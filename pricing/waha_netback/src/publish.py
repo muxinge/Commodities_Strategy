@@ -67,7 +67,7 @@ curve = _load(
     "waha_netback_hh_curve",
     _PRICING_DIR / "net-storage" / "src" / "curve.py",
 )
-history = _load("waha_netback_history", _PRICING_DIR / "history.py")
+history = _load("waha_netback_history", _PRICING_DIR / "balance_history.py")
 
 #: The Bloomberg forward drop Henry Hub is read from. The monthly contract
 #: folder cannot serve the forward: see `curves.HENRY_HUB_GAP`.
@@ -75,7 +75,7 @@ HH_CURVE_DIR = _PRICING_DIR / "net-storage" / "data"
 
 #: The component contract files each scenario's quantities are read from.
 #: `power_observed.csv`, not `power.csv`: the observed calibration is
-#: anchored on EIA-923's measured burn, and it is what `pricing/history.py`
+#: anchored on EIA-923's measured burn, and it is what `pricing/balance_history.py`
 #: replays, so using the raw one here would make this model's numerator a
 #: different quantity from the panel's.
 COMPONENT_DIR = _PRICING_DIR / "runs"
@@ -492,7 +492,7 @@ LIMITS: tuple[str, ...] = (
     "real limit is granted per permit and is not published.",
     "PowerBurn carries one scalar, observed_burn_scale, fitted on 2025 "
     "against EIA-923 and applied to every period. It is the only hard "
-    "contamination in the inputs and pricing/history.py names it.",
+    "contamination in the inputs and pricing/balance_history.py names it.",
     "R/C/I and field use always read the latest EIA vintage; there is no "
     "archive to replay, so a backtest origin sees today's revisions of the "
     "months before it.",

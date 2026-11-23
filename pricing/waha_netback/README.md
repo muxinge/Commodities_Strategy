@@ -113,7 +113,7 @@ days and sum to 25.254 Bcf/d.
    reported to the RRC. Rule 32's legal limit is granted per permit and is
    not published.
 7. **`observed_burn_scale` is one scalar fitted on 2025** against EIA-923
-   and applied to every period; `pricing/history.py` names it. R/C/I and
+   and applied to every period; `pricing/balance_history.py` names it. R/C/I and
    field use always read the latest EIA vintage.
 8. **`runs/supply.csv` publishes STEO *marketed* gas** under the contract's
    `Supply` name — 31.201 Bcf/d for 2026-12 where dry is 23.806 — so this
