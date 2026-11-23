@@ -328,21 +328,40 @@ def to_contract(
     in this project once already: a stale input looks fresh forever if the
     component dates it today.
     """
+    hub = henry_hub_forward()
     rows: list[dict] = []
     for row in frame.itertuples():
+        common = {
+            "period": row.period,
+            "period_type": "month",
+            "scenario": row.scenario,
+            "node": "waha",
+            "issued_at": today.isoformat(),
+            "source_vintage": source_vintage.isoformat(),
+        }
         rows.append(
             {
                 "component": "WahaNetback",
-                "period": row.period,
-                "period_type": "month",
-                "scenario": row.scenario,
                 "value": float(row.value),
-                "node": "waha",
-                "issued_at": today.isoformat(),
-                "source_vintage": source_vintage.isoformat(),
                 "method": row.method,
+                **common,
             }
         )
+        # The basis as well as the outright, because the traded instrument
+        # is a spread to Henry Hub and a consumer who has to subtract it
+        # themselves will eventually subtract the wrong month's.
+        if row.period in hub:
+            rows.append(
+                {
+                    "component": "WahaNetbackBasis",
+                    "value": float(row.value) - float(hub[row.period]),
+                    "method": (
+                        f"{row.method}; less the Henry Hub forward "
+                        f"{hub[row.period]:.3f} for the same delivery month"
+                    ),
+                    **common,
+                }
+            )
     return pd.DataFrame(rows)
 
 

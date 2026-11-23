@@ -212,3 +212,31 @@ def test_the_summary_names_the_limits_rather_than_only_the_result():
     assert "gulf coast" in text.lower()
     assert "fitted" in text.lower()
     assert body["validated"] is False
+
+
+def test_the_contract_carries_the_basis_as_well_as_the_outright(frame):
+    """The traded instrument is a spread to Henry Hub. A consumer left to
+    subtract it themselves will eventually subtract the wrong month's."""
+    import contract
+
+    rows = publish.to_contract(
+        frame, datetime.date(2026, 11, 22), datetime.date(2026, 11, 11)
+    )
+    assert set(rows.component) == {"WahaNetback", "WahaNetbackBasis"}
+    contract.validate(rows, "WahaNetback")
+
+    hub = publish.henry_hub_forward()
+    outright = rows[rows.component == "WahaNetback"].set_index(["period", "scenario"])
+    basis = rows[rows.component == "WahaNetbackBasis"].set_index(["period", "scenario"])
+    for key, row in basis.iterrows():
+        assert row.value == pytest.approx(outright.at[key, "value"] - hub[key[0]])
+
+
+def test_the_cli_writes_the_three_deliverables(tmp_path):
+    body = publish.run(
+        tmp_path, datetime.date(2026, 11, 22), datetime.date(2026, 11, 11)
+    )
+    assert (tmp_path / "waha_netback.csv").exists()
+    assert (tmp_path / "waha_netback_scenarios.csv").exists()
+    assert (tmp_path / "summary.json").exists()
+    assert body["validated"] is False
