@@ -510,9 +510,16 @@ def observed_burn_scale(history: pd.DataFrame, reference_load_mw: float) -> floa
     CALIBRATION_YEAR's, so it is compared against CALIBRATION_YEAR's mean
     load -- not against `reference_load_mw`, which is the whole fitting
     window's mean and sits far below it. Anchoring to the reference load
-    instead gives 1.135, implying the raw path is 14% *low*; the honest
-    figure against 2025's own load is 0.815, i.e. 23% high. That gap is the
-    whole finding, so getting the denominator right is the point.
+    instead gives a number above 1, implying the raw path is *low*; the
+    honest figure against 2025's own load is **0.8584 at the shipped
+    reference load of 5,653 MW, i.e. the raw path runs 16.5% high**. That
+    gap is the whole finding, so getting the denominator right is the
+    point.
+
+    The figures here were 0.815 and "23% high" and were measured before
+    the reference load became the dropna'd fit frame's mean rather than
+    the full history's. Re-measure them with `observed_burn_scale` rather
+    than trusting this paragraph if the fit window moves again.
 
     `scale` multiplies the capacity factor, so the correction is measured
     in capacity-factor space: the MW a cheapest-first dispatch needs to

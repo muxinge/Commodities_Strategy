@@ -99,12 +99,23 @@ def _rci_history():
 
 @lru_cache(maxsize=1)
 def _power_forecast():
+    """The power component, loaded BY PATH under a private name.
+
+    A bare `import forecast` was wrong and two separate callers hit it on
+    the same day: `pricing/supply/forecast.py` and
+    `pricing/net_exports/src/forecast.py` are both called `forecast`, so
+    whichever landed on `sys.path` first won and this returned the wrong
+    module -- failing with `AttributeError: module 'forecast' has no
+    attribute 'history_for'`. The same name collision as the one that
+    made this file `balance_history.py` rather than `history.py`, from
+    the other direction.
+    """
     power_dir = PRICING_DIR / "demand" / "power"
     if str(power_dir) not in sys.path:
-        sys.path.insert(0, str(power_dir))
-    import forecast as power  # noqa: PLC0415 -- deliberate late import
-
-    return power
+        sys.path.append(str(power_dir))
+    return _load_by_path(
+        "balance_history_power_forecast", power_dir / "forecast.py"
+    )
 
 
 def _months(start: str, end: str) -> pd.PeriodIndex:
