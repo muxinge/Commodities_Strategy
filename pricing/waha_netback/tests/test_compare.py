@@ -464,3 +464,20 @@ def test_the_one_real_look_ahead_is_inert_because_the_quantity_leg_does_nothing(
         moved = lp.solve(must_leave=float(row["must_leave"]) + 1.0, routes=routes)
         unchanged += base["dual_usd_mmbtu"] == moved["dual_usd_mmbtu"]
     assert unchanged >= 11
+
+
+def test_the_band_does_not_contain_the_outcome_and_the_reason_is_measured():
+    """The acceptance test, run. Coverage is 4 of 39.
+
+    The band carries capacity uncertainty and none of the model's own
+    $0.99 error, so a half-dollar interval around a point estimate that
+    is off by a dollar cannot contain the outcome. Misses go both ways,
+    which rules out a bias a shift would fix. And it is EXACTLY ZERO in
+    35 of 39 months -- flat for three years, then a chasm in mid-2024."""
+    frame = compare.band_backtest(draws=200)
+    assert frame.attrs["coverage"] < 0.25
+    assert frame.attrs["zero_width_months"] > 30
+    assert frame.attrs["misses_above"] > 5
+    assert frame.attrs["misses_below"] > 5
+    # And what it would take, so the next person does not have to re-derive it.
+    assert frame.attrs["width_for_80pc"] == pytest.approx(3.1, abs=0.6)

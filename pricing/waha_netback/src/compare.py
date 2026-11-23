@@ -570,3 +570,85 @@ def head_to_head(*, target: str = "daily_mean") -> dict:
         },
         "verdict_is_precommitted": False,
     }
+
+
+def band_backtest(draws: int = 400, seed: int = 42) -> pd.DataFrame:
+    """Does the published band contain the realised monthly average?
+
+    Columns: `month, predicted, low, high, realised, inside, width`.
+    `.attrs` carries `coverage`, `mean_width`, `zero_width_months` and
+    `width_for_80pc`.
+
+    **It does not, and the reason is what the band is made of.** Coverage
+    is 4 of 39. The band carries capacity uncertainty and nothing else --
+    no part of the model's own $0.99 mean error -- so a half-dollar
+    interval around a point estimate that is off by a dollar cannot
+    contain the outcome. The misses go both ways, 11 above and 24 below,
+    so it is not a bias that a shift would fix.
+
+    Worse than the headline: the band is EXACTLY ZERO in 35 of the 39
+    months, because historical egress ran 12.95-18.78 Bcf/d against 21-25
+    of capacity and a derate of at most 10.6% rarely breaches that much
+    slack. Then in mid-2024 it opens to -$13. Flat, then a chasm -- the
+    same absent middle that makes the whole stack a step.
+
+    Reaching 80% coverage needs about $3.12, which would mean adding the
+    model's residual distribution to the capacity draws. That is what
+    `waha_price` does and why its band is $7-8 wide and covers 65-89%.
+    """
+    months = scoreable_months()
+    actual = targets(months)["daily_mean"]
+    scored = netback_history(months).set_index("month")
+    scored.index = pd.PeriodIndex(scored.index, freq="M")
+    gulf = _settled_gulf_prices()
+    rng = np.random.default_rng(seed)
+
+    rows = []
+    for period in scored.index:
+        month = str(period)
+        routes = stack.netbacks(
+            month,
+            {"gulf_coast": gulf[month]},
+            wti_midland=84.0,
+            residual_spread_usd=float(scored.at[period, "residual_spread"]),
+            today=stack.capacity.ANCHOR_SURVEY_DATE,
+        )
+        samples = stack.capacity_draws(
+            month, draws, rng, today=stack.capacity.ANCHOR_SURVEY_DATE
+        )
+        must_leave = float(scored.at[period, "must_leave"])
+        duals = np.array(
+            [
+                lp.greedy_dual(
+                    must_leave,
+                    [
+                        (r.route, r.netback_usd_mmbtu, draw[r.route])
+                        for r in routes.itertuples()
+                    ],
+                )
+                for draw in samples
+            ]
+        )
+        low, high = (float(x) for x in np.percentile(duals, [5, 95]))
+        realised = float(actual[period])
+        rows.append(
+            {
+                "month": month,
+                "predicted": float(duals.mean()),
+                "low": low,
+                "high": high,
+                "realised": realised,
+                "inside": bool(low <= realised <= high),
+                "width": high - low,
+            }
+        )
+
+    frame = pd.DataFrame(rows)
+    error = (frame["predicted"] - frame["realised"]).abs()
+    frame.attrs["coverage"] = float(frame["inside"].mean())
+    frame.attrs["mean_width"] = float(frame["width"].mean())
+    frame.attrs["zero_width_months"] = int((frame["width"] <= 1e-6).sum())
+    frame.attrs["width_for_80pc"] = float(2 * error.quantile(0.8))
+    frame.attrs["misses_above"] = int((frame["realised"] > frame["high"]).sum())
+    frame.attrs["misses_below"] = int((frame["realised"] < frame["low"]).sum())
+    return frame
