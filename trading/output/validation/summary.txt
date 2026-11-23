@@ -1,0 +1,73 @@
+*** SYNTHETIC PRACTICE DATA – NOT REAL MARKET PRICES ***
+
+WAHA BASIS CALENDAR SPREAD VALIDATION
+
+Chronological windows:
+  training: 2027-01-04 through 2027-08-04
+  validation: 2027-08-05 through 2027-10-14
+  test: 2027-10-15 through 2027-12-27
+
+Validation-selected threshold: 1 (frozen before test).
+Active human-ledger settings threshold remains 1; validation never rewrites it.
+Validation tuning excludes signals whose target falls after the validation cutoff.
+Expanding model fits may use newly matured observations, including during test; policy tuning may not.
+
+Pricing comparisons use identical valid fitted-model/baseline observations:
+
+Trading buckets are in signal_buckets.csv. Scaled scores are not win probabilities.
+
+Scope: human decision ledger (whole supplied history)
+  Net P&L including marked open positions: USD 0.00
+  Maximum observed dollar drawdown: USD 0.00
+  Trades: 0 (0 closed; 0 open)
+  Non-overlapping completed trade intervals: 0
+  Stress-limit breach days in held book: 0
+  Missing-mark days: 0
+  Turnover: 0 contract sides; 0 MMBtu
+  Named pipeline events announced while an affected position was held: 0
+
+Predeclared cost multiplier: 0.5x
+Scope: test systematic shadow
+  Net P&L including marked open positions: USD 0.00
+  Maximum observed dollar drawdown: USD 0.00
+  Trades: 0 (0 closed; 0 open)
+  Non-overlapping completed trade intervals: 0
+  Stress-limit breach days in held book: 0
+  Missing-mark days: 0
+  Turnover: 0 contract sides; 0 MMBtu
+  Named pipeline events announced while an affected position was held: 0
+
+Predeclared cost multiplier: 1x
+Scope: test systematic shadow
+  Net P&L including marked open positions: USD 0.00
+  Maximum observed dollar drawdown: USD 0.00
+  Trades: 0 (0 closed; 0 open)
+  Non-overlapping completed trade intervals: 0
+  Stress-limit breach days in held book: 0
+  Missing-mark days: 0
+  Turnover: 0 contract sides; 0 MMBtu
+  Named pipeline events announced while an affected position was held: 0
+
+Predeclared cost multiplier: 2x
+Scope: test systematic shadow
+  Net P&L including marked open positions: USD 0.00
+  Maximum observed dollar drawdown: USD 0.00
+  Trades: 0 (0 closed; 0 open)
+  Non-overlapping completed trade intervals: 0
+  Stress-limit breach days in held book: 0
+  Missing-mark days: 0
+  Turnover: 0 contract sides; 0 MMBtu
+  Named pipeline events announced while an affected position was held: 0
+
+Interpretation and safeguards:
+- Synthetic results test program plumbing only; they provide no evidence of real Waha profitability.
+- The explicit practice calendar uses weekdays, not a verified historical exchange-holiday calendar.
+- Same-month forecast errors and 20-session outcomes overlap; row counts are not independent seasons.
+- Non-overlapping trade intervals are a descriptive count, not a statistical independence claim.
+- Human results and automatic systematic shadow results are separate; no real orders are sent.
+- Stops seek an exit at the next observable price. They do not cap losses during gaps.
+- Open positions remain marked at the data endpoint; no final exit is invented.
+- If mark gaps occur, drawdown is only the maximum visible in complete observations and may understate risk.
+- Market-data entitlements, commissions, margin, scenarios, and liquidity rules must be verified for real mode.
+- No 99% VaR is estimated here. Scenario budgets are the main risk limits.
+- Test outcomes must not be used to revise the threshold and then relabel the same dates as untouched test.
