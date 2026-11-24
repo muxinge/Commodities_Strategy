@@ -1,8 +1,9 @@
-"""Provenance on disk, and validation that says when a split was never evaluated.
+"""Provenance on disk, and the trading-policy half of validation that survives.
 
-Round-2 findings 1 and 5. These tests bind the LIVE package,
-trading/waha_spread_system/src; the stale copies that used to sit at trading/src
-and trading/src_manual_backup are archived under trading/_archive/.
+Round-2 findings 1 and 5, plus the deletion of the pricing-validation overlap.
+These tests bind the LIVE package, trading/waha_spread_system/src; the stale copies
+that used to sit at trading/src and trading/src_manual_backup are archived under
+trading/_archive/.
 """
 
 import sys
@@ -15,6 +16,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_ROOT = REPO_ROOT / "trading" / "waha_spread_system"
 if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
+if str(REPO_ROOT / "trading") not in sys.path:
+    sys.path.append(str(REPO_ROOT / "trading"))
+
+import pricing_bridge as bridge  # noqa: E402
 
 from src import step00_settings as S  # noqa: E402
 from src import step01_helpers as H  # noqa: E402
@@ -194,161 +199,113 @@ def test_the_bridges_own_artefacts_keep_their_provenance_on_disk(tmp_path, monke
         assert S.SYNTHETIC_BANNER not in path.read_text(encoding="utf-8-sig"), name
 
 
-# ---- Finding 5: a split with no rows must say so ----
+# ---- CORRECTION: the forecast-scoring half of step08 is deleted ----
+# THE RULE FOR THIS WHOLE INTEGRATION: where the risk model duplicates the pricing
+# model, the risk model's copy is deleted. It was applied to forecasting and not to
+# validation, which was the mistake. The pricing component already scores its own
+# forecast over 39 months and publishes the result in
+# pricing/waha_netback/runs/forecast/{backtest.csv,metrics.json}; step08 scored the
+# same forecast a second time, and that half is the overlap.
+#
+# The TRADING-POLICY half is kept, because the pricing model does not evaluate a
+# trading policy: the human decision ledger, the paper/shadow books,
+# portfolio_metrics, the cost-sensitivity sweep and the threshold machinery.
+RETIRED_VALIDATION_ARTEFACTS = ("pricing_comparison", "pricing_evaluation",
+                                "pricing_by_season", "signal_buckets")
+RETIRED_FORECAST_SCORERS = (
+    "pricing_evaluation_rows", "pricing_comparison", "pricing_subgroups",
+    "signal_bucket_rows", "root_mean_square", "split_row_count",
+    "split_distinct_count", "evidence_phrase", "forecast_construction_lines",
+    "pricing_comparison_lines", "split_coverage_lines",
+    "model_versus_baseline_lines", "out_of_sample_lines")
+KEPT_TRADING_EVALUATION = ("trading_evaluation", "threshold_validation",
+                           "test_cost_sensitivity", "human_portfolio_metrics",
+                           "worst_five_human_trades", "worst_five_test_shadow_trades",
+                           "test_shadow_positions", "test_shadow_daily_marks")
+
+
+@pytest.fixture(scope="module")
+def validation_run(tmp_path_factory):
+    """Run the whole pipeline through step08 once into a temporary output folder.
+
+    The folder is redirected, so this never reads or writes the committed run.
+    """
+    folder = tmp_path_factory.mktemp("validation_run")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(S, "OUTPUT_DIR", folder)
+        state = step08.main()
+    return {"folder": folder / "validation", "state": state}
+
+
+def test_the_forecast_scoring_functions_are_absent_not_merely_unused():
+    """A scorer left defined is a scorer somebody calls again. Absent, including
+    the RMSE helper that existed only to score forecast error."""
+    for name in RETIRED_FORECAST_SCORERS:
+        assert not hasattr(step08, name), name
+    source = Path(step08.__file__).read_text(encoding="utf-8")
+    # No forecast error is computed here any more. The only RMSE this file can print
+    # is one READ from the pricing component through the bridge, so the tokens that
+    # must be absent are the ones that mean "scored in this file".
+    for retired in ("forecast_error_usd_per_mmbtu", "n_distinct_forecasts",
+                    "BASELINE_MODEL_NAME", "np.sqrt", "selected_model"):
+        assert retired not in source, retired
+
+
+def test_step08_no_longer_writes_the_four_retired_artefacts(validation_run):
+    """On disk, from a real run: the four overlapping tables are not produced, and
+    every trading-policy table still is."""
+    written = sorted(path.name for path in validation_run["folder"].glob("*.csv"))
+    tables = validation_run["state"]["validation_tables"]
+    for name in RETIRED_VALIDATION_ARTEFACTS:
+        assert f"{name}.csv" not in written, name
+        assert name not in tables, name
+    for name in KEPT_TRADING_EVALUATION:
+        assert f"{name}.csv" in written, name
+        assert name in tables, name
+
+
+def test_the_summary_no_longer_sets_a_forecast_rmse_against_a_baseline(validation_run):
+    """Every line that compared a forecast RMSE to the no-change baseline is gone,
+    together with the row/distinct-value reporting that qualified it."""
+    text = (validation_run["folder"] / "summary.txt").read_text(encoding="utf-8-sig")
+    for retired in ("lower RMSE is", S.BASELINE_MODEL_NAME, "distinct forecast values",
+                    "forecast rows", "0 forecasts", "signal_buckets"):
+        assert retired not in text, retired
+
+
+def test_the_summary_says_which_component_owns_forecast_validation(validation_run):
+    """Where the forecast's accuracy is referenced at all it is READ from the
+    pricing component's own published figures. Every number is recomputed here from
+    the bridge rather than typed, so a drifting figure fails."""
+    text = (validation_run["folder"] / "summary.txt").read_text(encoding="utf-8-sig")
+    stats = bridge.measured_error_stats(S.PRICING_FORECAST_MODEL)
+    for key in ("level_rmse_usd_per_mmbtu", "level_mae_usd_per_mmbtu",
+                "level_max_abs_usd_per_mmbtu", "spread_rmse_usd_per_mmbtu"):
+        assert f"{stats[key]:,.5f}" in text, key
+    assert f"{stats['n_months']} months" in text
+    assert f"{stats['n_adjacent_pairs']} adjacent" in text
+    assert stats["evidence"] in text, stats["evidence"]
+    assert "does not score" in text.lower() or "not scored here" in text.lower()
+
+
+def test_the_trading_policy_evaluation_still_runs(validation_run):
+    """The surgical removal must leave the kept half working: a human ledger metric
+    block, a threshold sweep and a cost-sensitivity run."""
+    state = validation_run["state"]
+    tables = state["validation_tables"]
+    assert len(tables["human_portfolio_metrics"]) == 1
+    assert set(tables["threshold_validation"]["score_threshold"]) == set(
+        float(value) for value in S.VALIDATION_SCORE_THRESHOLDS)
+    assert set(tables["test_cost_sensitivity"]["cost_multiplier"]) == set(
+        float(value) for value in S.COST_MULTIPLIERS)
+    assert state["selected_validation_threshold"] in S.VALIDATION_SCORE_THRESHOLDS
+
+
+# ---- The trading-policy half of the summary, kept ----
 def _splits() -> dict:
     return {"training": (pd.Timestamp("2023-01-02"), pd.Timestamp("2024-10-17")),
             "validation": (pd.Timestamp("2024-10-18"), pd.Timestamp("2025-05-26")),
             "test": (pd.Timestamp("2025-05-27"), pd.Timestamp("2025-12-31"))}
-
-
-def _comparison_without_a_test_split() -> pd.DataFrame:
-    """The measured table: 324 training rows are 4 distinct forecast values and
-    9 validation rows are 2, because one constant is published per delivery month."""
-    return pd.DataFrame([
-        {"split": "training", "model_name": S.BASELINE_MODEL_NAME, "n_forecasts": 324,
-         "n_distinct_forecasts": 324, "rmse_usd_per_mmbtu": 0.291303},
-        {"split": "training", "model_name": S.PRICING_MODEL_NAME, "n_forecasts": 324,
-         "n_distinct_forecasts": 4, "rmse_usd_per_mmbtu": 1.217303},
-        {"split": "validation", "model_name": S.BASELINE_MODEL_NAME, "n_forecasts": 9,
-         "n_distinct_forecasts": 9, "rmse_usd_per_mmbtu": 0.356605},
-        {"split": "validation", "model_name": S.PRICING_MODEL_NAME, "n_forecasts": 9,
-         "n_distinct_forecasts": 2, "rmse_usd_per_mmbtu": 0.299363},
-    ])
-
-
-def _forecasts_frame() -> pd.DataFrame:
-    """Two decision dates against one published nowcast, issued after both."""
-    rows = []
-    for decision, current in (("2023-01-02", 1.0), ("2024-10-28", 2.4)):
-        for model, price in ((S.BASELINE_MODEL_NAME, current), (S.PRICING_MODEL_NAME, -0.691212)):
-            rows.append({"forecast_date": pd.Timestamp(decision),
-                         "decision_time": pd.Timestamp(decision) + pd.Timedelta(hours=23),
-                         "delivery_month": "2024-12", "pricing_kind": "nowcast",
-                         "pricing_issued_at": pd.Timestamp("2026-11-23"),
-                         "forecast_issued_after_decision": True, "model_name": model,
-                         "current_price_usd_per_mmbtu": current,
-                         "forecast_price_usd_per_mmbtu": price,
-                         "selected_model": model == S.PRICING_MODEL_NAME})
-    return pd.DataFrame(rows)
-
-
-# ---- Finding I: a row count is not an observation count ----
-def test_a_row_count_is_printed_as_a_row_count_beside_the_distinct_values():
-    """324 training rows are 324 repetitions of 4 distinct forecast values, and 9
-    validation rows are 2. The old per-date OLS refit made a row count a fair
-    proxy for independent evidence; one published constant per delivery month does
-    not, and a reader must not be able to read 324 rows as 324 observations."""
-    pricing = _comparison_without_a_test_split()
-    text = "\n".join(step08.split_coverage_lines(_splits(), pricing))
-    text += "\n" + "\n".join(step08.model_versus_baseline_lines(pricing))
-    text += "\n" + "\n".join(step08.out_of_sample_lines(pricing))
-    assert "rows" in text, "the row count must be labelled as a row count"
-    for distinct in ("4 distinct", "2 distinct"):
-        assert distinct in text, distinct
-    # and the counts must not be printed bare as though they were observations
-    assert "n=324 forecasts evaluated" not in text
-
-
-# ---- Finding B: the lookahead and the nowcast, at the comparison ----
-def test_the_comparison_states_the_lookahead_and_the_nowcast():
-    """682 of 682 forecast rows are issued after their own decision, and every
-    priced month is a nowcast of a month that had already settled. A reader who
-    sees 'validation (n=9): lower RMSE is pricing_waha_netback' beside a
-    small-sample caveat concludes more data might confirm an edge. It could not:
-    the comparison is structurally unachievable with this data."""
-    lines = step08.model_versus_baseline_lines(_comparison_without_a_test_split(),
-                                               _forecasts_frame())
-    text = "\n".join(lines)
-    assert "LOOKAHEAD" in text.upper()
-    assert "4 of 4" in text, "the affected row count is counted, not asserted"
-    assert "2026-11-23" in text, "the forecast issue date"
-    assert "2023-01-02" in text and "2024-10-28" in text, "the decision dates it precedes"
-    assert "NOWCAST" in text.upper()
-    assert "2024-12" in text, "the priced months"
-
-
-def test_the_comparison_says_nothing_extra_when_it_is_given_no_forecasts():
-    """The per-split comparison keeps working on the comparison table alone."""
-    plain = step08.model_versus_baseline_lines(_comparison_without_a_test_split())
-    assert not any("LOOKAHEAD" in line.upper() for line in plain)
-
-
-# ---- Finding E: the signal is an undisclosed cross-series offset ----
-def test_the_summary_says_the_forecast_and_the_traded_price_are_different_series():
-    """The forecast is a real nowcast of a real delivery month, differenced
-    against a fabricated price for a fictional contract that shares only a month
-    label. That offset IS the signal, and the RMSE comparison therefore measures
-    the offset between two series rather than forecast skill."""
-    text = "\n".join(step08.forecast_construction_lines(_forecasts_frame()))
-    assert "different series" in text.lower()
-    assert "skill" in text.lower()
-    # The measured |delta| figures, computed from the frame rather than typed:
-    # |1.0 - -0.691212| and |2.4 - -0.691212| mean 2.3912, max 3.0912.
-    assert "2.3912" in text and "3.0912" in text, text
-
-
-# ---- Finding L: nothing in this pipeline is fitted ----
-def test_the_comparison_header_does_not_call_the_pricing_model_fitted():
-    """step03's own regression was deleted; the pricing model's level is READ, not
-    fitted here. The adjacent `sample` column was fixed from settings in the same
-    commit and this header line was missed."""
-    text = "\n".join(step08.pricing_comparison_lines(_comparison_without_a_test_split()))
-    assert "fitted-model" not in text.lower(), "nothing in this pipeline is fitted"
-    assert "nothing here is fitted" in text.lower()
-    assert S.PRICING_MODEL_NAME in text and S.BASELINE_MODEL_NAME in text
-
-
-def test_a_split_with_no_rows_is_named_not_evaluated():
-    """Every priced contract expires before the test window opens, so the test
-    split evaluates 0 rows. The summary printed a frozen threshold anyway, so a
-    reader could not tell 'test passed' from 'test never ran'."""
-    lines = step08.split_coverage_lines(_splits(), _comparison_without_a_test_split())
-    text = "\n".join(lines)
-    assert "NOT EVALUATED" in text
-    assert "test" in text
-    assert "0 forecasts" in text
-    for name, count in (("training", 324), ("validation", 9)):
-        assert f"{name}: n={count}" in text
-
-
-def test_the_threshold_line_admits_it_was_never_tested():
-    """A threshold printed as 'frozen before test' beside an untested test split
-    reads as a result. It must say the split was not evaluated."""
-    lines = step08.threshold_lines(1.0, _splits(), _comparison_without_a_test_split())
-    text = "\n".join(lines)
-    assert "NEVER TESTED" in text.upper()
-    assert "0 forecasts" in text
-
-
-def test_the_threshold_line_says_tested_when_the_split_has_rows():
-    comparison = pd.concat([_comparison_without_a_test_split(), pd.DataFrame([
-        {"split": "test", "model_name": S.PRICING_MODEL_NAME,
-         "n_forecasts": 7, "rmse_usd_per_mmbtu": 0.5}])], ignore_index=True)
-    text = "\n".join(step08.threshold_lines(1.0, _splits(), comparison))
-    assert "NEVER TESTED" not in text.upper()
-    assert "n=7" in text
-
-
-def test_a_bucket_too_small_for_a_correlation_reports_it_unavailable():
-    """n_signals=2 with forecast_realized_correlation=0.9999999999999999 sat beside
-    direction_hit_fraction=0.0 in the committed artefact. Two points always
-    correlate to +/-1; it got both directions wrong and reported a correlation of 1."""
-    evaluation = pd.DataFrame({
-        "split": ["validation"] * 2 + ["training"] * 12,
-        "signal_score": [0.5, 0.6] + [0.5] * 12,
-        "direction": [-1, -1] + [-1] * 12,
-        "projected_change_usd_per_mmbtu": [-0.4, -0.5] + list(range(12)),
-        "realized_change_usd_per_mmbtu": [0.4, 0.5] + [value * 0.5 for value in range(12)],
-        "error_usd_per_mmbtu": [0.8, 1.0] + [0.1] * 12,
-    })
-    rows = step08.signal_bucket_rows(evaluation).set_index("split")
-    small = rows.loc["validation"]
-    assert small["n_signals"] == 2
-    assert pd.isna(small["forecast_realized_correlation"]), "a correlation on n=2 is mechanically +/-1"
-    assert "sample" in str(small["statistics_note"]).lower()
-    large = rows.loc["training"]
-    assert large["n_signals"] == 12
-    assert pd.notna(large["forecast_realized_correlation"])
 
 
 def test_a_threshold_chosen_from_zero_trades_says_it_had_no_evidence():
@@ -358,14 +315,30 @@ def test_a_threshold_chosen_from_zero_trades_says_it_had_no_evidence():
     tuning = pd.DataFrame({"score_threshold": [0.5, 1.0, 1.5],
                            "number_of_trades": [0, 0, 0],
                            "net_pnl_usd": [0.0, 0.0, 0.0]})
-    text = "\n".join(step08.threshold_lines(1.0, _splits(),
-                                            _comparison_without_a_test_split(), tuning))
+    text = "\n".join(step08.threshold_lines(1.0, _splits(), tuning))
     assert "NO EVIDENCE" in text.upper()
     assert "0 trades" in text
     traded = tuning.assign(number_of_trades=[4, 6, 2], net_pnl_usd=[10.0, 20.0, 5.0])
-    text = "\n".join(step08.threshold_lines(1.0, _splits(),
-                                            _comparison_without_a_test_split(), traded))
+    text = "\n".join(step08.threshold_lines(1.0, _splits(), traded))
     assert "NO EVIDENCE" not in text.upper()
+    assert "6 trades" in text
+
+
+def test_the_threshold_line_reports_the_test_window_in_trades_not_forecasts():
+    """The frozen threshold used to be printed beside a count of evaluated FORECASTS,
+    which is the pricing model's business. What tests a trading policy is whether it
+    placed a trade, so the untested case is now named in trades."""
+    tuning = pd.DataFrame({"score_threshold": [1.0], "number_of_trades": [3],
+                           "net_pnl_usd": [10.0]})
+    untested = pd.DataFrame({"cost_multiplier": [0.5, 1.0, 2.0], "number_of_trades": [0, 0, 0]})
+    text = "\n".join(step08.threshold_lines(1.0, _splits(), tuning, untested))
+    assert "NEVER TESTED" in text.upper()
+    assert "0 trades" in text
+    assert "forecast" not in text.lower()
+    tested = untested.assign(number_of_trades=[5, 5, 4])
+    text = "\n".join(step08.threshold_lines(1.0, _splits(), tuning, tested))
+    assert "NEVER TESTED" not in text.upper()
+    assert "5 trades" in text
 
 
 def test_a_zero_trade_portfolio_block_is_marked_not_evaluated():
@@ -383,28 +356,13 @@ def test_a_zero_trade_portfolio_block_is_marked_not_evaluated():
     assert "NOT EVALUATED" not in "\n".join(step08.metric_summary_lines(traded))
 
 
-def test_the_limitations_state_the_model_was_never_evaluated_out_of_sample():
-    """The honest statement is neither 'it loses out of sample' nor 'it wins
-    validation'. It is that the only non-trivial sample is in-sample training."""
-    lines = step08.limitation_lines({"mode": "synthetic"},
-                                    _comparison_without_a_test_split())
-    text = "\n".join(lines)
-    assert "never been evaluated out of sample" in text.lower()
-    assert "9" in text and "324" in text
-
-
-def test_the_model_comparison_is_stated_per_split_and_never_generalised():
-    """The model LOSES training (1.2173 vs 0.2913) and WINS validation (0.2994 vs
-    0.3566). One sentence covering both would be false either way, so the summary
-    states each split separately and names the winner from the numbers."""
-    lines = step08.model_versus_baseline_lines(_comparison_without_a_test_split())
-    text = "\n".join(lines)
-    assert "training" in text and "validation" in text
-    training = next(line for line in lines if "training" in line)
-    validation = next(line for line in lines if "validation" in line)
-    assert S.BASELINE_MODEL_NAME in training, "the baseline wins training"
-    assert S.PRICING_MODEL_NAME in validation, "the pricing model wins validation"
-    assert "0.2913" in training and "1.2173" in training
-    assert "0.2994" in validation and "0.3566" in validation
-    # and it must not claim a direction for a split it has no rows for
-    assert "test" not in text
+def test_the_limitations_no_longer_claim_a_forecast_evaluation():
+    """limitation_lines used to carry the out-of-sample forecast-row counts. The
+    forecast is not scored here any more, so the caveats are about the policy and
+    the data, and they must not reintroduce a row count as evidence."""
+    text = "\n".join(step08.limitation_lines({"mode": "synthetic"}))
+    assert "out of sample" not in text.lower()
+    assert "324" not in text and "forecast rows" not in text
+    assert "Synthetic results test program plumbing only" in text
+    real = "\n".join(step08.limitation_lines({"mode": "real"}))
+    assert "Synthetic results test program plumbing only" not in real

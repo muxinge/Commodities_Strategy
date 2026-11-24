@@ -154,12 +154,12 @@ COVARIANCE_LOOKBACK_DAYS = 60
 MIN_COVARIANCE_OBSERVATIONS = 20
 # GOVERNANCE CHOICE: Warn below this count for a 99% historical VaR; not a guarantee above it.
 MIN_OBSERVATIONS_FOR_99_VAR = 500
-# GOVERNANCE CHOICE: Fewest signals a reported correlation may be computed on; not
-# optimized. The reason it exists is arithmetic rather than statistical: at n=2 a
-# correlation is ALWAYS +/-1, so the validation bucket once printed
-# forecast_realized_correlation = 0.9999999999999999 on two signals whose directions
-# were both wrong. Below this floor the statistic is reported as unavailable.
-MIN_OBSERVATIONS_FOR_CORRELATION = 10
+# DELETED: MIN_OBSERVATIONS_FOR_CORRELATION. Its only reader was step08's
+# signal-strength bucket table, which scored the forecast a second time and went with
+# the rest of the pricing-validation overlap. Nothing in this system reports a
+# correlation now. Do not reintroduce the setting without reintroducing a statistic
+# that needs it, and do not reintroduce that statistic: the pricing component scores
+# its own forecast.
 
 # ---- Step 6: Reproducible fictional data, never market estimates ----
 SYNTHETIC_SEED = 42
