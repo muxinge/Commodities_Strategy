@@ -60,21 +60,35 @@ verified inputs, identifiers and source provenance, then save the file without `
 in its name. Nothing in this repo has done that — `VALIDATION.json` recorded
 `production_runs: 0`.
 
-## Prerequisites, and the one that currently fails
+## Prerequisites, and the environment that makes them work
 
-These demos need an **AMPL binary and a HiGHS shared library**, which is a different
-mechanism from the `amplpy` bindings the rest of the project uses. `run.py` and `joint.py`
-fall back to `/Applications/AMPL/ampl`, and `highs_reference.py` to
-`/Applications/AMPL/libhighs-ampl.1.dylib`. Neither path exists in this environment, so
-`python -m unittest discover -s pricing/optimization` reports **11 of 18 tests erroring on
-`dlopen`** — the only red suite in the repo.
+These demos need an **AMPL binary and a HiGHS solver**, which is a different mechanism from
+the `amplpy` bindings the rest of the project uses. `run.py` and `joint.py` fall back to
+`/Applications/AMPL/ampl`, and `highs_reference.py` to
+`/Applications/AMPL/libhighs-ampl.1.dylib`. Neither path exists here, and with those
+defaults `python -m unittest discover -s pricing/optimization` collects 18 tests and
+**errors on 11 of them** in `dlopen` — it was the only red suite in the repo.
 
-Point them at the solver the project already installs:
+Everything needed is already installed by the root `requirements.txt`, via
+`ampl-module-base` and `ampl-module-highs`. Point the three variables at it, from the repo
+root:
 
 ```bash
 export AMPL_BINARY="$PWD/.venv/lib/python3.12/site-packages/ampl_module_base/bin/ampl"
 export HIGHS_LIBRARY="$PWD/.venv/lib/python3.12/site-packages/ampl_module_highs/bin/libhighs-ampl.1.dylib"
+export PATH="$PWD/.venv/lib/python3.12/site-packages/ampl_module_highs/bin:$PATH"
 ```
+
+With those set the suite collects **29 tests and all 29 pass**. Note that eleven more tests
+*collect* once the solver resolves, so the 18-test run was not 18 passing and 11 failing —
+it was a suite that could not see most of itself.
+
+**All three lines are needed, and the third is the one that is easy to miss.**
+`HIGHS_LIBRARY` is the shared library the reference C API check `dlopen`s;
+the AMPL binary separately shells out to a `highs` **executable** and resolves it on `PATH`.
+With only the first two set, 28 of the 29 pass and `AMPLParity.
+test_joint_ampl_matches_independent_formulation` fails with
+`AMPL did not return an optimal joint solution. FAILED: failure; Cannot find "highs"`.
 
 The bundled licence is AMPL's free Demo tier, no registration, with maintenance through
 2027-01-31. An earlier version of this note said a renewable licence was required; that was

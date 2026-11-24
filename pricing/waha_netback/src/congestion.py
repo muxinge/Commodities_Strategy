@@ -128,10 +128,10 @@ def _load_sibling_component(name: str, path: Path):
 
 
 capacity = _load_sibling_component(
-    "waha_price_capacity", _PRICING_DIR / "net_exports" / "src" / "capacity.py"
+    "congestion_capacity", _PRICING_DIR / "net_exports" / "src" / "capacity.py"
 )
 supply_fetch = _load_sibling_component(
-    "waha_price_supply_fetch", _PRICING_DIR / "supply" / "fetch.py"
+    "congestion_supply_fetch", _PRICING_DIR / "supply" / "fetch.py"
 )
 
 #: Daily Waha prints, 2021-01 to 2026-11, from the Bloomberg NGTXOASI GNXF
@@ -263,7 +263,7 @@ Q_MAX = 0.98
 
 
 history = _load_sibling_component(
-    "waha_price_history", _PRICING_DIR / "balance_history.py"
+    "congestion_history", _PRICING_DIR / "balance_history.py"
 )
 
 
