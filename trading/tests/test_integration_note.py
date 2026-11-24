@@ -91,12 +91,15 @@ def test_the_cost_split_in_the_note_adds_up():
 def test_the_note_names_the_constraint_that_actually_binds():
     """The note has to print what each dollar limit actually runs at, recomputed.
 
-    Since the loss budgets were inverted to follow the trade size,
-    `per_trade_stress_loss` sits at exactly 100.0% of its own budget -- it IS the
-    position's stress loss -- so it can no longer reduce a trade below the desk's
-    target, and TARGET_LEG_MMBTU is what governs size. The portfolio budget the
-    note once called "reached first" is at a third on a sized trade, as it was at
-    13 units. A risk officer who doubled it would still get nothing."""
+    The budgets are a stated share of CAPITAL_USD, set so the desk's target is
+    permitted with headroom, so `per_trade_stress_loss` runs BELOW its own budget
+    on a full-size trade rather than at exactly 100.0% of it. (It sat at 100.0%
+    while the budget was derived from the traded size, which is what made it
+    unable to refuse anything.) What governs the approved size at this target is
+    still TARGET_LEG_MMBTU, because min(risk-permitted, desk target) picks the
+    target -- but the budget now has somewhere to refuse from. The portfolio budget
+    the note once called "reached first" is at under a third on a sized trade, as
+    it was at 13 units. A risk officer who doubled it would still get nothing."""
     sizing = _sizing()
     text = _note()
     per_trade = 100 * sizing["stress_at_size"] / S.PER_TRADE_LOSS_BUDGET_USD
@@ -109,6 +112,72 @@ def test_the_note_names_the_constraint_that_actually_binds():
     binding = text.split("binding")[1] if "binding" in text else ""
     assert "PER_TRADE_LOSS_BUDGET" in text
     assert f"{sizing['units']} units" in text or f"**{sizing['units']}\nunits**" in text
+    # The claim that killed the limit must not be in the note any more.
+    for inert in ("can no longer reject a full-size trade",
+                  "neither can ever bind on a full-size trade",
+                  "a restatement of the size rather"):
+        assert inert not in text, inert
+
+
+# ---- The defect this change fixes: a budget that could not refuse anything ----
+def test_the_note_shows_the_budget_is_an_appetite_that_can_refuse():
+    """The note has to print the budget, its capital share, the size it permits and
+    the headroom over the desk's target -- all recomputed here, none typed there.
+
+    While `PER_TRADE_LOSS_BUDGET_USD` was `TARGET_SPREAD_UNITS *
+    WORST_STRESS_LOSS_PER_UNIT_USD` the note correctly reported that the budget
+    could not refuse a full-size trade at any target. That is no longer true and
+    the note must not still say it; the figures below are what replaces it."""
+    text = _note()
+    per_unit = S.WORST_STRESS_LOSS_PER_UNIT_USD
+    permitted = H.maximum_units(S.PER_TRADE_LOSS_BUDGET_USD, per_unit)
+    assert permitted > S.TARGET_SPREAD_UNITS
+    for figure in (f"{S.PER_TRADE_LOSS_BUDGET_FRACTION:.3f}",
+                   f"{S.PER_TRADE_LOSS_BUDGET_USD:,.2f}",
+                   f"{S.PORTFOLIO_STRESS_BUDGET_FRACTION:.3f}",
+                   f"{S.PORTFOLIO_STRESS_BUDGET_USD:,.2f}",
+                   f"{S.TARGET_POSITION_STRESS_LOSS_USD:,.2f}",
+                   f"{100 * S.TARGET_POSITION_STRESS_SHARE_OF_CAPITAL:.2f}%",
+                   f"{100 * S.PER_TRADE_LOSS_BUDGET_FRACTION:.1f}%",
+                   f"{100 * S.PORTFOLIO_STRESS_BUDGET_FRACTION:.1f}%",
+                   f"{permitted} spread units",
+                   f"{permitted * S.CONTRACT_MULTIPLIER_MMBTU:,} MMBtu",
+                   f"{H.maximum_units(S.PORTFOLIO_STRESS_BUDGET_USD, per_unit)} spread units"):
+        assert figure in text, figure
+
+
+def test_the_note_tabulates_what_each_setting_of_the_dial_costs():
+    """The desk trades 99,999-999,999 MMBtu per leg and the budget fraction is the
+    dial that decides how much of that range is reachable. Every cell of that table
+    is recomputed here: spread units, the worst stress loss at that size, that loss
+    as a share of CAPITAL_USD, and the smallest fraction that would permit it."""
+    import math
+
+    text = _note()
+    per_unit = S.WORST_STRESS_LOSS_PER_UNIT_USD
+    step = 0.005
+    for leg_mmbtu in (100_000, 250_000, 500_000, 999_999):
+        units = int(leg_mmbtu // S.CONTRACT_MULTIPLIER_MMBTU)
+        loss = units * per_unit
+        required = loss / S.CAPITAL_USD
+        dial = math.ceil(required / step) * step
+        # The rounded-up dial really does permit the size it is quoted against.
+        assert H.maximum_units(dial * S.CAPITAL_USD, per_unit) >= units
+        for figure in (f"{leg_mmbtu:,}", f"| {units} |", f"{loss:,.2f}",
+                       f"{100 * required:.2f}%", f"{required:.6f}", f"{dial:.3f}"):
+            assert figure in text, (leg_mmbtu, figure)
+    # The top of the range is roughly 30% of capital on ONE position, and the note
+    # must say so in words as well as in the table.
+    top_units = int(S.MAX_TRADED_LEG_MMBTU // S.CONTRACT_MULTIPLIER_MMBTU)
+    top_required = top_units * per_unit / S.CAPITAL_USD
+    top_share = round(100 * top_required)
+    assert f"{top_share}% of capital" in text, f"{top_share}% of capital"
+    # ... and what three of those at once would need of the whole-book appetite.
+    whole_book = 100 * S.CONCURRENT_FULL_SIZE_POSITIONS * top_required
+    assert f"{whole_book:.2f}% of capital" in text, f"{whole_book:.2f}% of capital"
+    assert "risk-appetite decision" in text
+    # And the dial itself has to be named as the desk's, not the model's.
+    assert "PER_TRADE_LOSS_BUDGET_FRACTION" in text
 
 
 # ---- "Do not action": two figures no code at HEAD can produce ----

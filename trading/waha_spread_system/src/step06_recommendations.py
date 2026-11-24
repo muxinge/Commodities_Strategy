@@ -199,8 +199,10 @@ def review_and_exit_sections(signal: dict, risk: dict | None = None,
             f"USD {S.CAPITAL_USD:,.0f} allocated capital) spread over the desk's target of "
             f"{target_units} units — so a reduced approval scales this stop down with it. "
             f"It is NOT the per-trade loss budget, which is USD "
-            f"{S.PER_TRADE_LOSS_BUDGET_USD:,.2f}: that budget is this position's own worst "
-            f"stress loss at full size, and a stop has to sit below the loss it guards. "
+            f"{S.PER_TRADE_LOSS_BUDGET_USD:,.2f} ({S.PER_TRADE_LOSS_BUDGET_FRACTION:.1%} of "
+            f"capital): that budget is the desk's risk appetite and sits above a full-size "
+            f"position's worst stress loss of USD {S.TARGET_POSITION_STRESS_LOSS_USD:,.2f}, "
+            f"while a stop has to sit below the loss it guards. "
             f"How tight the stop should be is a policy level the desk has not set; only the "
             f"proportionality is decided here. An exact stop price is not guaranteed.",
             "- Target: exit when the observed spread reaches the forecast in the trade's direction.",

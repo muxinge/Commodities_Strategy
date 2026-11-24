@@ -12,10 +12,12 @@ KEY FORMULA: A spread unit is one contract in each of two delivery months.
 from pathlib import Path
 import sys
 
-# The desk's loss budgets are derived from the size it trades and from the pricing
-# component's MEASURED error, so this module has to be able to read that error. The
-# bridge is imported, never copied: a typed per-unit figure here would be stale the
-# moment the pricing run changed. trading/ is APPENDED, never inserted, for the same
+# The worst stress loss ONE spread unit takes is a MEASUREMENT of the pricing
+# component's error, and this module reports it beside the loss budgets, so this
+# module has to be able to read that error. The budgets themselves are shares of
+# CAPITAL_USD and are not measured -- see THE LOSS BUDGETS ARE A RISK APPETITE
+# below. The bridge is imported, never copied: a typed per-unit figure here would
+# be stale the moment the pricing run changed. trading/ is APPENDED, never inserted, for the same
 # reason step03 appends it -- a stale duplicate `src` package used to live there.
 _TRADING_DIR = Path(__file__).resolve().parents[2]
 if str(_TRADING_DIR) not in sys.path:
@@ -147,49 +149,78 @@ MAX_TRADED_LEG_MMBTU = 999_999
 # published WAH size because the budgets below are a desk-level figure.
 TARGET_SPREAD_UNITS = int(TARGET_LEG_MMBTU // CONTRACT_MULTIPLIER_MMBTU)
 
-# THE LOSS BUDGETS FOLLOW THE TRADE SIZE. THEY DO NOT CAP IT.
+# THE LOSS BUDGETS ARE A RISK APPETITE. THEY MUST BE ABLE TO REFUSE A TRADE.
 #
-# WHAT WAS WRONG. Both budgets used to be fixed fractions of capital -- 1% per
-# trade and 3% for the book -- and the per-trade one then decided the size:
-# min(100,000 / 7,592.61, 40) = min(13, 40) = 13 units, i.e. 32,500 MMBtu per leg.
-# That is five figures against a six-figure instruction, and the budget was the
-# binding constraint at 98.7% of itself, so the desk's stated size was unreachable
-# without editing a capital fraction that has nothing to do with size.
+# TWO WRONG VERSIONS PRECEDED THIS ONE, and both are worth stating so neither
+# comes back.
 #
-# WHAT IT IS NOW. The per-trade budget IS the target position's own worst stress
-# loss, measured: TARGET_SPREAD_UNITS times the worst loss one spread unit takes
-# over the pricing component's measured-error stress set. So a full-size trade fits
-# its budget exactly, by construction, and the desk's target is what binds.
+# (1) A capital fraction too small for the book. 1% per trade and 3% for the book
+# sized min(100,000 / 7,592.61, 40) = min(13, 40) = 13 units, i.e. 32,500 MMBtu per
+# leg -- five figures against the desk's six-figure instruction, with the budget
+# binding at 98.7% of itself. The fraction was wrong; making it a fraction was not.
 #
-# WHAT THIS COSTS, STATED. These are measured consequences, not choices, and the
-# percentages are computed here rather than typed. INTEGRATION.md reports them.
-# Nothing below re-tightens a budget to make the share of capital look smaller.
+# (2) A budget DERIVED from the traded size: PER_TRADE_LOSS_BUDGET_USD =
+# TARGET_SPREAD_UNITS * WORST_STRESS_LOSS_PER_UNIT_USD, with the book budget three
+# times it. That fixed the size but destroyed the limit. The check is
+# `position_stress_loss <= budget`, so for a full-size position it read `X <= X`,
+# and because BOTH sides scaled with the size, no target was ever refused -- at
+# 999,999 MMBtu per leg just as much as at 100,000. A limit that cannot bind is a
+# descriptive label, and only MARGIN_BUDGET_USD was left able to refuse anything.
 #
+# WHAT IT IS NOW. Both budgets are a stated share of CAPITAL_USD again, which is
+# what a risk appetite is: a number the desk owns, that does NOT move when the
+# position moves. The default fraction is chosen so the desk's current target is
+# permitted with modest headroom -- it is not chosen to make the target fit
+# exactly, because an exact fit is version (2) again.
+# trading/tests/test_settings.py::test_moving_the_desks_target_cannot_move_the_loss_budgets
+# runs this file at both ends of the desk's range and fails if either budget moves.
+#
+# RISK APPETITE. THE DESK'S TO SET, and the only dial that decides how much of the
+# desk's stated 99,999-999,999 MMBtu/leg range is reachable. It is the share of
+# CAPITAL_USD this desk will put at stress on ONE position. Nothing in this model
+# can choose it: it is a statement about how much money the desk is prepared to
+# lose, not a measurement of anything.
+#
+# WHERE THE DEFAULT COMES FROM, and it is still a choice. A full-size position at
+# the current TARGET_LEG_MMBTU puts 3.04% of capital at stress (measured; see
+# TARGET_POSITION_STRESS_SHARE_OF_CAPITAL below, which is computed, not typed).
+# 0.035 is that rounded up to the next half-percent of capital, so the target is
+# permitted with room for roughly six more spread units and anything materially
+# larger is refused. trading/INTEGRATION.md tabulates what other settings cost.
+PER_TRADE_LOSS_BUDGET_FRACTION = 0.035
+# Per-trade stress-loss limit, USD. DERIVED from capital and the appetite above.
+PER_TRADE_LOSS_BUDGET_USD = PER_TRADE_LOSS_BUDGET_FRACTION * CAPITAL_USD
 # ASSUMPTION, and the one the desk can change: how many full-size positions may be
 # stressed at once. This is NOT a limit on the number of open tickets -- the removed
 # MAX_CONCURRENT_POSITIONS was that, and it stays removed. Nothing counts positions;
-# this scales one dollar budget into the whole-book dollar budget.
+# this scales the per-trade appetite into the whole-book appetite.
 CONCURRENT_FULL_SIZE_POSITIONS = 3
+# Whole-book share of capital at stress. DERIVED from the per-trade appetite, so
+# one dial moves both, and it is a capital fraction for the same reason: a book
+# budget that scaled with the book could not refuse a book either.
+PORTFOLIO_STRESS_BUDGET_FRACTION = (
+    CONCURRENT_FULL_SIZE_POSITIONS * PER_TRADE_LOSS_BUDGET_FRACTION)
+# Whole-book scenario-loss limit, USD. DERIVED from capital and that fraction.
+PORTFOLIO_STRESS_BUDGET_USD = PORTFOLIO_STRESS_BUDGET_FRACTION * CAPITAL_USD
 # Worst stress loss on ONE spread unit, USD. MEASURED, read from the pricing
 # component's published out-of-sample error through trading/pricing_bridge.py, never
 # typed. It is the same number the risk model charges a candidate per unit; see
-# test_the_per_unit_stress_loss_in_settings_is_the_one_risk_measures.
+# test_the_per_unit_stress_loss_in_settings_is_the_one_risk_measures. It is what
+# makes this module do file I/O at import.
 WORST_STRESS_LOSS_PER_UNIT_USD = _bridge.worst_stress_loss_per_unit_usd(
     CONTRACT_MULTIPLIER_MMBTU, ROUND_TRIP_COST_USD_PER_MMBTU, PRICING_FORECAST_MODEL)
-# Per-trade stress-loss limit, USD. DERIVED from the size traded, never typed.
-PER_TRADE_LOSS_BUDGET_USD = TARGET_SPREAD_UNITS * WORST_STRESS_LOSS_PER_UNIT_USD
-# Whole-book scenario-loss limit, USD. DERIVED from the same per-trade figure.
-PORTFOLIO_STRESS_BUDGET_USD = CONCURRENT_FULL_SIZE_POSITIONS * PER_TRADE_LOSS_BUDGET_USD
-# What those budgets are as shares of capital. DERIVED and reported, not inputs.
-PER_TRADE_LOSS_BUDGET_SHARE_OF_CAPITAL = PER_TRADE_LOSS_BUDGET_USD / CAPITAL_USD
-PORTFOLIO_STRESS_BUDGET_SHARE_OF_CAPITAL = PORTFOLIO_STRESS_BUDGET_USD / CAPITAL_USD
+# What the desk's target size costs at stress. MEASURED CONSEQUENCE, reported and
+# never a limit: it is what the per-trade budget is CHECKED AGAINST at full size,
+# not what the budget is. INTEGRATION.md prints both and the gap between them.
+TARGET_POSITION_STRESS_LOSS_USD = TARGET_SPREAD_UNITS * WORST_STRESS_LOSS_PER_UNIT_USD
+TARGET_POSITION_STRESS_SHARE_OF_CAPITAL = TARGET_POSITION_STRESS_LOSS_USD / CAPITAL_USD
 # GOVERNANCE CHOICE, and still an UNSET POLICY LEVEL: the per-position open-loss
 # stop at the desk's target size, as a share of capital. This used to BE the
 # per-trade loss budget, and it cannot be any more: a stop has to sit below the
-# stress loss it guards, while the budget above now equals that stress loss. The
-# rate is unchanged at PER_TRADE stop / TARGET_SPREAD_UNITS = 2,500 USD per spread
-# unit. How tight the stop should be is a decision the desk still owes; only the
-# proportionality and this separation are decided here.
+# stress loss it guards, and PER_TRADE_LOSS_BUDGET_USD now sits above it. The rate
+# is unchanged at POSITION_STOP_BUDGET_USD / TARGET_SPREAD_UNITS = 2,500 USD per
+# spread unit. How tight the stop should be is a decision the desk still owes; only
+# the proportionality and this separation are decided here.
 POSITION_STOP_BUDGET_FRACTION = 0.01
 POSITION_STOP_BUDGET_USD = POSITION_STOP_BUDGET_FRACTION * CAPITAL_USD
 # ASSUMPTION: initial margin per spread unit (one contract in each of two delivery

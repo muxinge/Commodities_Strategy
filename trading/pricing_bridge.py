@@ -876,11 +876,14 @@ def worst_stress_loss_per_unit_usd(multiplier_mmbtu: float,
                                    model: str = "waha_netback") -> float:
     """Return the worst loss ONE spread unit takes over the measured stress set, USD.
 
-    WHY THIS LIVES HERE. The desk's loss budgets are derived from the size it
-    actually trades: a full-size position's own worst stress loss. That figure is a
-    MEASUREMENT of this pricing component's error, so `step00_settings` reads it
-    from the component through this module rather than typing a number that would
-    drift the moment the pricing run changes.
+    WHY THIS LIVES HERE. This is the number the risk model divides the desk's loss
+    budget by to get the size it permits, and the number a full-size position's own
+    stress loss is measured with. It is a MEASUREMENT of this pricing component's
+    error, so `step00_settings` reads it from the component through this module
+    rather than typing a figure that would drift the moment the pricing run
+    changes. The loss budgets themselves are NOT measured: they are stated shares
+    of `CAPITAL_USD`, because a budget derived from the traded size cannot refuse a
+    trade. See THE LOSS BUDGETS ARE A RISK APPETITE in trading/INTEGRATION.md.
 
     Both trade directions are tried, because a stress row that is adverse for a
     short is a gain for a long and the budget must cover either.

@@ -40,7 +40,7 @@ the regression below was fitted on), `build_spread_errors`,
 `MIN_SPREAD_ERROR_OBSERVATIONS` (was `5`), `MIN_TRAINING_ROWS_PER_PREDICTOR`
 (was `10`), `STORAGE_BASELINE_YEARS` (was `5`).
 
-**What replaced them:** `trading/pricing_bridge.py` (     909 lines, new). It reads
+**What replaced them:** `trading/pricing_bridge.py` (912 lines, new). It reads
 the pricing components' published netback output — the forward fan, the
 nowcast history, and the component's own backtest metrics — and hands the
 trading system a forecast, an uncertainty scale, and a stress table built from
@@ -148,15 +148,16 @@ prints from the bridge, so a drifting number fails.
    RMSE **$1.25014/MMBtu**, spread max **$2.93344/MMBtu**. The worst loss per
    spread unit reconciles as `2.9334427539 * 2,500 MMBtu` (**$7,333.61**) plus
    the round-trip cost `0.1036 * 2,500 MMBtu` (**$259.00** — see ASSUMPTION
-   CHANGED, below), for **$7,592.61** per unit. That per-unit figure is now what
-   the per-trade loss budget is built from, rather than what a capital fraction is
-   divided by: see THE LOSS BUDGETS FOLLOW THE TRADE SIZE, below.
+   CHANGED, below), for **$7,592.61** per unit. That per-unit figure is what the
+   per-trade loss budget is divided by to get the size risk permits, and what a
+   full-size position's own stress loss is measured with: see THE LOSS BUDGETS
+   ARE A RISK APPETITE, below.
 
    **How much the choice of stress set is worth, measured at HEAD.** Swap
    `stress_scenarios_from_measured_error()` for `stress_scenarios_from_pricing()`
    on a pair the fan actually publishes and the worst loss per spread unit falls
    from **$7,592.61** to **$259.00** — a factor of 29 — and the size the dollar
-   limits alone would permit goes from **40 units** to **1,172**. The $259.00 is the round-trip cost and nothing
+   limits alone would permit goes from **46 units** to **1,351**. The $259.00 is the round-trip cost and nothing
    else: with every scenario one-sided against a long, a short spread takes no
    price loss at all, so the only thing left to stress is the exit. Both figures
    are recomputed by `trading/tests/test_integration_note.py`. An earlier version
@@ -173,12 +174,13 @@ prints from the bridge, so a drifting number fails.
 | `CAPITAL_USD` | absent | `10,000,000.0` | given by the desk |
 | `TARGET_LEG_MMBTU` | absent | `100,000` per leg (40 contracts at 2,500 MMBtu/contract) | given by the desk |
 | `MAX_TRADED_LEG_MMBTU` | absent | `999,999` per leg (399 contracts) | top of the desk's range |
-| `PER_TRADE_LOSS_BUDGET_USD` | `2,000.0` | `TARGET_SPREAD_UNITS * WORST_STRESS_LOSS_PER_UNIT_USD` = `303,704.28` | DERIVED from the traded size |
-| `PORTFOLIO_STRESS_BUDGET_USD` | `5,000.0` | `3 * PER_TRADE_LOSS_BUDGET_USD` = `911,112.83` | 3 concurrent full-size positions, an **ASSUMPTION** |
+| `PER_TRADE_LOSS_BUDGET_FRACTION` | absent (the `2,000.0` was typed) | `0.035` | **RISK APPETITE**, the desk's to set |
+| `PER_TRADE_LOSS_BUDGET_USD` | `2,000.0` | `PER_TRADE_LOSS_BUDGET_FRACTION * CAPITAL_USD` = `350,000.00` | DERIVED from capital and that appetite |
+| `PORTFOLIO_STRESS_BUDGET_FRACTION` | absent (the `5,000.0` was typed) | `3 * PER_TRADE_LOSS_BUDGET_FRACTION` = `0.105` | 3 concurrent full-size positions, an **ASSUMPTION** |
+| `PORTFOLIO_STRESS_BUDGET_USD` | `5,000.0` | `PORTFOLIO_STRESS_BUDGET_FRACTION * CAPITAL_USD` = `1,050,000.00` | DERIVED from capital and that fraction |
 | `WORST_STRESS_LOSS_PER_UNIT_USD` | absent | `7,592.61` per spread unit | **MEASURED**, read from the pricing component |
+| `TARGET_POSITION_STRESS_LOSS_USD` | absent | `TARGET_SPREAD_UNITS * WORST_STRESS_LOSS_PER_UNIT_USD` = `303,704.28` | MEASURED CONSEQUENCE of the size, **not a limit** |
 | `POSITION_STOP_BUDGET_USD` | absent | `0.01 * CAPITAL_USD` = `100,000.0` | the stop, split out of the loss budget |
-| `PER_TRADE_LOSS_BUDGET_FRACTION` | absent | removed | the inverted dependency |
-| `PORTFOLIO_STRESS_BUDGET_FRACTION` | absent | removed | the inverted dependency |
 | `MARGIN_BUDGET_USD` | `6,000.0` | `0.10 * CAPITAL_USD` = `1,000,000.0` | assumed fraction of capital |
 | `ROUND_TRIP_COST_USD_PER_MMBTU` | `0.04` | `0.1036`, built up from four assumed components | **ASSUMED** — see below |
 | `COMMISSION_PER_CONTRACT_SIDE_USD` | `0.0` | `2.25`, derived from two of those same components | **ASSUMED** |
@@ -187,8 +189,10 @@ prints from the bridge, so a drifting number fails.
 
 The old `$2,000` per-trade and `$5,000` portfolio budgets were a toy book, and
 the two contract-count limits are gone outright: the desk limits this book in
-dollars of stress loss and margin, not by counting open tickets. The budgets
-themselves no longer come from `CAPITAL_USD` at all — see the next section.
+dollars of stress loss and margin, not by counting open tickets. Both loss
+budgets are a stated share of `CAPITAL_USD` — a risk appetite that can refuse a
+trade — and the share is set so the desk's target size is permitted. See the
+next section for what each setting of that share costs.
 
 **The transaction cost is an assumption, stated as one.** `ROUND_TRIP_COST_
 USD_PER_MMBTU` is `FILLS_PER_ROUND_TRIP (4) * (BID_ASK_COST_USD_PER_MMBTU
@@ -210,7 +214,7 @@ contract, so the bid/ask and slippage terms could be measured instead of
 assumed; or the desk's own broker fill reports, which would measure the same
 quantities directly against what was actually paid.
 
-## THE LOSS BUDGETS FOLLOW THE TRADE SIZE, and here is what that costs
+## THE LOSS BUDGETS ARE A RISK APPETITE, and here is what each setting costs
 
 **The traded size is six-figure MMBtu per leg.** The desk's range is roughly
 **100,000 to 999,999 MMBtu** on each leg of the spread — 40 to 400 contracts at
@@ -218,64 +222,116 @@ quantities directly against what was actually paid.
 (**40** spread units) and `MAX_TRADED_LEG_MMBTU` records the top of the range at
 **999,999** (399 whole units).
 
-**What was wrong.** Both loss budgets were fixed fractions of capital, and the
-per-trade one then decided the size: `min(100,000 / 7,592.61, 40) = min(13, 40)`
-= **13 units = 32,500 MMBtu per leg**. That is five figures against a six-figure
-instruction, and the budget was the binding constraint at 98.7% of itself, so the
-desk's own stated size was unreachable without editing a capital fraction that has
-nothing to do with size.
+**Two wrong versions came before this one, and both belong on the record.**
 
-**What it is now.** The dependency runs the other way. The per-trade budget IS the
-target position's own worst stress loss, and the portfolio budget is a stated
-number of concurrent full-size positions:
+1. **A capital fraction too small for the book.** 1% per trade and 3% for the
+   book sized `min(100,000 / 7,592.61, 40) = min(13, 40)` = **13 units = 32,500
+   MMBtu per leg** — five figures against a six-figure instruction, with the
+   budget binding at 98.7% of itself. The *fraction* was wrong. Making it a
+   fraction was not.
+2. **A budget derived from the traded size.** `PER_TRADE_LOSS_BUDGET_USD =
+   TARGET_SPREAD_UNITS * WORST_STRESS_LOSS_PER_UNIT_USD`, with the book budget
+   three times it. That fixed the size and destroyed the limit. The check is
+   `position_stress_loss <= budget`, so at full size it read `X <= X`, and
+   because **both sides scaled with the size**, no target was ever refused — at
+   999,999 MMBtu per leg exactly as much as at 100,000. Only
+   `MARGIN_BUDGET_USD` was left able to refuse anything. A risk limit that
+   cannot bind is not a risk limit.
+
+**What it is now.** Both budgets are a stated share of `CAPITAL_USD`, which is
+what a risk appetite is: a number the desk owns, that does not move when the
+position moves.
 
 - `WORST_STRESS_LOSS_PER_UNIT_USD` = **$7,592.61** per spread unit, **MEASURED**,
   read from the pricing component's published out-of-sample error through
-  `pricing_bridge.worst_stress_loss_per_unit_usd()` and never typed.
-- `PER_TRADE_LOSS_BUDGET_USD` = `40 * 7,592.61` = **$303,704.28**, which is
-  **3.04% of `CAPITAL_USD`**.
-- `PORTFOLIO_STRESS_BUDGET_USD` = `3 * 303,704.28` = **$911,112.83**, which is
-  **9.11% of `CAPITAL_USD`**. The **3** is an **ASSUMPTION the desk can change**:
-  how many full-size positions may be stressed at once. It is not a limit on the
-  number of open tickets — nothing counts positions, and `MAX_CONCURRENT_POSITIONS`
-  stays removed.
-- `CAPITAL_USD` is unchanged at `$10,000,000`.
+  `pricing_bridge.worst_stress_loss_per_unit_usd()` and never typed. This is the
+  one thing in the chain that is a measurement, and it is what makes
+  `step00_settings` read a file at import.
+- `PER_TRADE_LOSS_BUDGET_FRACTION` = **0.035**, i.e. **3.5% of `CAPITAL_USD`**.
+  **RISK APPETITE. The desk's to set.** Nothing in this model can choose it.
+- `PER_TRADE_LOSS_BUDGET_USD` = `0.035 * 10,000,000` = **$350,000.00**, which
+  permits **46 spread units** = **115,000 MMBtu** per leg.
+- `PORTFOLIO_STRESS_BUDGET_FRACTION` = `3 * 0.035` = **0.105**, i.e. **10.5% of
+  `CAPITAL_USD`**, and `PORTFOLIO_STRESS_BUDGET_USD` = **$1,050,000.00**, which
+  permits **138 spread units** across the whole book. The **3** is an
+  **ASSUMPTION the desk can change**: how many full-size positions may be
+  stressed at once. It is not a limit on the number of open tickets — nothing
+  counts positions, and `MAX_CONCURRENT_POSITIONS` stays removed.
+- `TARGET_POSITION_STRESS_LOSS_USD` = `40 * 7,592.61` = **$303,704.28**, which is
+  **3.04% of `CAPITAL_USD`**. This is a **measured consequence of the size**, not
+  a limit: it is what the per-trade budget is checked *against* at full size. The
+  gap between it and the $350,000.00 budget — about **six spread units** — is the
+  headroom, and it is why the budget can refuse something.
 
-**The size the risk model now permits is 40 spread units — 100,000 MMBtu per leg,
-exactly the desk's target — for all 46 candidates.** `risk_permitted_units` and
-`desk_target_units` are both 40 in every row of `risk_summary.csv`.
+**Where the 0.035 came from, and it is still a choice.** It is the 3.04% a
+full-size position actually puts at stress, rounded up to the next half-percent
+of capital. That is a way of writing down "permit today's target, refuse
+materially more"; it is not a derivation, and a desk with a different appetite
+should type a different number. The table further down says what the other
+numbers buy.
+
+**The size the risk model approves is 40 spread units — 100,000 MMBtu per leg,
+the desk's target — for all 46 candidates.** `risk_permitted_units` is **46** and
+`desk_target_units` is **40** in every row of `risk_summary.csv`, and the
+approved size is `min()` of the two, so what governs size *at this target* is
+still `TARGET_LEG_MMBTU`. The difference from version (2) is that the budget is
+no longer equal to the thing it checks, so it has somewhere to refuse from.
 
 | Limit | Constant | At one full-size trade | Peak over the whole run |
 | --- | --- | ---: | ---: |
-| Per-trade stress loss | `PER_TRADE_LOSS_BUDGET_USD` $303,704.28 | $303,704.28 — **100.0%** | $303,704.28 — **100.0%** |
-| Portfolio stress loss | `PORTFOLIO_STRESS_BUDGET_USD` $911,112.83 | $303,704.28 — **33.3%** | $318,889.49 — **35.0%** |
+| Per-trade stress loss | `PER_TRADE_LOSS_BUDGET_USD` $350,000.00 | $303,704.28 — **86.8%** | $303,704.28 — **86.8%** |
+| Portfolio stress loss | `PORTFOLIO_STRESS_BUDGET_USD` $1,050,000.00 | $303,704.28 — **28.9%** | $318,889.49 — **30.4%** |
 | Assumed margin | `MARGIN_BUDGET_USD` $1,000,000 | $60,000 — **6.0%** | $63,000 — **6.3%** |
 
-**Say the consequence plainly: the per-trade loss budget can no longer reject a
-full-size trade.** It sits at exactly **100.0%** of itself at the target size,
-because it IS that position's stress loss, and the check is `<=`. It can still
-reject anything LARGER than the target, and it is still the number that appears in
-`limit_checks` for a human to sign, but it is a restatement of the size rather
-than a constraint on it. **The constraint that now governs size is
-`TARGET_LEG_MMBTU` itself.** That is what inverting the dependency means, and a
-risk officer must not read the 100% as a near-breach or the 3.04% as a limit
-somebody chose.
+**Both loss budgets can refuse a trade, and this is where each one does it.** The
+per-trade budget refuses anything above **46** spread units; the whole-book budget
+refuses a book above **138**. `trading/tests/test_settings.py::test_each_loss_
+budget_can_refuse_a_trade` asserts both edges, and
+`::test_moving_the_desks_target_cannot_move_the_loss_budgets` executes this
+settings file at both ends of the desk's stated range and fails if either dollar
+budget moves — which is the test version (2) could not have passed.
 
-**And one more consequence, because it is the one that bites at the top of the
-desk's range.** Both loss budgets scale with the traded size, so neither can ever
-bind on a full-size trade however large the target gets. `MARGIN_BUDGET_USD` does
-**not** scale with size — it is 10% of capital — so it is the first limit that
-would actually refuse. At the top of the range, 399 units per leg, one position's
-assumed margin is `399 * 1,500` = **$598,500** (59.9% of the margin budget) and a
-**second** concurrent full-size position would breach it at $1,197,000. The
-`$1,500`-per-spread figure it is compared against is still an **assumption** — the
-clearing house's number, not ours, not scaled by `CAPITAL_USD`, and not yet
-replaced by a venue quote — so the only brake on size at the top of this range
-rests on an unverified figure.
+### The dial, and what each setting of it costs
+
+The desk said it trades **99,999 to 999,999 MMBtu per leg**.
+`PER_TRADE_LOSS_BUDGET_FRACTION` is the dial that decides how much of that range
+is reachable, and every setting has a price. Each row below is the worst stress
+loss a full position of that size takes over the measured-error stress set, at
+**$7,592.61** per spread unit.
+
+| Leg size, MMBtu | Spread units | Worst stress loss at that size | Share of `CAPITAL_USD` | Smallest fraction that permits it | Rounded up to the next 0.005 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100,000 | 40 | $303,704.28 | **3.04%** | `0.030370` | **`0.035`** |
+| 250,000 | 100 | $759,260.69 | **7.59%** | `0.075926` | **`0.080`** |
+| 500,000 | 200 | $1,518,521.38 | **15.19%** | `0.151852` | **`0.155`** |
+| 999,999 | 399 | $3,029,450.15 | **30.29%** | `0.302945` | **`0.305`** |
+
+The two fraction columns are the same quantity twice: the smallest fraction that
+permits a size is that size's own stress share, because the check is `<=`, and the
+last column rounds it up to the next half-percent of capital so it is a number a
+desk would actually type. `0.035`, the default, is the first row's rounding.
+
+**Stated plainly: reaching the top of the desk's range — 999,999 MMBtu per leg —
+means roughly 30% of capital at stress on a single position**, and three such
+positions concurrently would need a whole-book appetite of `3 * 0.302945` =
+**90.88% of capital**. That
+is a **risk-appetite decision the desk owns**, not something this model should
+decide. The numbers above are what the decision costs; the choice is not made
+here.
+
+**What does not scale with the appetite.** `MARGIN_BUDGET_USD` is 10% of capital
+and the per-spread margin it is compared against does not move with our capital at
+all. At the top of the range, 399 units per leg, one position's assumed margin is
+`399 * 1,500` = **$598,500** (59.9% of the margin budget) and a **second**
+concurrent full-size position would breach it at $1,197,000. The `$1,500`-per-
+spread figure is `MARGIN_PER_SPREAD_USD`, an **assumed initial margin** and not a
+stress loss — the clearing house's number, not ours, and not yet replaced by a
+venue quote — so one of the two brakes at the top of this range rests on an
+unverified figure.
 
 **An earlier version of this section said the portfolio budget was "reached first
 on every sized trade", and that was wrong.** At 13 units it was a third used;
-at 40 units it is a third used. Doubling it would still move nothing.
+at 40 units it is under a third used. Doubling it would still move nothing.
 
 **The per-position open-loss stop is proportional to size, its level is still
 unset, and it is no longer the loss budget.** The stop is now its own constant,
@@ -283,9 +339,9 @@ unset, and it is no longer the loss budget.** The stop is now its own constant,
 desk's target size at the rate it already had: **$2,500 per spread unit**, so a
 full 40-unit position stops at exactly `$100,000` as it always did and a 13-unit
 position at `$32,500`. It had to be split out of `PER_TRADE_LOSS_BUDGET_USD`: that
-budget is now a full-size position's own stress loss, and a stop set to the loss it
-is supposed to prevent cannot fire before the loss has happened — the same
-inertness as the old flat stop, in a new disguise. At $2,500 per unit the stop sits
+budget sits above a full-size position's own stress loss, and a stop set to it
+could not fire before the budget was exhausted — the same inertness as the old
+flat stop, in a new disguise. At $2,500 per unit the stop sits
 strictly below the $7,592.61 per unit it guards, at every size. The flat stop it
 replaced was unreachable for every position this book has held: the worst open loss
 any ledger position actually ran is **$1,415.57**. **None of this chooses a stop

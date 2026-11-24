@@ -467,8 +467,9 @@ def exit_reason(position: dict, mark: dict, session_date: pd.Timestamp) -> str:
     # spread over the desk's target size -- $2,500 per spread unit -- so it scales
     # with the size actually held and is reachable at any size, and at the desk's
     # full target size it is the same $100,000 as before. It is deliberately NOT the
-    # per-trade loss budget any more: that budget is a full-size position's own
-    # stress loss, and a stop set to the loss it guards cannot fire in time.
+    # per-trade loss budget any more: that budget is the desk's stated risk appetite
+    # and sits above a full-size position's worst stress loss, so a stop set to it
+    # could not fire before the budget was exhausted.
     stop_usd = H.position_loss_stop_usd(position["units"], position["multiplier_mmbtu"])
     if stop_usd > 0 and mark["mark_pnl_usd"] < -stop_usd:
         return "per-trade open-loss budget exceeded"

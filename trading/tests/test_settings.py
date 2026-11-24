@@ -120,8 +120,8 @@ def test_prepending_trading_to_sys_path_cannot_shadow_the_live_package():
     resolved, budget, has_removed_limit = result.stdout.strip().splitlines()
     assert Path(resolved).resolve() == PACKAGE_ROOT / "src" / "step00_settings.py", (
         "a stale src/ package is importable as `src` again; archive it")
-    # The live budget is DERIVED from the trade size, so it is not a round number
-    # and the stale copy's 2000.0 cannot be mistaken for it.
+    # The live budget is a stated share of CAPITAL_USD, two orders of magnitude
+    # above the stale copy's toy 2000.0, so the two cannot be mistaken.
     assert float(budget) == S.PER_TRADE_LOSS_BUDGET_USD != 2000.0
     assert has_removed_limit == "False", "the stale package's removed limits came back"
 
@@ -156,27 +156,142 @@ def test_the_traded_size_is_six_figure_mmbtu_per_leg():
     assert S.MAX_TRADED_LEG_MMBTU == 999_999
 
 
-def test_the_loss_budgets_follow_the_trade_size_rather_than_capping_it():
-    """INVERTED, on the desk's instruction. PER_TRADE_LOSS_BUDGET_USD was a fixed
-    1% of capital, so sizing was min(100,000 / 7,592.61, 40) = min(13, 40) = 13
-    units = 32,500 MMBtu -- five figures against a six-figure instruction, with the
-    budget binding at 98.7% of itself.
+def test_the_loss_budgets_are_a_stated_fraction_of_capital():
+    """A RISK LIMIT THAT CANNOT BIND IS NOT A RISK LIMIT.
 
-    The dependency now runs the other way: the per-trade budget IS the target
-    position's own worst stress loss, and the portfolio budget is a stated number of
-    concurrent full-size positions. Both are derived, neither is typed, and neither
-    is a fraction of capital any more."""
+    Two wrong versions preceded this one. The first was `0.01 * CAPITAL_USD`, which
+    sized `min(100,000 / 7,592.61, 40) = min(13, 40) = 13` units = 32,500 MMBtu per
+    leg -- five figures against a six-figure instruction. The second DERIVED the
+    budget from the traded size, `TARGET_SPREAD_UNITS *
+    WORST_STRESS_LOSS_PER_UNIT_USD`, with the portfolio budget three times that.
+    Both then scaled with size, so `position_stress_loss <= budget` read `X <= X`
+    for a full-size position and neither budget could refuse a full-size trade at
+    ANY target. That is the defect this test and
+    test_each_loss_budget_can_refuse_a_trade exist to keep out.
+
+    Both budgets are a stated share of CAPITAL_USD -- a risk APPETITE, which the
+    desk owns and which does not move when the traded size moves. The target's own
+    stress loss is reported beside it, as a measured consequence, not as the budget.
+    """
     assert S.PER_TRADE_LOSS_BUDGET_USD == pytest.approx(
-        S.TARGET_SPREAD_UNITS * S.WORST_STRESS_LOSS_PER_UNIT_USD)
-    assert S.CONCURRENT_FULL_SIZE_POSITIONS == 3
+        S.PER_TRADE_LOSS_BUDGET_FRACTION * S.CAPITAL_USD)
     assert S.PORTFOLIO_STRESS_BUDGET_USD == pytest.approx(
-        S.CONCURRENT_FULL_SIZE_POSITIONS * S.PER_TRADE_LOSS_BUDGET_USD)
-    # The inverted pair is gone, not merely unused.
-    assert not hasattr(S, "PER_TRADE_LOSS_BUDGET_FRACTION")
-    assert not hasattr(S, "PORTFOLIO_STRESS_BUDGET_FRACTION")
-    # Capital is unchanged and the budgets are no longer a fraction of it.
+        S.PORTFOLIO_STRESS_BUDGET_FRACTION * S.CAPITAL_USD)
+    # The portfolio fraction is the per-trade appetite times a stated number of
+    # concurrent full-size positions, so one dial moves both.
+    assert S.CONCURRENT_FULL_SIZE_POSITIONS == 3
+    assert S.PORTFOLIO_STRESS_BUDGET_FRACTION == pytest.approx(
+        S.CONCURRENT_FULL_SIZE_POSITIONS * S.PER_TRADE_LOSS_BUDGET_FRACTION)
+    # Capital is unchanged, and the budget is NOT the position's own stress loss.
     assert S.CAPITAL_USD == 10_000_000.0
-    assert S.PER_TRADE_LOSS_BUDGET_USD != pytest.approx(0.01 * S.CAPITAL_USD)
+    assert S.TARGET_POSITION_STRESS_LOSS_USD == pytest.approx(
+        S.TARGET_SPREAD_UNITS * S.WORST_STRESS_LOSS_PER_UNIT_USD)
+    assert S.PER_TRADE_LOSS_BUDGET_USD != pytest.approx(
+        S.TARGET_POSITION_STRESS_LOSS_USD), (
+        "the budget equals the full-size stress loss again, so `X <= X` is back")
+    assert S.PORTFOLIO_STRESS_BUDGET_USD != pytest.approx(
+        S.CONCURRENT_FULL_SIZE_POSITIONS * S.TARGET_POSITION_STRESS_LOSS_USD)
+    # A budget derived from the size would move when the size moved. These do not:
+    # editing TARGET_LEG_MMBTU cannot touch either dollar budget.
+    source = Path(S.__file__).read_text(encoding="utf-8")
+    for line in source.splitlines():
+        if line.startswith(("PER_TRADE_LOSS_BUDGET_USD", "PORTFOLIO_STRESS_BUDGET_USD",
+                            "PER_TRADE_LOSS_BUDGET_FRACTION")):
+            assert "TARGET_SPREAD_UNITS" not in line, line
+            assert "WORST_STRESS_LOSS_PER_UNIT_USD" not in line, line
+
+
+def test_each_loss_budget_can_refuse_a_trade():
+    """THE WHOLE POINT OF THE CHANGE, pinned behaviourally.
+
+    When both budgets were derived from the traded size they were descriptive
+    labels, not limits: the per-trade check was `X <= X` at full size and the
+    portfolio check was a third used whatever the target. Only MARGIN_BUDGET_USD
+    could refuse anything. Each budget must have an edge, and the edge has to be
+    where the budget puts it.
+
+    Every size below is COMPUTED from the live budget and the measured per-unit
+    loss, so this keeps working when the desk moves its appetite.
+    """
+    per_unit = S.WORST_STRESS_LOSS_PER_UNIT_USD
+    quiet_book = {"portfolio_stress_loss_usd": 0.0, "margin_usd": 0.0}
+
+    # ---- the per-trade budget refuses one unit above what it permits ----
+    permitted = H.maximum_units(S.PER_TRADE_LOSS_BUDGET_USD, per_unit)
+    assert permitted >= S.TARGET_SPREAD_UNITS, "the desk's target must be reachable"
+    for units, expected in ((permitted, True), (permitted + 1, False)):
+        row = next(check for check in step05.limit_checks(
+            {"recommendation_id": "R1"}, quiet_book, units, per_unit,
+            pd.Timestamp("2024-06-03"))
+            if check["limit_name"] == "per_trade_stress_loss")
+        assert row["passed"] is expected, units
+        assert row["limit_value"] == pytest.approx(S.PER_TRADE_LOSS_BUDGET_USD)
+
+    # ---- the whole-book budget refuses one unit above what IT permits ----
+    book_units = H.maximum_units(S.PORTFOLIO_STRESS_BUDGET_USD, per_unit)
+    assert book_units > permitted, "the book budget must hold more than one trade"
+    for units, expected in ((book_units, True), (book_units + 1, False)):
+        metrics = {"portfolio_stress_loss_usd": units * per_unit, "margin_usd": 0.0}
+        assert step05.portfolio_limits_pass(metrics) is expected, units
+
+    # ---- and the refusal bites INSIDE the range the desk named as tradeable ----
+    # 999,999 MMBtu per leg is the top of that range; this appetite refuses it, and
+    # that is a risk-appetite decision rather than a model one. INTEGRATION.md
+    # tabulates what each setting of the fraction permits.
+    assert permitted * S.CONTRACT_MULTIPLIER_MMBTU < S.MAX_TRADED_LEG_MMBTU
+    top_of_range_units = int(S.MAX_TRADED_LEG_MMBTU // S.CONTRACT_MULTIPLIER_MMBTU)
+    row = next(check for check in step05.limit_checks(
+        {"recommendation_id": "R1"}, quiet_book, top_of_range_units, per_unit,
+        pd.Timestamp("2024-06-03")) if check["limit_name"] == "per_trade_stress_loss")
+    assert row["passed"] is False
+
+
+def _settings_with_target(leg_mmbtu: int) -> dict:
+    """Execute the LIVE settings source with exactly one edit: the target leg size.
+
+    The defect this guards against lived at import time -- the budget was computed
+    from `TARGET_SPREAD_UNITS` as the module loaded -- so monkeypatching a loaded
+    module cannot reproduce it and nor can any runtime call. The source is executed
+    in a fresh namespace instead, which is the only way to see what the budget
+    would be at a different target.
+    """
+    path = Path(S.__file__)
+    patched, count = re.subn(r"^TARGET_LEG_MMBTU = .*$", f"TARGET_LEG_MMBTU = {leg_mmbtu}",
+                             path.read_text(encoding="utf-8"), flags=re.MULTILINE)
+    assert count == 1, "TARGET_LEG_MMBTU is no longer one top-level assignment"
+    namespace = {"__file__": str(path), "__name__": "patched_step00_settings"}
+    exec(compile(patched, str(path), "exec"), namespace)  # noqa: S102
+    return namespace
+
+
+def test_moving_the_desks_target_cannot_move_the_loss_budgets():
+    """THE TEST THAT CATCHES THE DEFECT, which the refusal test above cannot.
+
+    With `PER_TRADE_LOSS_BUDGET_USD = TARGET_SPREAD_UNITS *
+    WORST_STRESS_LOSS_PER_UNIT_USD` the budget still refused 41 units at a 40-unit
+    target, so "it can refuse something" was true and useless: raise the target and
+    the budget rose with it, so a full-size trade was permitted at EVERY target and
+    the check read `X <= X`. A risk appetite that moves when the position moves is
+    not an appetite.
+
+    So this runs the live settings at the bottom and the top of the desk's own
+    stated range and requires both dollar budgets to come out identical -- and
+    requires that at the top of the range the per-trade budget REFUSES the full
+    size, which is what it means for a limit to bind.
+    """
+    small = _settings_with_target(S.TARGET_LEG_MMBTU)
+    big = _settings_with_target(S.MAX_TRADED_LEG_MMBTU)
+    assert small["TARGET_SPREAD_UNITS"] < big["TARGET_SPREAD_UNITS"]
+    for name in ("PER_TRADE_LOSS_BUDGET_USD", "PORTFOLIO_STRESS_BUDGET_USD"):
+        assert small[name] == pytest.approx(big[name]), name
+        assert small[name] == pytest.approx(getattr(S, name)), name
+    # Ten times the size, the same appetite, and the appetite therefore refuses.
+    permitted_at_top = H.maximum_units(big["PER_TRADE_LOSS_BUDGET_USD"],
+                                       S.WORST_STRESS_LOSS_PER_UNIT_USD)
+    assert permitted_at_top < big["TARGET_SPREAD_UNITS"]
+    # The stop budget is a capital fraction too, so it does not move either.
+    assert small["POSITION_STOP_BUDGET_USD"] == pytest.approx(
+        big["POSITION_STOP_BUDGET_USD"]) == pytest.approx(S.POSITION_STOP_BUDGET_USD)
 
 
 def test_the_per_unit_stress_loss_in_settings_is_the_one_risk_measures():
@@ -197,13 +312,60 @@ def test_the_per_unit_stress_loss_in_settings_is_the_one_risk_measures():
     assert worst == pytest.approx(7592.61, abs=0.005)
 
 
-def test_risk_now_permits_the_desks_full_size_and_the_budget_no_longer_binds():
-    """The consequence the desk asked for: the per-trade budget stops being the
-    constraint, because it is now this very position's own stress loss. Sizing is
-    min(risk-permitted, desk target) and both are 40."""
+def test_the_budget_permits_the_desks_target_with_headroom():
+    """The consequence the desk asked for, WITHOUT making the budget inert.
+
+    The default appetite is set so the current target of 100,000 MMBtu per leg is
+    permitted and something materially larger is not. Sizing stays
+    min(risk-permitted, desk target), so what governs the approved size at this
+    target is still TARGET_LEG_MMBTU -- but the budget is now strictly above the
+    target's stress loss rather than equal to it, so it has somewhere to refuse
+    from. No figure here is typed."""
     permitted = H.maximum_units(S.PER_TRADE_LOSS_BUDGET_USD, S.WORST_STRESS_LOSS_PER_UNIT_USD)
-    assert permitted == S.TARGET_SPREAD_UNITS == 40
-    assert min(permitted, H.desk_target_units(S.CONTRACT_MULTIPLIER_MMBTU)) == 40
+    assert permitted > S.TARGET_SPREAD_UNITS, "a tie is the `X <= X` defect"
+    assert permitted < 2 * S.TARGET_SPREAD_UNITS, "the headroom must stay modest"
+    assert min(permitted, H.desk_target_units(S.CONTRACT_MULTIPLIER_MMBTU)) == (
+        S.TARGET_SPREAD_UNITS)
+    # The appetite is stated as a share of capital and sits above the measured
+    # share the target itself puts at stress.
+    assert S.TARGET_POSITION_STRESS_SHARE_OF_CAPITAL == pytest.approx(
+        S.TARGET_POSITION_STRESS_LOSS_USD / S.CAPITAL_USD)
+    assert (S.TARGET_POSITION_STRESS_SHARE_OF_CAPITAL
+            < S.PER_TRADE_LOSS_BUDGET_FRACTION)
+
+
+def test_no_module_still_describes_the_budget_as_following_the_trade_size():
+    """PROSE CONTRADICTING CODE is the recurrent defect in this work, so it gets a
+    test rather than a proofread.
+
+    While `PER_TRADE_LOSS_BUDGET_USD` was `TARGET_SPREAD_UNITS *
+    WORST_STRESS_LOSS_PER_UNIT_USD`, six modules acquired a docstring or comment
+    saying the budget IS a full-size position's own stress loss, that it follows
+    the traded size, or that `min(risk-permitted, desk target)` is an equality on
+    every candidate. None of that is true of a capital fraction, and a reader who
+    believes it will not expect the limit to refuse anything -- which is exactly
+    how the defect survived review once already.
+    """
+    files = [Path(S.__file__), Path(H.__file__), Path(step05.__file__),
+             PACKAGE_ROOT / "src" / "step06_recommendations.py",
+             PACKAGE_ROOT / "src" / "step07_paper_ledger.py",
+             REPO_ROOT / "trading" / "pricing_bridge.py"]
+    stale = ("follows the trade size",
+             "follow the trade size",
+             "loss budgets are derived from the size",
+             "an equality on every candidate",
+             "budget IS the target position",
+             "this position's own worst",
+             "a full-size position's own stress loss, and a stop")
+    for path in files:
+        assert path.exists(), path
+        text = path.read_text(encoding="utf-8")
+        for phrase in stale:
+            assert phrase not in text, (path.name, phrase)
+    # And the claim that the budget cannot reduce a trade below the target, which
+    # was only true because the budget equalled the target's own stress loss.
+    assert "can therefore no longer REDUCE a trade" not in Path(step05.__file__).read_text(
+        encoding="utf-8")
 
 
 def test_the_two_removed_limits_are_gone_everywhere():
@@ -268,10 +430,11 @@ def test_the_open_loss_stop_scales_with_the_position_size():
     11 positions in the ledger. It is now a stop budget spread over the desk's
     target size, so it scales with units and is reachable at any size.
 
-    IT IS NO LONGER THE LOSS BUDGET. The loss budget now follows the trade size and
-    is the position's own stress loss, which a stop must sit BELOW to be a stop. The
-    stop therefore has its own constant at the rate it already had: $2,500 per
-    spread unit, which is still exactly POSITION_STOP_BUDGET_USD at full size.
+    IT IS NO LONGER THE LOSS BUDGET. The loss budget is the desk's stated risk
+    appetite and sits ABOVE a full-size position's own stress loss, which a stop
+    must sit BELOW to be a stop. The stop therefore has its own constant at the rate
+    it already had: $2,500 per spread unit, which is still exactly
+    POSITION_STOP_BUDGET_USD at full size.
 
     THE LEVEL IS NOT CHOSEN HERE. Only the proportionality and the separation are.
     How tight the stop should be is an unset policy question for the desk."""

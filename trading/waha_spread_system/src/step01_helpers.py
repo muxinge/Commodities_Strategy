@@ -219,10 +219,10 @@ def position_loss_stop_usd(units: float, multiplier_mmbtu: float) -> float:
     roughly 13 units -- which is every position this book has actually held. A stop
     that cannot fire is not a stop.
 
-    WHY IT IS NO LONGER THE LOSS BUDGET EITHER. The per-trade loss budget now
-    follows the trade size and equals a full-size position's own worst stress loss.
-    A stop set to that number could not fire before the budget was exhausted, which
-    is the same inertness in a new disguise, so the stop has its own constant --
+    WHY IT IS NO LONGER THE LOSS BUDGET EITHER. The per-trade loss budget is a
+    stated share of capital that sits ABOVE a full-size position's own worst stress
+    loss. A stop set to that number could not fire before the budget was exhausted,
+    which is the same inertness in a new disguise, so the stop has its own constant --
     `POSITION_STOP_BUDGET_USD` -- at the rate it already had: the stop budget spread
     over the desk's target size, which is $2,500 per spread unit and exactly
     `POSITION_STOP_BUDGET_USD` at full size, identical to the flat stop it replaced.

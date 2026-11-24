@@ -441,13 +441,18 @@ def size_search(signal: dict, open_positions: list[dict], state: dict, decision_
     separately in risk_summary.csv as `risk_permitted_units` and
     `desk_target_units`, so a reader can always see which one bound.
 
-    AND NOW NEITHER BOUND IS LOOSER THAN THE OTHER. PER_TRADE_LOSS_BUDGET_USD is
-    derived from the desk's target size times the measured stress loss per unit, so
-    `maximum_units` returns exactly the desk's target and this min() is an equality
-    on every candidate in this book. The per-trade budget can therefore no longer
-    REDUCE a trade to below the desk's target; it can only reject something larger.
-    What governs size is TARGET_LEG_MMBTU. trading/INTEGRATION.md states that
-    consequence, with the measured shares of capital.
+    WHICH BOUND IS LOOSER IS A RISK-APPETITE SETTING, NOT A FACT.
+    PER_TRADE_LOSS_BUDGET_USD is a stated share of CAPITAL_USD, set so the desk's
+    current target is permitted with modest headroom, so on this book
+    `maximum_units` comes back ABOVE the target and the target is what this min()
+    picks. That is a property of today's numbers, not of the arithmetic: raise
+    TARGET_LEG_MMBTU and the budget does NOT follow it, so the budget starts
+    reducing the trade. It is a real limit and it can refuse.
+
+    An earlier version made the budget the target's own stress loss, which made
+    this min() an identity and the per-trade check `X <= X` at every target -- a
+    limit that could not bind. trading/INTEGRATION.md records that, states what
+    each setting of the appetite permits, and names the shares of capital.
     """
     # Two separate ceilings, each recorded: what risk permits, and what the desk wants.
     risk_permitted_units = H.maximum_units(S.PER_TRADE_LOSS_BUDGET_USD, loss_per_unit_usd)
