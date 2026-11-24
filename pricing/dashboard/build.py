@@ -62,6 +62,20 @@ ADDITIONS = (
     / "data"
     / "permian_takeaway_additions.csv"
 )
+#: The risk model. READ ONLY from here: it is a separate component with its
+#: own owner. Only its *generated* artefacts are read, never its settings
+#: module, so that when the loss budgets are rewritten there the next build
+#: of this page picks the new limits up with no edit on this side.
+TRADING = REPO / "trading" / "waha_spread_system"
+RISK_OUT = TRADING / "output"
+#: The files the risk panel needs, and the one thing each is read for.
+RISK_FILES = {
+    "summary": RISK_OUT / "risk" / "risk_summary.csv",
+    "checks": RISK_OUT / "risk" / "risk_checks.csv",
+    "stress": RISK_OUT / "forecasts" / "stress_scenarios_measured.csv",
+    "positions": RISK_OUT / "ledger" / "positions.csv",
+    "signals": RISK_OUT / "signals" / "signals.csv",
+}
 OUT = HERE / "index.html"
 
 #: The egress grid baked into the page, in Bcf/d. Wide enough to straddle
@@ -108,6 +122,30 @@ STATED_CONSTANTS = {
         "note": (
             "The band carries capacity uncertainty and nothing else -- no part of "
             "the model's own error. It is exactly $0.00 wide in 35 of the 39 months."
+        ),
+    },
+    # The one fact about the risk model that lives only in its source. It is
+    # a statement of ABSENCE, so there is no artefact to pull it from; the
+    # test greps the named file for the sentence and greps the risk model
+    # itself for any distributional machinery. If a real VaR is ever added
+    # that test fails, which is the signal to put the VaR on the page and
+    # delete this entry.
+    "risk_no_var": {
+        "source": "trading/waha_spread_system/src/step08_validation.py",
+        "statement": (
+            "No 99% VaR is estimated here. Scenario budgets are the main "
+            "risk limits."
+        ),
+        "note": (
+            "The risk model does NOT compute a VaR. It has no quantile, no "
+            "confidence level and no holding-period scaling anywhere in "
+            "step05_risk_model.py. What it produces is a stress table, the "
+            "worst loss over that table per spread unit, the dollar limits "
+            "that loss is checked against, an assumed initial margin, and a "
+            "one-day dollar standard deviation from a covariance of daily "
+            "price changes -- a volatility, which the model itself calls a "
+            "diagnostic and not a sizing limit. Section 2 shows those "
+            "measures and no VaR."
         ),
     },
     "nowcast": {
@@ -161,6 +199,265 @@ def pnl(
     return per_dollar * (
         dir_a * (basis_a - entry_a) + dir_b * (basis_b - entry_b)
     )
+
+
+# --------------------------------------------------------------------------
+# Stress-loss arithmetic. The MIRROR of `stressLoss()` in the page's script,
+# and itself a mirror of the risk model's two formulas:
+#
+#   step01_helpers.stress_loss_per_unit_usd
+#       price_pnl = direction * MMBtu * (near_shock - far_shock)
+#       loss      = max(0, -(price_pnl - MMBtu * cost))
+#   step05_risk_model.apply_joint_scenarios
+#       price_pnl = sum over legs of signed MMBtu * that leg's shock
+#
+# The first is the special case `dir_far = -dir_near` of the second, and the
+# page allows both legs the same way round, so the general exposure form is
+# the one carried here. Working per MMBtu of ONE leg rather than per spread
+# unit is deliberate: the contract multiplier cancels out of every figure
+# the page actually scales, so a wrong contract size cannot silently move a
+# displayed dollar loss.
+#
+# `round_trip_cost` already counts all four fills of a two-leg round trip
+# (step00_settings.FILLS_PER_ROUND_TRIP), so it is per spread unit and not
+# per leg -- it is NOT doubled here.
+# --------------------------------------------------------------------------
+def stress_loss_usd_per_mmbtu(
+    dir_near: int,
+    dir_far: int,
+    near_shock: float,
+    far_shock: float,
+    round_trip_cost: float,
+    cost_multiplier: float,
+    exit_cost_multiplier: float,
+) -> float:
+    """Nonnegative stress loss in USD per MMBtu of one leg, costs included.
+
+    `dir_near` and `dir_far` belong to the EARLIER and LATER delivery month,
+    not to the page's leg A and leg B: the risk model assigns the near shock
+    by delivery month relative to the scenario's cut, so a user who puts the
+    later month in leg A must still get the far shock on it.
+    """
+    price = dir_near * near_shock + dir_far * far_shock
+    cost = round_trip_cost * cost_multiplier * exit_cost_multiplier
+    return max(0.0, -(price - cost))
+
+
+def _risk_csv(path: Path) -> pd.DataFrame:
+    """Read a risk-model artefact exactly as the risk model reads its own.
+
+    Same call as `step01_helpers.read_csv`: the banner line is a comment,
+    the BOM is stripped, and the string "NA" is a value rather than a hole.
+    """
+    return pd.read_csv(
+        path,
+        comment="#",
+        encoding="utf-8-sig",
+        keep_default_na=False,
+        na_values=[""],
+    )
+
+
+def load_risk() -> dict:
+    """Per-position risk output for the spread the page builds, PER UNIT.
+
+    Everything here is read from a generated artefact. The three dollar
+    limits come out of `risk_checks.csv`, which records the limit the run
+    actually applied, so when `PER_TRADE_LOSS_BUDGET_USD` is rewritten in
+    `trading/` the next build of this page shows the new budget and the new
+    permitted size without a line changing on this side.
+
+    The recomputation is checked against the run's own published figure
+    before anything is returned: `worst_stress_loss_per_unit_usd` must come
+    back out of this file's mirror of the formula, for both spread
+    directions. A mismatch means the two have diverged and is raised rather
+    than drawn.
+
+    `output/` is not tracked, so a clone without a risk run must still build
+    the rest of the page. A missing artefact disables the panel and the page
+    says which file is missing instead of inventing a number.
+    """
+    missing = sorted(
+        key for key, path in RISK_FILES.items() if not path.exists()
+    )
+    if missing:
+        return {
+            "available": False,
+            "unavailable": (
+                "The risk model has not been run in this checkout: "
+                + ", ".join(
+                    str(RISK_FILES[key].relative_to(REPO)) for key in missing
+                )
+                + " is missing. Run trading/waha_spread_system steps 00-08."
+            ),
+        }
+
+    summary = _risk_csv(RISK_FILES["summary"])
+    checks = _risk_csv(RISK_FILES["checks"])
+    stress = _risk_csv(RISK_FILES["stress"])
+    positions = _risk_csv(RISK_FILES["positions"])
+    signals = _risk_csv(RISK_FILES["signals"])
+    if summary.empty or stress.empty or positions.empty:
+        return {
+            "available": False,
+            "unavailable": (
+                "The risk run produced no sized position, so there is no "
+                "per-unit figure to scale. Rerun trading/waha_spread_system."
+            ),
+        }
+
+    # The contract size the ledger actually traded, and the round-trip cost
+    # the risk model actually charged. Both generated.
+    multiplier = float(positions["multiplier_mmbtu"].astype(float).max())
+    cost = float(signals["round_trip_cost_usd_per_mmbtu"].astype(float).max())
+    cost_multiplier = float(positions["cost_multiplier"].astype(float).max())
+
+    scenarios = [
+        {
+            "name": str(row["scenario_name"]),
+            "near": float(row["near_month_shock_usd_per_mmbtu"]),
+            "far": float(row["far_month_shock_usd_per_mmbtu"]),
+            "exit": float(row["exit_cost_multiplier"]),
+            "basis": str(row["basis_for_numbers"]),
+        }
+        for row in stress.to_dict("records")
+    ]
+
+    def worst(dir_near: int, dir_far: int) -> tuple[float, str]:
+        losses = [
+            (
+                stress_loss_usd_per_mmbtu(
+                    dir_near,
+                    dir_far,
+                    s["near"],
+                    s["far"],
+                    cost,
+                    cost_multiplier,
+                    s["exit"],
+                )
+                * multiplier,
+                s["name"],
+            )
+            for s in scenarios
+        ]
+        return max(losses)
+
+    long_worst, long_scenario = worst(1, -1)
+    short_worst, short_scenario = worst(-1, 1)
+
+    # AGREEMENT CHECK. The run published this number; the mirror above has
+    # to reproduce it or one of the two is wrong.
+    published = float(summary["worst_stress_loss_per_unit_usd"].astype(float).max())
+    for label, value in (("long", long_worst), ("short", short_worst)):
+        if abs(value - published) > 1e-6:
+            raise ValueError(
+                f"The dashboard's {label}-spread stress loss per unit "
+                f"({value:.6f}) disagrees with risk_summary.csv "
+                f"({published:.6f}). The formula or the inputs have moved; "
+                "fix build.stress_loss_usd_per_mmbtu or rerun the risk model."
+            )
+
+    # The permitted size the run published, and the same size re-derived from
+    # the budget the run recorded. `maximum_units` floors, so this floors.
+    permitted = int(summary["risk_permitted_units"].max())
+    per_trade = checks.loc[
+        checks["limit_name"] == "per_trade_stress_loss", "limit_value"
+    ].astype(float)
+    derived = (
+        int(float(per_trade.max()) // published)
+        if len(per_trade) and published > 0
+        else 0
+    )
+
+    limits = [
+        {
+            "name": str(row["limit_name"]),
+            "limit_usd": float(row["limit_value"]),
+            "units": str(row["units"]),
+            "check_type": str(row["check_type"]),
+        }
+        for row in checks.drop_duplicates(subset=["limit_name"]).to_dict("records")
+    ]
+
+    # Every figure below is per ONE spread unit. The run's book held exactly
+    # the trade being sized (`open_positions_count` is 1 on every row and
+    # `risk_context` says the book is provisionally empty), and both margin
+    # and the covariance dollar sigma are exactly linear in units, so
+    # dividing by `gross_spread_units` is an identity and not an estimate.
+    sized = summary[summary["gross_spread_units"].astype(float) > 0].copy()
+    units = sized["gross_spread_units"].astype(float)
+    margin_per_unit = (sized["margin_usd"].astype(float) / units).round(10)
+    sigma_per_unit = sized["portfolio_volatility_usd"].astype(float) / units
+    observations = sized["covariance_observations"].astype(float)
+
+    return {
+        "available": True,
+        "unavailable": "",
+        "run": {
+            "decisions": int(len(summary)),
+            "first_decision": str(summary["decision_date"].min())[:10],
+            "last_decision": str(summary["decision_date"].max())[:10],
+            "source": str(summary["source"].iloc[0]),
+            "market_input_source": str(summary["market_input_source"].iloc[0]),
+            "reason": str(summary["risk_reason"].iloc[0]),
+            "context": str(summary["risk_context"].iloc[0]),
+        },
+        "unit": {
+            "multiplier_mmbtu": multiplier,
+            "source": "trading/waha_spread_system/output/ledger/positions.csv"
+            " (multiplier_mmbtu)",
+        },
+        "cost": {
+            "round_trip_usd_per_mmbtu": cost,
+            "cost_multiplier": cost_multiplier,
+            "source": "trading/waha_spread_system/output/signals/signals.csv"
+            " (round_trip_cost_usd_per_mmbtu); sensitivity multiplier from"
+            " output/ledger/positions.csv (cost_multiplier)",
+        },
+        "scenarios": scenarios,
+        "scenario_source": str(stress["source"].iloc[0]),
+        "scenario_file": "trading/waha_spread_system/output/forecasts/"
+        "stress_scenarios_measured.csv",
+        "per_unit": {
+            "worst_long_spread": long_worst,
+            "worst_long_scenario": long_scenario,
+            "worst_short_spread": short_worst,
+            "worst_short_scenario": short_scenario,
+            "published": published,
+            "margin_usd": float(margin_per_unit.max()),
+            "margin_source": "trading/waha_spread_system/output/risk/"
+            "risk_summary.csv (margin_usd / gross_spread_units)",
+            "one_day_sigma_usd": {
+                "median": float(sigma_per_unit.median()),
+                "min": float(sigma_per_unit.min()),
+                "max": float(sigma_per_unit.max()),
+                "n": int(len(sigma_per_unit)),
+                "observations_min": int(observations.min()),
+                "observations_max": int(observations.max()),
+                "note": str(sized["covariance_note"].iloc[0]),
+                "source": "trading/waha_spread_system/output/risk/"
+                "risk_summary.csv (portfolio_volatility_usd / "
+                "gross_spread_units)",
+            },
+        },
+        "limits": limits,
+        "limits_source": "trading/waha_spread_system/output/risk/"
+        "risk_checks.csv (limit_value, as applied by the run)",
+        "sizing": {
+            "risk_permitted_units": permitted,
+            "desk_target_units": int(summary["desk_target_units"].max()),
+            "approved_units": int(summary["max_units"].max()),
+            # Do the budget in risk_checks.csv and the permitted size in
+            # risk_summary.csv still describe the same run? They are written
+            # by one pass, so they normally do. If the budget is rewritten
+            # and the risk model is not rerun, they will not, and the page
+            # has to say which figure is behind rather than show two sizes
+            # on one screen and leave the reader to notice.
+            "derivation_agrees": derived == permitted,
+            "derived_units": derived,
+            "source": "trading/waha_spread_system/output/risk/risk_summary.csv",
+        },
+    }
 
 
 def _scenario_order(found: list[str]) -> list[str]:
@@ -518,6 +815,7 @@ def collect() -> dict:
             if k != "months"
         },
         "market_basis": load_market_basis(),
+        "risk": load_risk(),
         "history": history,
         "backtest": load_backtest(history),
         "egress": build_egress_grid(months),
@@ -634,7 +932,10 @@ TEMPLATE = """<!DOCTYPE html>
 <div class="cards" id="cards"></div>
 <div class="sub" id="pnlnote"></div>
 
-<h2>2. The curve &mdash; realised, forward, model, nine-scenario envelope</h2>
+<h2>2. The risk model on that spread &mdash; stress losses, limits, margin</h2>
+<div id="risk"></div>
+
+<h2>3. The curve &mdash; realised, forward, model, nine-scenario envelope</h2>
 <div class="sliderow">
   <span class="lab">Realised months to show left of the forward</span>
   <select id="hwin">
@@ -648,7 +949,7 @@ TEMPLATE = """<!DOCTYPE html>
 <div class="chart" id="chart1"></div>
 <div class="note" id="note1"></div>
 
-<h2>3. The payoff &mdash; P&amp;L against the spread at exit</h2>
+<h2>4. The payoff &mdash; P&amp;L against the spread at exit</h2>
 <div class="sliderow">
   <span class="lab">If the spread at exit is&hellip;</span>
   <input id="sx" type="range" style="width:420px">
@@ -666,7 +967,7 @@ TEMPLATE = """<!DOCTYPE html>
 <div class="chart" id="chart2"></div>
 <div class="note" id="note2"></div>
 
-<h2>4. The physical driver &mdash; slide EGRESS and watch both legs re-price</h2>
+<h2>5. The physical driver &mdash; slide EGRESS and watch both legs re-price</h2>
 <div class="sliderow">
   <span class="lab" id="eAlab"></span>
   <input id="eA" type="range"><span id="eAv" style="font-variant-numeric:tabular-nums"></span>
@@ -685,17 +986,17 @@ TEMPLATE = """<!DOCTYPE html>
 <div class="chart" id="chart3"></div>
 <div class="note" id="note3"></div>
 
-<h2>5. The two legs, both models, and the market</h2>
+<h2>6. The two legs, both models, and the market</h2>
 <table id="legs"></table>
 
-<h2>6. The spread across all nine scenarios</h2>
+<h2>7. The spread across all nine scenarios</h2>
 <table id="scen"></table>
 <div class="bars" id="bars"></div>
 
-<h2>7. Month-by-month basis (base scenario)</h2>
+<h2>8. Month-by-month basis (base scenario)</h2>
 <table id="strip"></table>
 
-<h2>8. Everything we know is wrong with this</h2>
+<h2>9. Everything we know is wrong with this</h2>
 <div id="limits"></div>
 
 <script type="application/json" id="payload">__PAYLOAD__</script>
@@ -749,7 +1050,13 @@ li.push('<b>The capacity anchor is stale and the boundary is uncertain by ' +
   H.capacity_anchor.additions.pipelines.join('; ') + '. <span class="src">anchor from ' +
   H.capacity_anchor.source + '; additions summed from ' +
   H.capacity_anchor.additions.source + '</span>');
-li.push('<b>The two models disagree, and section 6 shows by how much.</b> They are ' +
+li.push('<b>The risk model computes no VaR, so section 2 shows none.</b> It ' +
+  'produces stress losses against dollar budgets, an assumed margin ' +
+  'and a covariance volatility &mdash; no quantile, no confidence level, no ' +
+  'holding period. ' + S.risk_no_var.note +
+  ' <span class="src">STATED CONSTANTS, source: ' + S.risk_no_var.source +
+  '</span>');
+li.push('<b>The two models disagree, and section 7 shows by how much.</b> They are ' +
   'different objects: waha_netback is the dual of a disposal LP (a step function of ' +
   'how much gas must leave) and waha_price is a 20,000-path Monte Carlo. waha_price\\'s ' +
   'own verdict on itself: <i>' + (H.price.validated_reason||'').slice(0,320) +
@@ -1472,9 +1779,223 @@ function render() {
   });
   document.getElementById('strip').innerHTML = stx;
 
+  drawRisk(am, bm, notional);
+
   drawCurve();
   drawPayoff();
   drawEgress();
+}
+
+/* ---------- section 2: the risk model on the spread you just built ----------
+   `trading/waha_spread_system` publishes its per-position risk output as
+   PER SPREAD UNIT figures. A spread unit is one contract in each of the two
+   delivery months, RK.unit.multiplier_mmbtu MMBtu per leg, so the notional
+   box converts straight into units and every figure below is that per-unit
+   number multiplied -- the same contract as the payoff slider.
+
+   `stressLoss` is the MIRROR of build.stress_loss_usd_per_mmbtu, which is
+   itself the mirror of step01_helpers.stress_loss_per_unit_usd generalised
+   to the page's free leg directions. If one changes, change all three; the
+   tests assert the page carries this expression and that it reproduces the
+   figure risk_summary.csv published. */
+const RK = D.risk;
+
+function stressLoss(dNear, dFar, sc){
+  /* USD of stress loss per MMBtu of ONE leg. The contract multiplier is not
+     in here on purpose: it cancels out of every dollar figure the page
+     scales, so a wrong contract size cannot move a displayed loss. */
+  return Math.max(0, -(dNear*sc.near + dFar*sc.far) +
+    RK.cost.round_trip_usd_per_mmbtu * RK.cost.cost_multiplier * sc.exit);
+}
+
+function drawRisk(am, bm, notional){
+  const box = document.getElementById('risk');
+  if (!RK.available) {
+    box.innerHTML = '<div class="warn"><h3>NO RISK MODEL OUTPUT</h3>' +
+      esc(RK.unavailable) + '</div>';
+    return;
+  }
+
+  /* Direction belongs to the DELIVERY MONTH, not to the leg label: the risk
+     model shocks the earlier month with `near` and the later one with `far`,
+     so a user who puts the later month in leg A still gets the far shock. */
+  const earlier = am <= bm ? am : bm;
+  const dNear = (am === earlier) ? st.dirA : st.dirB;
+  const dFar  = (am === earlier) ? st.dirB : st.dirA;
+  const sameMonth = (am === bm);
+
+  /* Size. `notional` is MMBtu/d on each leg; the position is that across leg
+     A's delivery days, and a spread unit is one contract on each leg. */
+  const legMMBtu = notional * D.days[am];
+  const units = legMMBtu / RK.unit.multiplier_mmbtu;
+
+  const ranked = RK.scenarios
+    .map(sc => ({sc: sc, perMMBtu: stressLoss(dNear, dFar, sc)}))
+    .sort((a,b) => b.perMMBtu - a.perMMBtu);
+  const worst = ranked[0];
+  const worstUnit = worst.perMMBtu * RK.unit.multiplier_mmbtu;
+  const worstPos  = worst.perMMBtu * legMMBtu;
+
+  const limit = n => (RK.limits.find(l => l.name === n) || {}).limit_usd;
+  const perTrade = limit('per_trade_stress_loss');
+  const portfolio = limit('portfolio_stress_loss');
+  const marginCap = limit('assumed_margin');
+  const marginPos = units * RK.per_unit.margin_usd;
+  const sig = RK.per_unit.one_day_sigma_usd;
+
+  /* The largest position the per-trade budget allows, in the page's own
+     units. The risk model sizes in WHOLE spread units (it floors), so this
+     floors too and then converts back to MMBtu/d. */
+  const allowedUnits = worstUnit > 0 ? Math.floor(perTrade / worstUnit) : 0;
+  const allowedNotional = allowedUnits * RK.unit.multiplier_mmbtu / D.days[am];
+  const pct = (a,b) => (!b || isNaN(a)) ? '--' : (100*a/b).toFixed(1) + '%';
+  /* Whole spread units print whole: the risk model sizes in integers and a
+     trailing ".00" on its own figures reads like false precision. */
+  const u2 = x => Number.isInteger(x) ? x.toLocaleString() : x.toFixed(2);
+  const over = (a,b) => (b && a > b) ? ' neg' : '';
+
+  const cards = sameMonth ? [] : [
+    ['Worst stress loss', money(worstPos),
+     'at ' + notional.toLocaleString() + ' MMBtu/d (' + u2(units) +
+     ' spread units). Binding scenario: ' + worst.sc.name],
+    ['Per-trade budget', money(perTrade),
+     'utilisation ' + pct(worstPos, perTrade) + ' &mdash; ' +
+     (worstPos > perTrade ? 'OVER the limit' : 'inside the limit')],
+    ['Largest size allowed', allowedUnits.toLocaleString() + ' units',
+     Math.round(allowedNotional).toLocaleString() + ' MMBtu/d each leg over ' +
+     D.days[am] + ' days, at THESE two directions. You have ' + u2(units) +
+     ' units on.'],
+    ['Whole-book budget', money(portfolio),
+     'this trade alone uses ' + pct(worstPos, portfolio) +
+     ' of it; the run checked it on a ' + esc(RK.run.context)],
+    ['Assumed initial margin', money(marginPos),
+     money(RK.per_unit.margin_usd) + '/unit, ' + pct(marginPos, marginCap) +
+     ' of the ' + money(marginCap) + ' margin budget'],
+    ['One-day dollar sigma', money(units * sig.median),
+     'NOT a VaR and NOT a limit. $' + f2(sig.median) + '/unit (range $' +
+     f2(sig.min) + '-$' + f2(sig.max) + ' over ' + sig.n + ' decisions)'],
+  ];
+
+  let html = '<div class="warn"><h3>THE RISK MODEL DOES NOT PRODUCE A VaR</h3>' +
+    '<b>It does NOT compute a VaR.</b> There is no quantile, no confidence ' +
+    'level and no holding-period scaling anywhere in its risk step, so there ' +
+    'is no 99% VaR, no 95% VaR and no one-day VaR to show you. What it ' +
+    'produces is <b>stress-based loss measures rather than a distributional VaR</b>' +
+    ', and those are what this section shows. In its own words: <i>&ldquo;' +
+    esc(S.risk_no_var.statement) + '&rdquo;</i> ' +
+    '<span class="src">stated in ' + S.risk_no_var.source + '</span><br>' +
+    'The one distributional number it does compute is a one-day dollar ' +
+    'standard deviation from a covariance of daily price changes. The model ' +
+    'calls that a diagnostic and not a sizing limit, it is ' +
+    '<b>computed on the SYNTHETIC price series</b> of the practice months the ' +
+    'run used, and multiplying it by 2.33 would not make it a VaR.</div>';
+
+  html += '<div class="note"><b>Where these numbers come from.</b> The ' +
+    'market prices it ran on are SYNTHETIC &mdash; fabricated practice data, ' +
+    'not real quotes &mdash; so no figure in this section is a measured ' +
+    'market risk. The stress <i>shocks</i> are not synthetic, and that is ' +
+    'not reassuring: the whole stress table is the ' +
+    '<b>measured out-of-sample error of a model that is not validated</b>' +
+    ' and that loses to the Waha forward (MAE $' +
+    f2(fb.model_mae) + ' vs $' + f2(fb.market_mae) + ', section 9). A bigger ' +
+    'stress loss here is not more conservatism &mdash; it is ' +
+    'the same bad forecast, read as a shock.<br>' +
+    '<span class="src">risk measures: ' + esc(RK.run.source) + '</span><br>' +
+    '<span class="src">market input provenance: ' +
+    esc(RK.run.market_input_source) + ' (every price row in the run)</span><br>' +
+    '<span class="src">stress shocks: ' + esc(RK.scenario_source) +
+    ' &mdash; ' + RK.scenario_file + '</span><br>' +
+    '<span class="src">limits as applied: ' + RK.limits_source +
+    ' | per-unit margin and sigma: ' + RK.per_unit.margin_source +
+    ' | contract size: ' + RK.unit.source + '</span></div>';
+
+  if (sameMonth) {
+    html += '<div class="note"><b>Both legs are the same delivery month, so ' +
+      'the risk model has nothing to say about this position.</b> Its ' +
+      'scenarios place a cut BETWEEN two delivery months and shock the ' +
+      'earlier and later sides differently; with one month there is no cut ' +
+      'and no spread unit. Pick two different months.</div>';
+    box.innerHTML = html;
+    return;
+  }
+
+  html += '<div class="cards">' + cards.map(c =>
+    '<div class="card"><div class="k">'+c[0]+'</div><div class="v'+
+    (c[0]==='Worst stress loss'?over(worstPos, perTrade):'')+'">'+c[1]+
+    '</div><div class="n">'+c[2]+'</div></div>').join('') + '</div>';
+
+  /* The position, the model's own sizing, and what you have asked for. */
+  html += '<table><tr><th class="l">Size</th><th>spread units</th>' +
+    '<th>MMBtu/d each leg</th><th>worst stress loss</th>' +
+    '<th>share of the ' + money(perTrade) + ' per-trade budget</th>' +
+    '<th class="l">what sets it</th></tr>' +
+    [['YOUR position', units, null],
+     ['Risk-permitted', RK.sizing.risk_permitted_units,
+      'the per-trade stress budget divided by the per-unit loss of a SPREAD, ' +
+      'floored -- the run published this, so it is a spread figure whatever ' +
+      'directions you have picked above'],
+     ["Desk's target", RK.sizing.desk_target_units,
+      'the desk\\'s stated target leg size, not a risk number'],
+     ['Risk model approved', RK.sizing.approved_units,
+      'min(risk-permitted, desk target)']].map(r => {
+      const u = r[1], loss = u * worstUnit;
+      if (r[0]==='Risk-permitted' && !RK.sizing.derivation_agrees)
+        r[2] = 'STALE: the budget above re-derives ' +
+          RK.sizing.derived_units + ' units, not ' + RK.sizing.risk_permitted_units +
+          '. The loss budget has been changed since the risk model last ran; ' +
+          'rerun trading/waha_spread_system to resize.';
+      return '<tr' + (r[0]==='YOUR position'?' class="env"':
+        (r[0]==='Risk-permitted' && !RK.sizing.derivation_agrees)?' class="env"':'') +
+        '><td class="l">'+r[0]+'</td><td>'+u2(u)+'</td><td>'+
+        Math.round(u*RK.unit.multiplier_mmbtu/D.days[am]).toLocaleString()+
+        '</td><td>'+money(loss)+'</td><td class="'+
+        (loss>perTrade?'neg':'pos')+'">'+pct(loss, perTrade)+
+        '</td><td class="l">'+(r[2]||('your notional over leg A\\'s '+
+        D.days[am]+' days'))+'</td></tr>';
+    }).join('') + '</table>';
+
+  /* The stress table itself: this is the substitute for the VaR. */
+  html += '<table><tr><th class="l">Stress scenario</th>' +
+    '<th>' + earlier + ' shock</th><th>other leg shock</th>' +
+    '<th>exit cost x</th><th>loss per unit</th>' +
+    '<th>loss at your size</th><th class="l">what the shock is</th></tr>' +
+    ranked.map(r =>
+      '<tr' + (r===worst?' class="env"':'') + '><td class="l">' + r.sc.name +
+      (r===worst?' <b>(binds)</b>':'') + '</td><td>$'+f3(r.sc.near)+'</td><td>$'+
+      f3(r.sc.far)+'</td><td>'+r.sc.exit.toFixed(1)+'</td><td>'+
+      money(r.perMMBtu*RK.unit.multiplier_mmbtu)+'</td><td>'+
+      money(r.perMMBtu*legMMBtu)+'</td><td class="l"><span class="src">'+
+      esc(r.sc.basis)+'</span></td></tr>').join('') +
+    '<tr><td class="l" colspan="7"><span class="src">' +
+    RK.scenarios.length + ' scenarios, all of them. Shocks in $/MMBtu on the ' +
+    'basis, applied to the EARLIER (' + earlier + ') and later delivery ' +
+    'month. Loss = max(0, costs &minus; price P&amp;L) with the position ' +
+    (dNear>0?'long ':'short ') + earlier + ' and ' + (dFar>0?'long ':'short ') +
+    (am === earlier ? bm : am) + '. Round-trip cost $' +
+    RK.cost.round_trip_usd_per_mmbtu.toFixed(4) + '/MMBtu at sensitivity x' +
+    RK.cost.cost_multiplier + ', charged once per unit for all four fills.' +
+    '</span></td></tr></table>';
+
+  html += '<div class="note"><b>The covariance sigma, and why it is not a VaR.</b> $' +
+    f2(sig.median) + ' per spread unit per day is the median across ' +
+    sig.n + ' decisions, range $' + f2(sig.min) + ' to $' + f2(sig.max) +
+    ', from ' + sig.observations_min + '-' + sig.observations_max +
+    ' complete daily changes. The note the model files with it: <i>&ldquo;' +
+    esc(sig.note) + '&rdquo;</i> It is ' +
+    '<b>computed on the SYNTHETIC price series</b>' +
+    ' of the practice delivery months, NOT for ' + am +
+    '/' + bm + ', so scaling it to your size tells you what a day would look ' +
+    'like if your months behaved like fabricated ones. No distribution is ' +
+    'assumed and no confidence level is attached, which is exactly why the ' +
+    'model does not call it a VaR. <span class="src">' + sig.source +
+    '</span></div>';
+
+  html += '<div class="sub">The run this is read from: ' + RK.run.decisions +
+    ' weekly decisions, ' + RK.run.first_decision + ' to ' +
+    RK.run.last_decision + '. Its verdict on every one of them: <i>' +
+    esc(RK.run.reason) + '</i></div>';
+
+  box.innerHTML = html;
 }
 
 /* limits, verbatim from the published summaries */

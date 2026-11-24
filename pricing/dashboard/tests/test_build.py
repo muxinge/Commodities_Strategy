@@ -255,3 +255,306 @@ def test_the_realised_history_sits_to_the_left_of_the_forward(payload):
         (r["realised_basis"] is None) == (r["month"] not in payload["history"]["hh"])
         for r in rows
     )
+
+
+# ---------------------------------------------------------------------------
+# The risk panel. Section 2 shows what `trading/waha_spread_system` publishes
+# per position for the spread the user just built. Nothing about it is typed:
+# every figure is read from a generated artefact at build time, so when the
+# loss budgets move the next build moves with them.
+# ---------------------------------------------------------------------------
+TRADING = HERE.parents[2] / "trading" / "waha_spread_system"
+
+
+def _generated(name: str):
+    import pandas as pd
+
+    return pd.read_csv(
+        TRADING / "output" / name,
+        comment="#",
+        encoding="utf-8-sig",
+        keep_default_na=False,
+        na_values=[""],
+    )
+
+
+def test_the_risk_model_computes_no_var_so_the_page_may_not_show_one():
+    """The headline ask was "VaR and stuff". There is no VaR to show.
+
+    `step05_risk_model.py` computes stress losses and a covariance dollar
+    standard deviation. It never takes a quantile, never applies a
+    confidence multiplier, and step08 writes the denial out loud. If
+    somebody adds a real VaR this test fails, which is the signal to put it
+    on the page rather than keep the denial.
+    """
+    risk = (TRADING / "src" / "step05_risk_model.py").read_text(encoding="utf-8")
+    validation = (TRADING / "src" / "step08_validation.py").read_text(encoding="utf-8")
+    stated = build.STATED_CONSTANTS["risk_no_var"]
+    assert stated["statement"] in validation, "step08 no longer states the denial"
+    # No distributional machinery anywhere in the risk model.
+    for forbidden in ("quantile", "percentile", "ppf", "1.645", "2.326", "z_score"):
+        assert forbidden not in risk, forbidden
+    # And no variable is named as a value at risk.
+    assert "value_at_risk" not in risk
+    assert "var_usd" not in risk
+
+
+def test_the_page_says_plainly_that_the_risk_measures_are_stress_based(html):
+    """The page is generated, so these phrases are asserted against the file.
+
+    Each one therefore has to sit inside a single JS string literal: a
+    sentence split across a `+` concatenation would read correctly in the
+    browser and be invisible to this test.
+    """
+    assert "<b>It does NOT compute a VaR.</b>" in html
+    assert "stress-based loss measures rather than a distributional VaR" in html
+    assert build.STATED_CONSTANTS["risk_no_var"]["source"] in html
+    # No 99% VaR, no 95% VaR, and the model's own denial, all on the page.
+    assert "is no 99% VaR, no 95% VaR and no one-day VaR to show you" in html
+    assert build.STATED_CONSTANTS["risk_no_var"]["statement"] in html
+
+
+def test_every_risk_figure_on_the_page_is_generated_not_typed(payload):
+    """The loss budgets are being rewritten in `trading/` as this is built.
+
+    They are read out of `risk_checks.csv`, which is the limit the run
+    actually applied, so a changed budget arrives on the next build with no
+    edit here. This test asserts the limits match the artefact AND that
+    their values appear nowhere in this file's own source.
+    """
+    source = (HERE.parent / "build.py").read_text(encoding="utf-8")
+    risk = payload["risk"]
+    assert risk["available"] is True, risk.get("unavailable")
+
+    checks = _generated("risk/risk_checks.csv")
+    expected = (
+        checks.drop_duplicates(subset=["limit_name"])
+        .set_index("limit_name")["limit_value"]
+        .astype(float)
+        .to_dict()
+    )
+    assert set(limit["name"] for limit in risk["limits"]) == set(expected)
+    for limit in risk["limits"]:
+        assert limit["limit_usd"] == pytest.approx(expected[limit["name"]])
+        # Not typed anywhere in build.py, in any obvious spelling.
+        whole = int(round(limit["limit_usd"]))
+        for spelling in (str(whole), f"{whole:,}", f"{whole:_}"):
+            assert spelling not in source, (limit["name"], spelling)
+
+    # The unit, the cost and the margin are generated too.
+    summary = _generated("risk/risk_summary.csv")
+    positions = _generated("ledger/positions.csv")
+    assert risk["unit"]["multiplier_mmbtu"] == pytest.approx(
+        float(positions["multiplier_mmbtu"].iloc[0])
+    )
+    assert risk["per_unit"]["margin_usd"] == pytest.approx(
+        float(summary["margin_usd"].iloc[0] / summary["gross_spread_units"].iloc[0])
+    )
+    signals = _generated("signals/signals.csv")
+    assert risk["cost"]["round_trip_usd_per_mmbtu"] == pytest.approx(
+        float(signals["round_trip_cost_usd_per_mmbtu"].max())
+    )
+
+
+def test_a_checkout_without_a_risk_run_still_builds_and_says_which_file_is_missing(
+    monkeypatch, html
+):
+    """`trading/.../output/` is not tracked, so a clone has no risk run.
+
+    The rest of the page must still build. The panel then names the missing
+    artefact instead of showing a zero, and the page carries the branch that
+    draws that message.
+    """
+    monkeypatch.setitem(
+        build.RISK_FILES, "summary", build.RISK_OUT / "risk" / "nope.csv"
+    )
+    risk = build.load_risk()
+    assert risk["available"] is False
+    assert "nope.csv" in risk["unavailable"]
+    assert "steps 00-08" in risk["unavailable"]
+    assert "NO RISK MODEL OUTPUT" in html
+
+
+def test_the_per_unit_stress_loss_reproduces_the_risk_model_s_own_figure(payload):
+    """Build's mirror of `step01_helpers.stress_loss_per_unit_usd` must land
+    on the number `risk_summary.csv` published, for both spread directions,
+    and the permitted size must come back out of the generated budget."""
+    import math
+
+    risk = payload["risk"]
+    summary = _generated("risk/risk_summary.csv")
+    published = float(summary["worst_stress_loss_per_unit_usd"].iloc[0])
+    multiplier = risk["unit"]["multiplier_mmbtu"]
+    cost = risk["cost"]["round_trip_usd_per_mmbtu"]
+    cost_multiplier = risk["cost"]["cost_multiplier"]
+
+    for dir_near, dir_far, key in ((1, -1, "long"), (-1, 1, "short")):
+        worst = max(
+            build.stress_loss_usd_per_mmbtu(
+                dir_near, dir_far, s["near"], s["far"], cost, cost_multiplier, s["exit"]
+            )
+            for s in risk["scenarios"]
+        )
+        assert worst * multiplier == pytest.approx(published, abs=1e-6), key
+        assert risk["per_unit"]["worst_" + key + "_spread"] == pytest.approx(
+            published, abs=1e-6
+        )
+
+    # The published per-trade budget divides the published per-unit loss into
+    # the published permitted size. Nothing here is typed.
+    budget = next(
+        limit["limit_usd"]
+        for limit in risk["limits"]
+        if limit["name"] == "per_trade_stress_loss"
+    )
+    assert math.floor(budget / published) == int(
+        summary["risk_permitted_units"].iloc[0]
+    )
+    assert risk["sizing"]["risk_permitted_units"] == int(
+        summary["risk_permitted_units"].iloc[0]
+    )
+    assert risk["sizing"]["desk_target_units"] == int(
+        summary["desk_target_units"].iloc[0]
+    )
+
+    # Same-direction legs are an outright, and the parallel rows are what
+    # hurt them -- a different, larger number, not the spread one.
+    both_long = max(
+        build.stress_loss_usd_per_mmbtu(
+            1, 1, s["near"], s["far"], cost, cost_multiplier, s["exit"]
+        )
+        for s in risk["scenarios"]
+    )
+    assert both_long * multiplier > published
+
+
+def test_a_rewritten_loss_budget_flows_through_with_no_edit_to_this_page(
+    monkeypatch, tmp_path, payload
+):
+    """The point of reading `risk_checks.csv` instead of typing a number.
+
+    This happened for real while the panel was being written.
+    `PER_TRADE_LOSS_BUDGET_USD` moved off a fixed fraction of capital and
+    onto the stress loss of the desk's target size -- $100,000 to
+    $303,704.28, permitted size 13 units to 40 -- and the page followed on
+    the next build with nothing edited here.
+
+    So the test does not aim at either of those values, which would just
+    pin today's artefact. It moves the budget by a factor and asserts the
+    permitted size moves with it, which stays true whatever the budget is.
+    """
+    import shutil
+
+    import pandas as pd
+
+    risk = payload["risk"]
+    published = risk["per_unit"]["published"]
+    before = next(
+        limit["limit_usd"]
+        for limit in risk["limits"]
+        if limit["name"] == "per_trade_stress_loss"
+    )
+    # Halved, so the floored size genuinely changes rather than rounding
+    # back to where it started.
+    new_budget = before / 2
+    assert int(new_budget // published) != int(before // published)
+
+    for key, path in build.RISK_FILES.items():
+        copy = tmp_path / path.name
+        shutil.copy(path, copy)
+        monkeypatch.setitem(build.RISK_FILES, key, copy)
+
+    checks_path = build.RISK_FILES["checks"]
+    banner = checks_path.read_text(encoding="utf-8-sig").splitlines()[0]
+    checks = pd.read_csv(
+        checks_path, comment="#", encoding="utf-8-sig", keep_default_na=False,
+        na_values=[""],
+    )
+    rewritten = checks["limit_name"] == "per_trade_stress_loss"
+    checks.loc[rewritten, "limit_value"] = new_budget
+    checks_path.write_text(
+        banner + "\n" + checks.to_csv(index=False), encoding="utf-8"
+    )
+
+    moved = build.load_risk()
+    assert moved["available"] is True
+    budget = next(
+        limit["limit_usd"]
+        for limit in moved["limits"]
+        if limit["name"] == "per_trade_stress_loss"
+    )
+    assert budget == pytest.approx(new_budget)
+    # The permitted size the page derives follows the budget, floored, the
+    # way `step01_helpers.maximum_units` floors it.
+    assert moved["sizing"]["derived_units"] == int(new_budget // published)
+    assert moved["sizing"]["derived_units"] < risk["sizing"]["risk_permitted_units"]
+    # And the panel knows the run it is reading is now behind the budget,
+    # because only the budget was rewritten and not the sizing. Today's real
+    # artefacts agree, because the risk model was rerun after the change.
+    assert moved["sizing"]["derivation_agrees"] is False
+    assert payload["risk"]["sizing"]["derivation_agrees"] is True
+
+
+def test_the_risk_panel_carries_per_unit_figures_and_scales_in_the_browser(
+    payload, html
+):
+    """Same contract as the payoff slider: per-unit in the payload, multiplied
+    client-side, so the notional box and the direction toggles move it."""
+    risk = payload["risk"]
+    # Per unit, per MMBtu, and per-unit sigma. No position-sized dollar total.
+    assert set(risk["per_unit"]) >= {
+        "worst_long_spread",
+        "worst_short_spread",
+        "margin_usd",
+        "one_day_sigma_usd",
+    }
+    # The page carries the mirror of build.stress_loss_usd_per_mmbtu and
+    # multiplies it by the leg's MMBtu.
+    assert "Math.max(0, -(dNear*sc.near + dFar*sc.far) +" in html
+    assert "const legMMBtu = notional * D.days[am]" in html
+    assert "legMMBtu / RK.unit.multiplier_mmbtu" in html
+    # Direction is read off the EARLIER delivery month, not off the A/B label.
+    assert "const earlier = am <= bm ? am : bm" in html
+    assert 'id="risk"' in html
+
+
+def test_the_risk_panel_names_the_synthetic_market_input_without_mislabelling_output(
+    payload, html
+):
+    """A stress number computed on fabricated prices must not read as measured,
+    and the risk model's own output must not be stamped SYNTHETIC."""
+    risk = payload["risk"]
+    assert risk["run"]["market_input_source"] == "SYNTHETIC"
+    assert risk["run"]["source"].startswith("RISK MODEL OUTPUT")
+    assert "SYNTHETIC" not in risk["run"]["source"].split("applied to")[0]
+    assert risk["scenario_source"].startswith("PRICING MODEL OUTPUT")
+    # Both labels reach the page verbatim, and the page says which prices are
+    # fabricated and which numbers are model output.
+    assert esc_in(risk["run"]["source"], html)
+    assert esc_in(risk["scenario_source"], html)
+    assert "market prices it ran on are SYNTHETIC" in html
+    # The covariance sigma is the one figure that depends on those prices, and
+    # the page has to say so where it appears.
+    sigma = risk["per_unit"]["one_day_sigma_usd"]
+    assert sigma["n"] == len(_generated("risk/risk_summary.csv"))
+    assert sigma["observations_min"] >= 1
+    assert sigma["note"]
+    assert "computed on the SYNTHETIC price series" in html
+
+
+def esc_in(text: str, html: str) -> bool:
+    """The page escapes `&` and `<` before printing a provenance label."""
+    return text.replace("&", "&amp;").replace("<", "&lt;") in html
+
+
+def test_the_risk_panel_does_not_imply_more_confidence_than_section_9_allows(html):
+    """The shocks ARE this model's measured error, so the panel has to repeat
+    that the model loses to the forward rather than stand on its own.
+
+    Apostrophe-free phrases on purpose: the page's JS escapes `'` as `\\'`,
+    so a quoted phrase would never match the generated file.
+    """
+    assert "measured out-of-sample error of a model that is not validated" in html
+    assert "the same bad forecast, read as a shock" in html
+    # And the figures it compares itself against are the generated ones.
+    assert "section 9" in html
