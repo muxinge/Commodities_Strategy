@@ -209,6 +209,36 @@ def desk_target_units(multiplier_mmbtu: float) -> int:
     return int(math.floor(S.TARGET_LEG_MMBTU / multiplier))
 
 
+def position_loss_stop_usd(units: float, multiplier_mmbtu: float) -> float:
+    """Return one position's open-loss stop in USD, scaled to its actual size.
+
+    WHY THIS IS NOT A FLAT NUMBER ANY MORE. The per-position stop used to be a flat
+    `PER_TRADE_LOSS_BUDGET_USD` whatever the position's size, and that budget moved
+    from $2,000 to $100,000 with the book. A single spread unit's worst MEASURED
+    stress loss is about $7,600, so a flat $100,000 stop could not be reached below
+    roughly 13 units -- which is every position this book has actually held. A stop
+    that cannot fire is not a stop.
+
+    WHAT IS DERIVED AND WHAT IS STILL UNSET. The stop is the per-trade budget spread
+    over the desk's own target size, so a FULL-SIZE position stops at exactly
+    `PER_TRADE_LOSS_BUDGET_USD`, identical to the flat stop it replaces, and a
+    smaller position stops proportionally sooner. Nothing here chooses a policy
+    level: how tight the desk's stop should be is a decision the desk still owes,
+    and this function only removes the size dependence that made the old one inert.
+    The per-trade budget remains an absolute ceiling, as it was before, so a
+    position larger than the desk's target cannot raise its own stop above it.
+
+    An unusable contract size returns zero, blocking rather than implying an
+    unlimited stop, for the same reason `desk_target_units` does.
+    """
+    target_units = desk_target_units(multiplier_mmbtu)
+    position_units = float(units)
+    if target_units <= 0 or not np.isfinite(position_units) or position_units <= 0:
+        return 0.0
+    per_unit_stop_usd = S.PER_TRADE_LOSS_BUDGET_USD / target_units
+    return float(min(position_units * per_unit_stop_usd, S.PER_TRADE_LOSS_BUDGET_USD))
+
+
 def pair_pnl_usd(direction: int, units: int, entry_near_usd_per_mmbtu: float,
                  entry_far_usd_per_mmbtu: float, exit_near_usd_per_mmbtu: float,
                  exit_far_usd_per_mmbtu: float, cost_usd_per_mmbtu: float,

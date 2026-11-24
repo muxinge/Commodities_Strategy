@@ -654,3 +654,81 @@ def test_the_cap_is_read_from_the_contracts_own_multiplier():
         S.TARGET_LEG_MMBTU // S.CONTRACT_MULTIPLIER_MMBTU)
     assert H.desk_target_units(0) == 0
     assert H.desk_target_units(float("nan")) == 0
+
+
+# ---- Finding H: the quoted-cost branch must be conservative too ----
+def _quoted_leg(width_usd_per_mmbtu: float, on_date: pd.Timestamp) -> pd.Series:
+    """One leg quoting a given bid/ask width, synchronized with this EOD snapshot."""
+    mid = 2.0
+    return pd.Series({"bid_usd_per_mmbtu": mid - width_usd_per_mmbtu / 2,
+                      "ask_usd_per_mmbtu": mid + width_usd_per_mmbtu / 2,
+                      "quote_time": on_date + pd.Timedelta(hours=20),
+                      "available_at": on_date + pd.Timedelta(hours=19),
+                      "settle_usd_per_mmbtu": mid, "volume": 10, "open_interest": 10})
+
+
+def test_the_quoted_cost_branch_charges_the_slippage_assumption_too():
+    """The binding requirement is that costs be CONSERVATIVE -- at or above the
+    realised cost roughly 99% of the time. The quoted-bid/ask branch left
+    SLIPPAGE_COST_USD_PER_MMBTU out entirely, so for a market quoting the assumed
+    0.03 width it charged 0.0636 against the assumed path's 0.1036: 39% cheaper,
+    with the 4 x 0.010 impact term simply absent. That loosens pass_costs and
+    raises permitted size. Enforcing the requirement on one of two branches does
+    not meet it.
+
+    The branch is inert today -- all 166 signal rows are quote_mode=settlement --
+    and goes live the moment a quote appears."""
+    on_date = pd.Timestamp("2024-06-03")
+    assumed_width = 2 * S.BID_ASK_COST_USD_PER_MMBTU
+    near = _quoted_leg(assumed_width, on_date)
+    far = _quoted_leg(assumed_width, on_date)
+    cost, method, quote_mode = step04.estimate_round_trip_cost(
+        near, far, on_date, S.CONTRACT_MULTIPLIER_MMBTU)
+    assert quote_mode == "bid_ask" and "quoted" in method
+    slippage = S.FILLS_PER_ROUND_TRIP * S.SLIPPAGE_COST_USD_PER_MMBTU
+    fees = 4 * S.COMMISSION_PER_CONTRACT_SIDE_USD / S.CONTRACT_MULTIPLIER_MMBTU
+    assert cost == pytest.approx(2 * assumed_width + fees + slippage)
+    # A market quoting exactly the assumed width must not be cheaper than the
+    # assumption, which is the whole point of a conservative cost.
+    assert cost == pytest.approx(S.ROUND_TRIP_COST_USD_PER_MMBTU)
+    # and a tighter market is still charged the impact term
+    tight = step04.estimate_round_trip_cost(_quoted_leg(0.001, on_date),
+                                            _quoted_leg(0.001, on_date), on_date,
+                                            S.CONTRACT_MULTIPLIER_MMBTU)[0]
+    assert tight > slippage
+
+
+def test_the_settlement_branch_is_unchanged():
+    """Nothing about the assumed path moves; 166 of 166 rows take it today."""
+    on_date = pd.Timestamp("2024-06-03")
+    blank = pd.Series({"settle_usd_per_mmbtu": 2.0})
+    cost, method, quote_mode = step04.estimate_round_trip_cost(
+        blank, blank, on_date, S.CONTRACT_MULTIPLIER_MMBTU)
+    assert (cost, quote_mode) == (S.ROUND_TRIP_COST_USD_PER_MMBTU, "settlement")
+    assert method == "assumed round-trip cost"
+
+
+# ---- Finding J: a rejection reason that names a deleted mechanism ----
+def test_the_uncertainty_rejection_names_the_real_reason():
+    """`pass_uncertainty` failed with "insufficient matured error history or score
+    below threshold". The matured-error machinery is gone -- build_spread_errors,
+    _past_rmse and MIN_SPREAD_ERROR_OBSERVATIONS all have zero live definitions --
+    and n_spread_error_observations is a constant 38 that can never be
+    insufficient. That message reached filter_reasons on 120 of 166 rows as the
+    stated cause of rejection."""
+    signal = {"net_benefit_usd_per_mmbtu": 1.0, "signal_score": 0.4,
+              "pass_product": True, "pass_data_quality": True, "pass_expiry": True,
+              "pass_liquidity": True}
+    finished = step04._finish_filters(dict(signal), 1.0)
+    reasons = finished["filter_reasons"]
+    assert "matured" not in reasons.lower(), "that mechanism was deleted"
+    assert "insufficient" not in reasons.lower()
+    assert "1" in reasons, "the threshold it actually failed against"
+    assert "score" in reasons.lower()
+    # a non-finite score is the other way this gate fails, and must be named
+    missing = step04._finish_filters(dict(signal, signal_score=float("nan")), 1.0)
+    assert "no" in missing["filter_reasons"].lower()
+    assert not missing["pass_uncertainty"]
+    # and a passing score still passes
+    strong = step04._finish_filters(dict(signal, signal_score=1.5), 1.0)
+    assert strong["pass_uncertainty"]

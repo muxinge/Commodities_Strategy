@@ -24,6 +24,7 @@ if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
 from src import step00_settings as S  # noqa: E402
+from src import step01_helpers as H  # noqa: E402
 from src import step05_risk_model as step05  # noqa: E402
 
 
@@ -139,6 +140,67 @@ def test_the_round_trip_cost_is_the_sum_of_its_parts_times_four_fills():
 def test_commission_is_no_longer_zero():
     """Zero was flagged UNVERIFIED in the original and is not conservative."""
     assert S.COMMISSION_PER_CONTRACT_SIDE_USD > 0.0
+
+
+# ---- Finding G: a per-position stop that can never fire ----
+def test_the_open_loss_stop_scales_with_the_position_size():
+    """The stop was a FLAT PER_TRADE_LOSS_BUDGET_USD whatever the size, and that
+    number moved $2,000 -> $100,000. A 1-unit spread's worst measured stress loss
+    is $7,592.61, so the flat stop was unreachable below 13 units -- i.e. for all
+    11 positions in the ledger. It is now the per-trade budget spread over the
+    desk's target size, so it scales with units and is reachable at any size.
+
+    THE LEVEL IS NOT CHOSEN HERE. At the desk's full target size the stop is
+    exactly what it is today; only the proportionality is new. How tight the stop
+    should be is an unset policy question for the desk."""
+    target_units = int(S.TARGET_LEG_MMBTU / S.CONTRACT_MULTIPLIER_MMBTU)
+    full_size = H.position_loss_stop_usd(target_units, S.CONTRACT_MULTIPLIER_MMBTU)
+    assert full_size == pytest.approx(S.PER_TRADE_LOSS_BUDGET_USD), (
+        "full-size behaviour must stay equivalent to the flat stop")
+    # Proportional, and strictly monotonic in size.
+    one = H.position_loss_stop_usd(1, S.CONTRACT_MULTIPLIER_MMBTU)
+    assert one == pytest.approx(S.PER_TRADE_LOSS_BUDGET_USD / target_units)
+    assert H.position_loss_stop_usd(13, S.CONTRACT_MULTIPLIER_MMBTU) == pytest.approx(13 * one)
+    assert one < H.position_loss_stop_usd(5, S.CONTRACT_MULTIPLIER_MMBTU) < full_size
+    # The per-trade budget still caps an oversized position, as the flat stop did.
+    assert H.position_loss_stop_usd(400, S.CONTRACT_MULTIPLIER_MMBTU) == pytest.approx(
+        S.PER_TRADE_LOSS_BUDGET_USD)
+    # An unusable contract size blocks rather than implying an unlimited stop.
+    assert H.position_loss_stop_usd(10, 0) == 0.0
+
+
+def test_the_stop_is_reachable_at_the_size_risk_actually_approves():
+    """Measured: risk approves 13 units at a worst stress loss of $7,592.61 per
+    unit, so the position's own worst case is $98,703.89 against a flat $100,000
+    stop -- 98.7% of the way there and never triggered. The proportional stop sits
+    below that worst case, which is what makes it a stop."""
+    worst_case_per_unit = 7592.606884859202
+    for units in (1, 5, 13):
+        stop = H.position_loss_stop_usd(units, S.CONTRACT_MULTIPLIER_MMBTU)
+        assert 0 < stop < units * worst_case_per_unit, units
+
+
+def test_the_ledger_exits_on_the_positions_own_stop_not_the_flat_budget():
+    """Behavioural: a 13-unit position whose open loss passes its own stop must
+    exit. Under the flat stop the same loss was 33% of the way to the trigger."""
+    import pandas as pd
+    from src import step07_paper_ledger as step07
+
+    units = 13
+    stop = H.position_loss_stop_usd(units, S.CONTRACT_MULTIPLIER_MMBTU)
+    position = {"units": units, "multiplier_mmbtu": S.CONTRACT_MULTIPLIER_MMBTU,
+                "direction": -1, "thesis_invalidated_at": pd.NaT,
+                "expiry_exit_date": pd.Timestamp("2024-12-20"),
+                "target_date": pd.Timestamp("2024-12-10"),
+                "forecast_spread_usd_per_mmbtu": -0.133122}
+    session = pd.Timestamp("2024-06-03")
+    just_past = {"mark_pnl_usd": -(stop + 1.0), "near_price_usd_per_mmbtu": 2.0,
+                 "far_price_usd_per_mmbtu": 0.1}
+    assert step07.exit_reason(position, just_past, session) == "per-trade open-loss budget exceeded"
+    just_inside = dict(just_past, mark_pnl_usd=-(stop - 1.0))
+    assert step07.exit_reason(position, just_inside, session) == ""
+    # and the same loss was nowhere near the flat budget it replaced
+    assert stop < S.PER_TRADE_LOSS_BUDGET_USD
 
 
 def test_the_margin_assumptions_scale_to_the_new_book():

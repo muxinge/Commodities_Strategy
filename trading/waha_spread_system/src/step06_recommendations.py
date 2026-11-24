@@ -160,20 +160,47 @@ def risk_sections(signal: dict, risk: dict, state: dict) -> list[str]:
             "Joint scenarios assign one shock per exact contract. Gross-spread liquidation costs remain conservative.", ""]
 
 
-def review_and_exit_sections(signal: dict) -> list[str]:
+def review_and_exit_sections(signal: dict, risk: dict | None = None,
+                             state: dict | None = None) -> list[str]:
     """Print the thesis, executable exit conditions, and blank human decision fields.
     A draft never supplies a real human approval or implies guaranteed stop execution.
+
+    THE STOP IS THIS POSITION'S, NOT THE WHOLE BUDGET. The card used to print
+    "exit if the open net loss exceeds USD 100,000.00" beside a section 9 that
+    invites "reduce". At the sizes this book actually trades that number could
+    never be reached, and reducing the size did not move it. Both the per-unit
+    rate and the figure for the recommended size are printed, so a reviewer who
+    approves fewer units can read their own stop off the card.
     """
     latest_exit = signal.get("latest_exit_date", pd.NaT)
     expiry_text = str(pd.Timestamp(latest_exit).date()) if pd.notna(latest_exit) else "verify calendar buffer"
+    # The contract's OWN MMBtu/contract, read from metadata rather than assumed:
+    # dividing the desk's target leg size by the wrong multiplier is a sizing error
+    # of the whole contract size.
+    multiplier_mmbtu = float(S.CONTRACT_MULTIPLIER_MMBTU)
+    if state is not None:
+        metadata = state["contracts"].set_index("contract_id")
+        multiplier_mmbtu = float(metadata.loc[signal["near_contract_id"], "multiplier_mmbtu"])
+    units = int((risk or {}).get("max_units", 0) or 0)
+    target_units = H.desk_target_units(multiplier_mmbtu)
+    per_unit_stop_usd = H.position_loss_stop_usd(1, multiplier_mmbtu)
+    stop_usd = H.position_loss_stop_usd(units, multiplier_mmbtu)
+    stop_text = (f"USD {stop_usd:,.2f} at the {units} spread unit(s) risk permits here"
+                 if units > 0 else "unavailable: risk permits no size here")
     return ["## 7. Analyst thesis", "",
             "TO BE WRITTEN BY ANALYST: ______________________________", "",
             "Thesis invalidation: ____________________________________", "",
             "## 8. Exit rules", "",
             f"- Time: close by the original forecast target, {pd.Timestamp(signal['target_date']).date()}; delayed entry does not extend that target.",
             f"- Expiry: close no later than {expiry_text}, with the {S.EXIT_DAYS_BEFORE_EXPIRY}-session buffer.",
-            f"- Loss: seek an exit if the open net loss exceeds USD {S.PER_TRADE_LOSS_BUDGET_USD:,.2f} "
-            f"({S.PER_TRADE_LOSS_BUDGET_FRACTION:.1%} of USD {S.CAPITAL_USD:,.0f} allocated capital); an exact stop price is not guaranteed.",
+            f"- Loss: seek an exit if the open net loss exceeds {stop_text}. The stop is "
+            f"USD {per_unit_stop_usd:,.2f} PER SPREAD UNIT — the per-trade budget of USD "
+            f"{S.PER_TRADE_LOSS_BUDGET_USD:,.2f} ({S.PER_TRADE_LOSS_BUDGET_FRACTION:.1%} of "
+            f"USD {S.CAPITAL_USD:,.0f} allocated capital) spread over the desk's target of "
+            f"{target_units} units — so a reduced approval scales this stop down with it. "
+            f"How tight the stop should be is a policy level the desk has not set; this is "
+            f"the per-trade budget made proportional, not a chosen stop. An exact stop "
+            f"price is not guaranteed.",
             "- Target: exit when the observed spread reaches the forecast in the trade's direction.",
             "- Thesis: a dated manual invalidation triggers the next eligible exit.", "",
             "Entry requires the next eligible observation after approval, renewed signal/risk checks, and a written thesis. Missing prices cannot be used as fills.", "",
@@ -192,7 +219,7 @@ def write_recommendation(signal: dict, state: dict) -> dict:
     lines = trade_and_market_sections(signal, state)
     lines.extend(forecast_and_cost_sections(signal))
     lines.extend(risk_sections(signal, risk, state))
-    lines.extend(review_and_exit_sections(signal))
+    lines.extend(review_and_exit_sections(signal, risk, state))
     safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", signal["recommendation_id"])
     path = S.OUTPUT_DIR / "recommendations" / f"rec_{safe_id}.md"
     H.save_text("\n".join(lines), path, state["mode"])

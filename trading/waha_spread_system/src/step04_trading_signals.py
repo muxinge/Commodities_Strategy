@@ -172,7 +172,15 @@ def estimate_round_trip_cost(near: pd.Series, far: pd.Series,
         # Round trip crosses each leg's full width and pays four contract-side fees.
         cost_usd_per_mmbtu = near_width_usd_per_mmbtu + far_width_usd_per_mmbtu
         cost_usd_per_mmbtu += 4 * S.COMMISSION_PER_CONTRACT_SIDE_USD / multiplier_mmbtu
-        return cost_usd_per_mmbtu, "quoted bid/ask estimate", "bid_ask"
+        # MARKET IMPACT IS NOT IN A QUOTE. A bid/ask width is the price of the size
+        # at the top of the book; the desk's target is 40 lots a leg, and moving
+        # that size costs more than the quoted width. This branch omitted
+        # SLIPPAGE_COST_USD_PER_MMBTU entirely, so for a market quoting the assumed
+        # 0.03 width it charged 0.0636 against the assumed path's 0.1036 -- 39%
+        # cheaper, which loosens pass_costs and raises permitted size. The binding
+        # requirement is that cost be CONSERVATIVE on EVERY branch, not on one.
+        cost_usd_per_mmbtu += S.FILLS_PER_ROUND_TRIP * S.SLIPPAGE_COST_USD_PER_MMBTU
+        return cost_usd_per_mmbtu, "quoted bid/ask estimate plus assumed impact", "bid_ask"
     return S.ROUND_TRIP_COST_USD_PER_MMBTU, "assumed round-trip cost", "settlement"
 
 
@@ -257,12 +265,24 @@ def _finish_filters(signal: dict, score_threshold: float) -> dict:
     signal["pass_uncertainty"] = bool(np.isfinite(score) and abs(score) >= score_threshold)
     signal["pass_thesis"] = False
     failures = []
+    # THE REASON MUST NAME A MECHANISM THAT STILL EXISTS. This gate used to blame an
+    # "insufficient matured error history", which named the backward-looking error
+    # machinery this integration deleted -- nothing of it has a live definition, and
+    # the observation count on the row is a constant that can never be insufficient.
+    # It was the stated cause of rejection on 120 of 166 rows. There are exactly two
+    # ways this gate can fail now, and the message names both and prints the
+    # threshold the score was actually tested against.
+    uncertainty_message = (
+        f"|signal_score| below the {score_threshold:g} entry threshold"
+        if np.isfinite(score) else
+        "no finite signal score: the pricing model published no forecast or no "
+        "uncertainty scale for this pair")
     messages = {"pass_product": "contract/product or multiplier mismatch",
                 "pass_data_quality": "missing, stale, or invalid market observations",
                 "pass_expiry": "target is not after entry and strictly before expiry buffer",
                 "pass_liquidity": "liquidity is unknown or below configured floors",
                 "pass_costs": "predicted move does not exceed complete round-trip costs",
-                "pass_uncertainty": "insufficient matured error history or score below threshold"}
+                "pass_uncertainty": uncertainty_message}
     for field, message in messages.items():
         if not signal[field]:
             failures.append(message)
