@@ -460,11 +460,15 @@ def exit_reason(position: dict, mark: dict, session_date: pd.Timestamp) -> str:
         return "original forecast horizon reached"
     if not np.isfinite(mark["mark_pnl_usd"]):
         return ""
-    # THE POSITION'S OWN STOP, not a flat budget. A flat PER_TRADE_LOSS_BUDGET_USD
-    # was unreachable for every position this book has held: one spread unit's worst
-    # measured stress loss is about $7,600, so a 1-11 unit position could not lose
-    # $100,000. The stop now scales with the size actually held and is reachable at
-    # any size; at the desk's full target size it is the same number as before.
+    # THE POSITION'S OWN STOP, not a flat budget. The stop used to be a flat
+    # PER_TRADE_LOSS_BUDGET_USD and was unreachable for every position this book has
+    # held: one spread unit's worst measured stress loss is about $7,600, so a 1-11
+    # unit position could not lose $100,000. It is now POSITION_STOP_BUDGET_USD
+    # spread over the desk's target size -- $2,500 per spread unit -- so it scales
+    # with the size actually held and is reachable at any size, and at the desk's
+    # full target size it is the same $100,000 as before. It is deliberately NOT the
+    # per-trade loss budget any more: that budget is a full-size position's own
+    # stress loss, and a stop set to the loss it guards cannot fire in time.
     stop_usd = H.position_loss_stop_usd(position["units"], position["multiplier_mmbtu"])
     if stop_usd > 0 and mark["mark_pnl_usd"] < -stop_usd:
         return "per-trade open-loss budget exceeded"

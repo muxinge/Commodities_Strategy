@@ -89,10 +89,14 @@ def test_the_cost_split_in_the_note_adds_up():
 
 # ---- Finding D: the note named the wrong binding risk limit ----
 def test_the_note_names_the_constraint_that_actually_binds():
-    """`per_trade_stress_loss` runs at 98.7% of its budget and is what governs
-    size; the portfolio budget the note called "reached first" is at 32.9% on a
-    sized trade. A risk officer who doubles PORTFOLIO_STRESS_BUDGET_FRACTION to
-    reach the 40-lot target gets nothing."""
+    """The note has to print what each dollar limit actually runs at, recomputed.
+
+    Since the loss budgets were inverted to follow the trade size,
+    `per_trade_stress_loss` sits at exactly 100.0% of its own budget -- it IS the
+    position's stress loss -- so it can no longer reduce a trade below the desk's
+    target, and TARGET_LEG_MMBTU is what governs size. The portfolio budget the
+    note once called "reached first" is at a third on a sized trade, as it was at
+    13 units. A risk officer who doubled it would still get nothing."""
     sizing = _sizing()
     text = _note()
     per_trade = 100 * sizing["stress_at_size"] / S.PER_TRADE_LOSS_BUDGET_USD
@@ -111,8 +115,9 @@ def test_the_note_names_the_constraint_that_actually_binds():
 def test_the_note_quotes_only_stress_figures_that_reproduce_at_head():
     """$1,484 -> $109 were range endpoints recorded on a superseded tree and
     printed as point measurements. Swapping the measured-error stress set for the
-    forecast fan at HEAD gives 7,592.61 -> 259.00 per unit and 13 -> 386 units,
-    which this test recomputes."""
+    forecast fan at HEAD gives 7,592.61 -> 259.00 per unit, and the size the dollar
+    limits alone would permit goes from 40 to 1,172 units, which this test
+    recomputes."""
     text = _note()
     for unreproducible in ("1,484", "$109", "$1,484"):
         assert unreproducible not in text, unreproducible
@@ -124,7 +129,8 @@ def test_the_note_quotes_only_stress_figures_that_reproduce_at_head():
     assert spread_shocks.max() <= 0, "the fan is one-sided for a short spread"
     fan_loss_per_unit = S.ROUND_TRIP_COST_USD_PER_MMBTU * S.CONTRACT_MULTIPLIER_MMBTU
     assert f"{fan_loss_per_unit:,.2f}" in text
-    assert str(H.maximum_units(S.PER_TRADE_LOSS_BUDGET_USD, fan_loss_per_unit)) in text
+    fan_units = H.maximum_units(S.PER_TRADE_LOSS_BUDGET_USD, fan_loss_per_unit)
+    assert f"{fan_units:,}" in text, f"{fan_units:,}"
 
 
 def test_the_note_reports_the_bridges_actual_size():

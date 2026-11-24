@@ -23,6 +23,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "waha_spread_system"
 if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
+if str(REPO_ROOT / "trading") not in sys.path:
+    sys.path.append(str(REPO_ROOT / "trading"))
+
+import pricing_bridge as bridge  # noqa: E402
 
 from src import step00_settings as S  # noqa: E402
 from src import step01_helpers as H  # noqa: E402
@@ -116,7 +120,9 @@ def test_prepending_trading_to_sys_path_cannot_shadow_the_live_package():
     resolved, budget, has_removed_limit = result.stdout.strip().splitlines()
     assert Path(resolved).resolve() == PACKAGE_ROOT / "src" / "step00_settings.py", (
         "a stale src/ package is importable as `src` again; archive it")
-    assert float(budget) == S.PER_TRADE_LOSS_BUDGET_USD == 100_000.0
+    # The live budget is DERIVED from the trade size, so it is not a round number
+    # and the stale copy's 2000.0 cannot be mistaken for it.
+    assert float(budget) == S.PER_TRADE_LOSS_BUDGET_USD != 2000.0
     assert has_removed_limit == "False", "the stale package's removed limits came back"
 
 
@@ -142,11 +148,62 @@ def test_the_book_is_sized_for_ten_million():
     assert S.TARGET_LEG_MMBTU / S.CONTRACT_MULTIPLIER_MMBTU == 40
 
 
-def test_the_loss_budgets_are_a_stated_fraction_of_capital():
-    """1% per trade and 3% portfolio. Derived from CAPITAL_USD, not typed,
-    so changing the capital moves them together."""
-    assert S.PER_TRADE_LOSS_BUDGET_USD == pytest.approx(0.01 * S.CAPITAL_USD)
-    assert S.PORTFOLIO_STRESS_BUDGET_USD == pytest.approx(0.03 * S.CAPITAL_USD)
+def test_the_traded_size_is_six_figure_mmbtu_per_leg():
+    """The desk's instruction: roughly 100,000 to 999,999 MMBtu per leg, i.e. 40 to
+    400 contracts at 2,500 MMBtu each, with 100,000 as the current target."""
+    assert S.TARGET_SPREAD_UNITS == int(S.TARGET_LEG_MMBTU / S.CONTRACT_MULTIPLIER_MMBTU) == 40
+    assert 100_000 <= S.TARGET_SPREAD_UNITS * S.CONTRACT_MULTIPLIER_MMBTU <= 999_999
+    assert S.MAX_TRADED_LEG_MMBTU == 999_999
+
+
+def test_the_loss_budgets_follow_the_trade_size_rather_than_capping_it():
+    """INVERTED, on the desk's instruction. PER_TRADE_LOSS_BUDGET_USD was a fixed
+    1% of capital, so sizing was min(100,000 / 7,592.61, 40) = min(13, 40) = 13
+    units = 32,500 MMBtu -- five figures against a six-figure instruction, with the
+    budget binding at 98.7% of itself.
+
+    The dependency now runs the other way: the per-trade budget IS the target
+    position's own worst stress loss, and the portfolio budget is a stated number of
+    concurrent full-size positions. Both are derived, neither is typed, and neither
+    is a fraction of capital any more."""
+    assert S.PER_TRADE_LOSS_BUDGET_USD == pytest.approx(
+        S.TARGET_SPREAD_UNITS * S.WORST_STRESS_LOSS_PER_UNIT_USD)
+    assert S.CONCURRENT_FULL_SIZE_POSITIONS == 3
+    assert S.PORTFOLIO_STRESS_BUDGET_USD == pytest.approx(
+        S.CONCURRENT_FULL_SIZE_POSITIONS * S.PER_TRADE_LOSS_BUDGET_USD)
+    # The inverted pair is gone, not merely unused.
+    assert not hasattr(S, "PER_TRADE_LOSS_BUDGET_FRACTION")
+    assert not hasattr(S, "PORTFOLIO_STRESS_BUDGET_FRACTION")
+    # Capital is unchanged and the budgets are no longer a fraction of it.
+    assert S.CAPITAL_USD == 10_000_000.0
+    assert S.PER_TRADE_LOSS_BUDGET_USD != pytest.approx(0.01 * S.CAPITAL_USD)
+
+
+def test_the_per_unit_stress_loss_in_settings_is_the_one_risk_measures():
+    """TWO FORMULAS, ONE NUMBER. The bridge aggregates the worst case over the
+    measured stress table so that settings can derive a budget without importing the
+    trading package (which would cycle). This pins that aggregate to the production
+    formula the risk model actually charges, over the live table and both trade
+    directions, so the two cannot drift apart."""
+    frame = bridge.stress_scenarios_from_measured_error(S.PRICING_FORECAST_MODEL)
+    worst = max(
+        H.stress_loss_per_unit_usd(
+            direction, float(row["near_month_shock_usd_per_mmbtu"]),
+            float(row["far_month_shock_usd_per_mmbtu"]),
+            S.ROUND_TRIP_COST_USD_PER_MMBTU * float(row["exit_cost_multiplier"]),
+            S.CONTRACT_MULTIPLIER_MMBTU)
+        for row in frame.to_dict("records") for direction in (-1, 1))
+    assert S.WORST_STRESS_LOSS_PER_UNIT_USD == worst
+    assert worst == pytest.approx(7592.61, abs=0.005)
+
+
+def test_risk_now_permits_the_desks_full_size_and_the_budget_no_longer_binds():
+    """The consequence the desk asked for: the per-trade budget stops being the
+    constraint, because it is now this very position's own stress loss. Sizing is
+    min(risk-permitted, desk target) and both are 40."""
+    permitted = H.maximum_units(S.PER_TRADE_LOSS_BUDGET_USD, S.WORST_STRESS_LOSS_PER_UNIT_USD)
+    assert permitted == S.TARGET_SPREAD_UNITS == 40
+    assert min(permitted, H.desk_target_units(S.CONTRACT_MULTIPLIER_MMBTU)) == 40
 
 
 def test_the_two_removed_limits_are_gone_everywhere():
@@ -208,37 +265,42 @@ def test_the_open_loss_stop_scales_with_the_position_size():
     """The stop was a FLAT PER_TRADE_LOSS_BUDGET_USD whatever the size, and that
     number moved $2,000 -> $100,000. A 1-unit spread's worst measured stress loss
     is $7,592.61, so the flat stop was unreachable below 13 units -- i.e. for all
-    11 positions in the ledger. It is now the per-trade budget spread over the
-    desk's target size, so it scales with units and is reachable at any size.
+    11 positions in the ledger. It is now a stop budget spread over the desk's
+    target size, so it scales with units and is reachable at any size.
 
-    THE LEVEL IS NOT CHOSEN HERE. At the desk's full target size the stop is
-    exactly what it is today; only the proportionality is new. How tight the stop
-    should be is an unset policy question for the desk."""
-    target_units = int(S.TARGET_LEG_MMBTU / S.CONTRACT_MULTIPLIER_MMBTU)
+    IT IS NO LONGER THE LOSS BUDGET. The loss budget now follows the trade size and
+    is the position's own stress loss, which a stop must sit BELOW to be a stop. The
+    stop therefore has its own constant at the rate it already had: $2,500 per
+    spread unit, which is still exactly POSITION_STOP_BUDGET_USD at full size.
+
+    THE LEVEL IS NOT CHOSEN HERE. Only the proportionality and the separation are.
+    How tight the stop should be is an unset policy question for the desk."""
+    target_units = S.TARGET_SPREAD_UNITS
     full_size = H.position_loss_stop_usd(target_units, S.CONTRACT_MULTIPLIER_MMBTU)
-    assert full_size == pytest.approx(S.PER_TRADE_LOSS_BUDGET_USD), (
+    assert full_size == pytest.approx(S.POSITION_STOP_BUDGET_USD), (
         "full-size behaviour must stay equivalent to the flat stop")
     # Proportional, and strictly monotonic in size.
     one = H.position_loss_stop_usd(1, S.CONTRACT_MULTIPLIER_MMBTU)
-    assert one == pytest.approx(S.PER_TRADE_LOSS_BUDGET_USD / target_units)
+    assert one == pytest.approx(S.POSITION_STOP_BUDGET_USD / target_units)
+    assert one == pytest.approx(2500.0), "the per-unit rate is unchanged"
     assert H.position_loss_stop_usd(13, S.CONTRACT_MULTIPLIER_MMBTU) == pytest.approx(13 * one)
     assert one < H.position_loss_stop_usd(5, S.CONTRACT_MULTIPLIER_MMBTU) < full_size
-    # The per-trade budget still caps an oversized position, as the flat stop did.
+    # The stop budget still caps an oversized position, as the flat stop did.
     assert H.position_loss_stop_usd(400, S.CONTRACT_MULTIPLIER_MMBTU) == pytest.approx(
-        S.PER_TRADE_LOSS_BUDGET_USD)
+        S.POSITION_STOP_BUDGET_USD)
     # An unusable contract size blocks rather than implying an unlimited stop.
     assert H.position_loss_stop_usd(10, 0) == 0.0
 
 
-def test_the_stop_is_reachable_at_the_size_risk_actually_approves():
-    """Measured: risk approves 13 units at a worst stress loss of $7,592.61 per
-    unit, so the position's own worst case is $98,703.89 against a flat $100,000
-    stop -- 98.7% of the way there and never triggered. The proportional stop sits
-    below that worst case, which is what makes it a stop."""
-    worst_case_per_unit = 7592.606884859202
-    for units in (1, 5, 13):
+def test_the_stop_sits_below_the_loss_budget_it_used_to_be():
+    """A stop at or above the position's own worst stress loss cannot fire before
+    the loss budget is exhausted, which is the defect that made the old flat stop
+    inert. At every size the stop is strictly below the stress loss it guards."""
+    assert S.POSITION_STOP_BUDGET_USD == pytest.approx(0.01 * S.CAPITAL_USD)
+    assert S.POSITION_STOP_BUDGET_USD < S.PER_TRADE_LOSS_BUDGET_USD
+    for units in (1, 5, 13, S.TARGET_SPREAD_UNITS):
         stop = H.position_loss_stop_usd(units, S.CONTRACT_MULTIPLIER_MMBTU)
-        assert 0 < stop < units * worst_case_per_unit, units
+        assert 0 < stop < units * S.WORST_STRESS_LOSS_PER_UNIT_USD, units
 
 
 def test_the_ledger_exits_on_the_positions_own_stop_not_the_flat_budget():
@@ -260,8 +322,8 @@ def test_the_ledger_exits_on_the_positions_own_stop_not_the_flat_budget():
     assert step07.exit_reason(position, just_past, session) == "per-trade open-loss budget exceeded"
     just_inside = dict(just_past, mark_pnl_usd=-(stop - 1.0))
     assert step07.exit_reason(position, just_inside, session) == ""
-    # and the same loss was nowhere near the flat budget it replaced
-    assert stop < S.PER_TRADE_LOSS_BUDGET_USD
+    # and the same loss was nowhere near the flat stop it replaced
+    assert stop < S.POSITION_STOP_BUDGET_USD < S.PER_TRADE_LOSS_BUDGET_USD
 
 
 def test_the_margin_assumptions_scale_to_the_new_book():

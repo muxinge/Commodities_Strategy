@@ -432,14 +432,22 @@ def size_search(signal: dict, open_positions: list[dict], state: dict, decision_
     """Reduce whole spread units until every dollar limit passes, capped at the desk's target.
     Failed larger attempts remain in the audit table, preventing hidden limit overrides.
 
-    THE DESK'S TARGET IS A CEILING, NOT A SUGGESTION. The per-trade loss budget on
-    its own is loose against this pair's stress loss, so the descent used to start
-    far above TARGET_LEG_MMBTU and approve 1.4-1.7x the size the desk asked for.
-    The approved size is now min(risk-permitted, desk target). The cap is NOT added
-    to limit_checks: that table is the three binding DOLLAR limits a human signs
-    off, and the target is a desk instruction in MMBtu, not a risk limit. Both
-    numbers are reported separately in risk_summary.csv as `risk_permitted_units`
-    and `desk_target_units`, so a reader can always see which one bound.
+    THE DESK'S TARGET IS A CEILING, NOT A SUGGESTION. The descent used to start
+    from the per-trade loss budget alone, which was a capital fraction unrelated to
+    size and could permit well over the size the desk asked for. The approved size
+    is min(risk-permitted, desk target). The cap is NOT added to limit_checks: that
+    table is the three binding DOLLAR limits a human signs off, and the target is a
+    desk instruction in MMBtu, not a risk limit. Both numbers are reported
+    separately in risk_summary.csv as `risk_permitted_units` and
+    `desk_target_units`, so a reader can always see which one bound.
+
+    AND NOW NEITHER BOUND IS LOOSER THAN THE OTHER. PER_TRADE_LOSS_BUDGET_USD is
+    derived from the desk's target size times the measured stress loss per unit, so
+    `maximum_units` returns exactly the desk's target and this min() is an equality
+    on every candidate in this book. The per-trade budget can therefore no longer
+    REDUCE a trade to below the desk's target; it can only reject something larger.
+    What governs size is TARGET_LEG_MMBTU. trading/INTEGRATION.md states that
+    consequence, with the measured shares of capital.
     """
     # Two separate ceilings, each recorded: what risk permits, and what the desk wants.
     risk_permitted_units = H.maximum_units(S.PER_TRADE_LOSS_BUDGET_USD, loss_per_unit_usd)

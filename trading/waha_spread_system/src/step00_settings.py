@@ -10,6 +10,18 @@ KEY FORMULA: A spread unit is one contract in each of two delivery months.
 """
 
 from pathlib import Path
+import sys
+
+# The desk's loss budgets are derived from the size it trades and from the pricing
+# component's MEASURED error, so this module has to be able to read that error. The
+# bridge is imported, never copied: a typed per-unit figure here would be stale the
+# moment the pricing run changed. trading/ is APPENDED, never inserted, for the same
+# reason step03 appends it -- a stale duplicate `src` package used to live there.
+_TRADING_DIR = Path(__file__).resolve().parents[2]
+if str(_TRADING_DIR) not in sys.path:
+    sys.path.append(str(_TRADING_DIR))
+
+import pricing_bridge as _bridge  # noqa: E402
 
 # ---- Step 1: Choose the data and folders ----
 PROJECT_DIR = Path(__file__).resolve().parents[1]
@@ -120,21 +132,66 @@ MIN_OPEN_INTEREST = 1
 # GOVERNANCE CHOICE: Unknown liquidity blocks new entries by default.
 ALLOW_UNKNOWN_LIQUIDITY = False
 
-# ---- Step 5: The book, and the explicit dollar limits on it ----
+# ---- Step 5: The book, the size it trades, and the dollar limits that follow ----
 # GOVERNANCE CHOICE: Capital allocated to this strategy, USD. The desk's figure.
 CAPITAL_USD = 10_000_000.0
 # GOVERNANCE CHOICE: The desk's target size for ONE leg of a spread, MMBtu.
-# At CONTRACT_MULTIPLIER_MMBTU this is 40 contracts per leg; the risk model still
-# sizes every trade down to whatever the dollar limits below allow.
+# THE DESK TRADES SIX FIGURES PER LEG: roughly 100,000 to 999,999 MMBtu, which at
+# CONTRACT_MULTIPLIER_MMBTU is 40 to 400 contracts. 100,000 is the current target
+# and 999,999 the top of the range the desk named.
 TARGET_LEG_MMBTU = 100_000
-# GOVERNANCE CHOICE: Loss budgets as a share of capital, dimensionless.
-# Stated as fractions so that moving CAPITAL_USD moves both budgets with it.
-PER_TRADE_LOSS_BUDGET_FRACTION = 0.01
-PORTFOLIO_STRESS_BUDGET_FRACTION = 0.03
-# Per-trade stress-loss limit, USD. DERIVED from capital, never typed.
-PER_TRADE_LOSS_BUDGET_USD = PER_TRADE_LOSS_BUDGET_FRACTION * CAPITAL_USD
-# Whole-book scenario-loss limit, USD. DERIVED from capital, never typed.
-PORTFOLIO_STRESS_BUDGET_USD = PORTFOLIO_STRESS_BUDGET_FRACTION * CAPITAL_USD
+MAX_TRADED_LEG_MMBTU = 999_999
+# Whole spread units at the target leg size. DERIVED. The risk model divides each
+# contract's OWN metadata multiplier instead (H.desk_target_units), so a contract
+# published at a different size gets a different unit count; this constant uses the
+# published WAH size because the budgets below are a desk-level figure.
+TARGET_SPREAD_UNITS = int(TARGET_LEG_MMBTU // CONTRACT_MULTIPLIER_MMBTU)
+
+# THE LOSS BUDGETS FOLLOW THE TRADE SIZE. THEY DO NOT CAP IT.
+#
+# WHAT WAS WRONG. Both budgets used to be fixed fractions of capital -- 1% per
+# trade and 3% for the book -- and the per-trade one then decided the size:
+# min(100,000 / 7,592.61, 40) = min(13, 40) = 13 units, i.e. 32,500 MMBtu per leg.
+# That is five figures against a six-figure instruction, and the budget was the
+# binding constraint at 98.7% of itself, so the desk's stated size was unreachable
+# without editing a capital fraction that has nothing to do with size.
+#
+# WHAT IT IS NOW. The per-trade budget IS the target position's own worst stress
+# loss, measured: TARGET_SPREAD_UNITS times the worst loss one spread unit takes
+# over the pricing component's measured-error stress set. So a full-size trade fits
+# its budget exactly, by construction, and the desk's target is what binds.
+#
+# WHAT THIS COSTS, STATED. These are measured consequences, not choices, and the
+# percentages are computed here rather than typed. INTEGRATION.md reports them.
+# Nothing below re-tightens a budget to make the share of capital look smaller.
+#
+# ASSUMPTION, and the one the desk can change: how many full-size positions may be
+# stressed at once. This is NOT a limit on the number of open tickets -- the removed
+# MAX_CONCURRENT_POSITIONS was that, and it stays removed. Nothing counts positions;
+# this scales one dollar budget into the whole-book dollar budget.
+CONCURRENT_FULL_SIZE_POSITIONS = 3
+# Worst stress loss on ONE spread unit, USD. MEASURED, read from the pricing
+# component's published out-of-sample error through trading/pricing_bridge.py, never
+# typed. It is the same number the risk model charges a candidate per unit; see
+# test_the_per_unit_stress_loss_in_settings_is_the_one_risk_measures.
+WORST_STRESS_LOSS_PER_UNIT_USD = _bridge.worst_stress_loss_per_unit_usd(
+    CONTRACT_MULTIPLIER_MMBTU, ROUND_TRIP_COST_USD_PER_MMBTU, PRICING_FORECAST_MODEL)
+# Per-trade stress-loss limit, USD. DERIVED from the size traded, never typed.
+PER_TRADE_LOSS_BUDGET_USD = TARGET_SPREAD_UNITS * WORST_STRESS_LOSS_PER_UNIT_USD
+# Whole-book scenario-loss limit, USD. DERIVED from the same per-trade figure.
+PORTFOLIO_STRESS_BUDGET_USD = CONCURRENT_FULL_SIZE_POSITIONS * PER_TRADE_LOSS_BUDGET_USD
+# What those budgets are as shares of capital. DERIVED and reported, not inputs.
+PER_TRADE_LOSS_BUDGET_SHARE_OF_CAPITAL = PER_TRADE_LOSS_BUDGET_USD / CAPITAL_USD
+PORTFOLIO_STRESS_BUDGET_SHARE_OF_CAPITAL = PORTFOLIO_STRESS_BUDGET_USD / CAPITAL_USD
+# GOVERNANCE CHOICE, and still an UNSET POLICY LEVEL: the per-position open-loss
+# stop at the desk's target size, as a share of capital. This used to BE the
+# per-trade loss budget, and it cannot be any more: a stop has to sit below the
+# stress loss it guards, while the budget above now equals that stress loss. The
+# rate is unchanged at PER_TRADE stop / TARGET_SPREAD_UNITS = 2,500 USD per spread
+# unit. How tight the stop should be is a decision the desk still owes; only the
+# proportionality and this separation are decided here.
+POSITION_STOP_BUDGET_FRACTION = 0.01
+POSITION_STOP_BUDGET_USD = POSITION_STOP_BUDGET_FRACTION * CAPITAL_USD
 # ASSUMPTION: initial margin per spread unit (one contract in each of two delivery
 # months), USD. STILL NOT AN EXCHANGE QUOTATION. It does not scale with our capital,
 # because it is the clearing house's number and not ours. Replaced by the venue's

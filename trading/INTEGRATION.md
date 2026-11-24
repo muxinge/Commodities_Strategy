@@ -40,7 +40,7 @@ the regression below was fitted on), `build_spread_errors`,
 `MIN_SPREAD_ERROR_OBSERVATIONS` (was `5`), `MIN_TRAINING_ROWS_PER_PREDICTOR`
 (was `10`), `STORAGE_BASELINE_YEARS` (was `5`).
 
-**What replaced them:** `trading/pricing_bridge.py` (870 lines, new). It reads
+**What replaced them:** `trading/pricing_bridge.py` (     909 lines, new). It reads
 the pricing components' published netback output — the forward fan, the
 nowcast history, and the component's own backtest metrics — and hands the
 trading system a forecast, an uncertainty scale, and a stress table built from
@@ -148,14 +148,15 @@ prints from the bridge, so a drifting number fails.
    RMSE **$1.25014/MMBtu**, spread max **$2.93344/MMBtu**. The worst loss per
    spread unit reconciles as `2.9334427539 * 2,500 MMBtu` (**$7,333.61**) plus
    the round-trip cost `0.1036 * 2,500 MMBtu` (**$259.00** — see ASSUMPTION
-   CHANGED, below), for **$7,592.61** per unit, which sizes a trade at
-   `100,000 / 7,592.61` → **13 units**.
+   CHANGED, below), for **$7,592.61** per unit. That per-unit figure is now what
+   the per-trade loss budget is built from, rather than what a capital fraction is
+   divided by: see THE LOSS BUDGETS FOLLOW THE TRADE SIZE, below.
 
    **How much the choice of stress set is worth, measured at HEAD.** Swap
    `stress_scenarios_from_measured_error()` for `stress_scenarios_from_pricing()`
    on a pair the fan actually publishes and the worst loss per spread unit falls
-   from **$7,592.61** to **$259.00** — a factor of 29 — and per-trade sizing goes
-   from **13 units** to **386**. The $259.00 is the round-trip cost and nothing
+   from **$7,592.61** to **$259.00** — a factor of 29 — and the size the dollar
+   limits alone would permit goes from **40 units** to **1,172**. The $259.00 is the round-trip cost and nothing
    else: with every scenario one-sided against a long, a short spread takes no
    price loss at all, so the only thing left to stress is the exit. Both figures
    are recomputed by `trading/tests/test_integration_note.py`. An earlier version
@@ -171,18 +172,23 @@ prints from the bridge, so a drifting number fails.
 | --- | --- | --- | --- |
 | `CAPITAL_USD` | absent | `10,000,000.0` | given by the desk |
 | `TARGET_LEG_MMBTU` | absent | `100,000` per leg (40 contracts at 2,500 MMBtu/contract) | given by the desk |
-| `PER_TRADE_LOSS_BUDGET_USD` | `2,000.0` | `0.01 * CAPITAL_USD` = `100,000.0` | assumed fraction of capital |
-| `PORTFOLIO_STRESS_BUDGET_USD` | `5,000.0` | `0.03 * CAPITAL_USD` = `300,000.0` | assumed fraction of capital |
+| `MAX_TRADED_LEG_MMBTU` | absent | `999,999` per leg (399 contracts) | top of the desk's range |
+| `PER_TRADE_LOSS_BUDGET_USD` | `2,000.0` | `TARGET_SPREAD_UNITS * WORST_STRESS_LOSS_PER_UNIT_USD` = `303,704.28` | DERIVED from the traded size |
+| `PORTFOLIO_STRESS_BUDGET_USD` | `5,000.0` | `3 * PER_TRADE_LOSS_BUDGET_USD` = `911,112.83` | 3 concurrent full-size positions, an **ASSUMPTION** |
+| `WORST_STRESS_LOSS_PER_UNIT_USD` | absent | `7,592.61` per spread unit | **MEASURED**, read from the pricing component |
+| `POSITION_STOP_BUDGET_USD` | absent | `0.01 * CAPITAL_USD` = `100,000.0` | the stop, split out of the loss budget |
+| `PER_TRADE_LOSS_BUDGET_FRACTION` | absent | removed | the inverted dependency |
+| `PORTFOLIO_STRESS_BUDGET_FRACTION` | absent | removed | the inverted dependency |
 | `MARGIN_BUDGET_USD` | `6,000.0` | `0.10 * CAPITAL_USD` = `1,000,000.0` | assumed fraction of capital |
 | `ROUND_TRIP_COST_USD_PER_MMBTU` | `0.04` | `0.1036`, built up from four assumed components | **ASSUMED** — see below |
 | `COMMISSION_PER_CONTRACT_SIDE_USD` | `0.0` | `2.25`, derived from two of those same components | **ASSUMED** |
 | `MAX_CONCURRENT_POSITIONS` | `3` | removed entirely | desk instruction |
 | `MAX_CONTRACTS_PER_DELIVERY_MONTH` | `4` | removed entirely | desk instruction |
 
-The old `$2,000` per-trade and `$5,000` portfolio budgets were a toy book.
-They are now sized to the desk's real `$10,000,000`, and the two contract-count
-limits are gone outright: the desk limits this book in dollars of stress loss
-and margin, not by counting open tickets.
+The old `$2,000` per-trade and `$5,000` portfolio budgets were a toy book, and
+the two contract-count limits are gone outright: the desk limits this book in
+dollars of stress loss and margin, not by counting open tickets. The budgets
+themselves no longer come from `CAPITAL_USD` at all — see the next section.
 
 **The transaction cost is an assumption, stated as one.** `ROUND_TRIP_COST_
 USD_PER_MMBTU` is `FILLS_PER_ROUND_TRIP (4) * (BID_ASK_COST_USD_PER_MMBTU
@@ -204,37 +210,86 @@ contract, so the bid/ask and slippage terms could be measured instead of
 assumed; or the desk's own broker fill reports, which would measure the same
 quantities directly against what was actually paid.
 
-**`PER_TRADE_LOSS_BUDGET_USD` is the constraint that binds. Change it if you
-want to change size; nothing else will move.** Size is
-`min(maximum_units(PER_TRADE_LOSS_BUDGET_USD, 7,592.61), 40) = 13` for all 46
-candidates, and at 13 units the three dollar limits sit here:
+## THE LOSS BUDGETS FOLLOW THE TRADE SIZE, and here is what that costs
 
-| Limit | Constant | At a sized trade | Peak over the whole run |
+**The traded size is six-figure MMBtu per leg.** The desk's range is roughly
+**100,000 to 999,999 MMBtu** on each leg of the spread — 40 to 400 contracts at
+2,500 MMBtu/contract. `TARGET_LEG_MMBTU` is the current target at **100,000**
+(**40** spread units) and `MAX_TRADED_LEG_MMBTU` records the top of the range at
+**999,999** (399 whole units).
+
+**What was wrong.** Both loss budgets were fixed fractions of capital, and the
+per-trade one then decided the size: `min(100,000 / 7,592.61, 40) = min(13, 40)`
+= **13 units = 32,500 MMBtu per leg**. That is five figures against a six-figure
+instruction, and the budget was the binding constraint at 98.7% of itself, so the
+desk's own stated size was unreachable without editing a capital fraction that has
+nothing to do with size.
+
+**What it is now.** The dependency runs the other way. The per-trade budget IS the
+target position's own worst stress loss, and the portfolio budget is a stated
+number of concurrent full-size positions:
+
+- `WORST_STRESS_LOSS_PER_UNIT_USD` = **$7,592.61** per spread unit, **MEASURED**,
+  read from the pricing component's published out-of-sample error through
+  `pricing_bridge.worst_stress_loss_per_unit_usd()` and never typed.
+- `PER_TRADE_LOSS_BUDGET_USD` = `40 * 7,592.61` = **$303,704.28**, which is
+  **3.04% of `CAPITAL_USD`**.
+- `PORTFOLIO_STRESS_BUDGET_USD` = `3 * 303,704.28` = **$911,112.83**, which is
+  **9.11% of `CAPITAL_USD`**. The **3** is an **ASSUMPTION the desk can change**:
+  how many full-size positions may be stressed at once. It is not a limit on the
+  number of open tickets — nothing counts positions, and `MAX_CONCURRENT_POSITIONS`
+  stays removed.
+- `CAPITAL_USD` is unchanged at `$10,000,000`.
+
+**The size the risk model now permits is 40 spread units — 100,000 MMBtu per leg,
+exactly the desk's target — for all 46 candidates.** `risk_permitted_units` and
+`desk_target_units` are both 40 in every row of `risk_summary.csv`.
+
+| Limit | Constant | At one full-size trade | Peak over the whole run |
 | --- | --- | ---: | ---: |
-| Per-trade stress loss | `PER_TRADE_LOSS_BUDGET_USD` $100,000 | $98,703.89 — **98.7%** | $98,703.89 — **98.7%** |
-| Portfolio stress loss | `PORTFOLIO_STRESS_BUDGET_USD` $300,000 | $98,703.89 — **32.9%** | $113,889.10 — **38.0%** |
-| Assumed margin | `MARGIN_BUDGET_USD` $1,000,000 | $19,500 — **1.9%** | $22,500 — **2.2%** |
+| Per-trade stress loss | `PER_TRADE_LOSS_BUDGET_USD` $303,704.28 | $303,704.28 — **100.0%** | $303,704.28 — **100.0%** |
+| Portfolio stress loss | `PORTFOLIO_STRESS_BUDGET_USD` $911,112.83 | $303,704.28 — **33.3%** | $318,889.49 — **35.0%** |
+| Assumed margin | `MARGIN_BUDGET_USD` $1,000,000 | $60,000 — **6.0%** | $63,000 — **6.3%** |
 
-The per-trade budget is 98.7% used and is the only one the sizing search ever
-runs into; the other two are nowhere near their limits. **An earlier version of
-this section said the `$300,000` portfolio budget was "reached first on every
-sized trade", and that was wrong** — a risk officer who doubled
-`PORTFOLIO_STRESS_BUDGET_FRACTION` to get nearer the desk's 40-lot target would
-have seen nothing move, because at 13 units the portfolio limit is only a third
-used. What was right in that passage is that the **margin budget is inert**: at
-1.9% it has never come close to binding, and the `$1,500`-per-spread figure it is
-compared against is itself still an assumption — the clearing house's own number,
-not scaled by `CAPITAL_USD`, and not yet replaced by a venue quote.
+**Say the consequence plainly: the per-trade loss budget can no longer reject a
+full-size trade.** It sits at exactly **100.0%** of itself at the target size,
+because it IS that position's stress loss, and the check is `<=`. It can still
+reject anything LARGER than the target, and it is still the number that appears in
+`limit_checks` for a human to sign, but it is a restatement of the size rather
+than a constraint on it. **The constraint that now governs size is
+`TARGET_LEG_MMBTU` itself.** That is what inverting the dependency means, and a
+risk officer must not read the 100% as a near-breach or the 3.04% as a limit
+somebody chose.
 
-**The per-position open-loss stop is proportional to size, and its level is still
-unset.** The stop is `PER_TRADE_LOSS_BUDGET_USD` spread over the desk's target
-size: **$2,500 per spread unit**, so a full 40-unit position stops at exactly
-`$100,000` as it always did, and a 13-unit position stops at `$32,500`. It used
-to be a flat `$100,000` whatever the size, which no position this book has held
-could ever have reached — one unit's worst measured stress loss is $7,592.61 and
-the worst open loss any ledger position actually ran is $1,415.57. Making it
-proportional removes a stop that could not fire; **it does not choose a stop
-level**. How tight the desk's stop should be is a policy decision the desk still
+**And one more consequence, because it is the one that bites at the top of the
+desk's range.** Both loss budgets scale with the traded size, so neither can ever
+bind on a full-size trade however large the target gets. `MARGIN_BUDGET_USD` does
+**not** scale with size — it is 10% of capital — so it is the first limit that
+would actually refuse. At the top of the range, 399 units per leg, one position's
+assumed margin is `399 * 1,500` = **$598,500** (59.9% of the margin budget) and a
+**second** concurrent full-size position would breach it at $1,197,000. The
+`$1,500`-per-spread figure it is compared against is still an **assumption** — the
+clearing house's number, not ours, not scaled by `CAPITAL_USD`, and not yet
+replaced by a venue quote — so the only brake on size at the top of this range
+rests on an unverified figure.
+
+**An earlier version of this section said the portfolio budget was "reached first
+on every sized trade", and that was wrong.** At 13 units it was a third used;
+at 40 units it is a third used. Doubling it would still move nothing.
+
+**The per-position open-loss stop is proportional to size, its level is still
+unset, and it is no longer the loss budget.** The stop is now its own constant,
+`POSITION_STOP_BUDGET_USD` = `0.01 * CAPITAL_USD` = `$100,000`, spread over the
+desk's target size at the rate it already had: **$2,500 per spread unit**, so a
+full 40-unit position stops at exactly `$100,000` as it always did and a 13-unit
+position at `$32,500`. It had to be split out of `PER_TRADE_LOSS_BUDGET_USD`: that
+budget is now a full-size position's own stress loss, and a stop set to the loss it
+is supposed to prevent cannot fire before the loss has happened — the same
+inertness as the old flat stop, in a new disguise. At $2,500 per unit the stop sits
+strictly below the $7,592.61 per unit it guards, at every size. The flat stop it
+replaced was unreachable for every position this book has held: the worst open loss
+any ledger position actually ran is **$1,415.57**. **None of this chooses a stop
+level.** How tight the desk's stop should be is a policy decision the desk still
 owes, and the recommendation cards say so where they print it.
 
 ## Where this leaves the model, stated plainly
@@ -297,7 +352,7 @@ one.
 high.** An earlier version of this section said *"the systematic model has not
 yet produced a trade under its own threshold"*. **That is false.** **46
 candidates** of 166 signals clear `SIGNAL_SCORE_THRESHOLD` at `|score|`
-**1.0521–1.9541**, and risk approves **13 units** for every one of them. The
+**1.0521–1.9541**, and risk approves **40 units** for every one of them. The
 shadow books are empty because the shadow runs over the *test* window and that
 window contains **0 signals** — all 166 fall between **2023-01-02** and
 **2024-10-28**, before the test window opens. Lowering

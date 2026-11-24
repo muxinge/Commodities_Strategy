@@ -219,14 +219,19 @@ def position_loss_stop_usd(units: float, multiplier_mmbtu: float) -> float:
     roughly 13 units -- which is every position this book has actually held. A stop
     that cannot fire is not a stop.
 
-    WHAT IS DERIVED AND WHAT IS STILL UNSET. The stop is the per-trade budget spread
-    over the desk's own target size, so a FULL-SIZE position stops at exactly
-    `PER_TRADE_LOSS_BUDGET_USD`, identical to the flat stop it replaces, and a
-    smaller position stops proportionally sooner. Nothing here chooses a policy
-    level: how tight the desk's stop should be is a decision the desk still owes,
-    and this function only removes the size dependence that made the old one inert.
-    The per-trade budget remains an absolute ceiling, as it was before, so a
-    position larger than the desk's target cannot raise its own stop above it.
+    WHY IT IS NO LONGER THE LOSS BUDGET EITHER. The per-trade loss budget now
+    follows the trade size and equals a full-size position's own worst stress loss.
+    A stop set to that number could not fire before the budget was exhausted, which
+    is the same inertness in a new disguise, so the stop has its own constant --
+    `POSITION_STOP_BUDGET_USD` -- at the rate it already had: the stop budget spread
+    over the desk's target size, which is $2,500 per spread unit and exactly
+    `POSITION_STOP_BUDGET_USD` at full size, identical to the flat stop it replaced.
+
+    WHAT IS STILL UNSET. Nothing here chooses a policy level: how tight the desk's
+    stop should be is a decision the desk still owes. This function decides only the
+    proportionality, and the separation from the loss budget. The stop budget remains
+    an absolute ceiling, as it was before, so a position larger than the desk's
+    target cannot raise its own stop above it.
 
     An unusable contract size returns zero, blocking rather than implying an
     unlimited stop, for the same reason `desk_target_units` does.
@@ -235,8 +240,8 @@ def position_loss_stop_usd(units: float, multiplier_mmbtu: float) -> float:
     position_units = float(units)
     if target_units <= 0 or not np.isfinite(position_units) or position_units <= 0:
         return 0.0
-    per_unit_stop_usd = S.PER_TRADE_LOSS_BUDGET_USD / target_units
-    return float(min(position_units * per_unit_stop_usd, S.PER_TRADE_LOSS_BUDGET_USD))
+    per_unit_stop_usd = S.POSITION_STOP_BUDGET_USD / target_units
+    return float(min(position_units * per_unit_stop_usd, S.POSITION_STOP_BUDGET_USD))
 
 
 def pair_pnl_usd(direction: int, units: int, entry_near_usd_per_mmbtu: float,

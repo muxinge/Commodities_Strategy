@@ -27,7 +27,8 @@ month and the other 4 are one-sided negative, so a short calendar spread gained
 in every one of them and the only surviving "stress" was the round-trip cost.
 Measured at HEAD by swapping one function for the other: the worst stress loss
 per spread unit collapses from **$7,592.61** to **$259.00**, which is the round
-trip and nothing else, and per-trade sizing runs from **13 units** to **386**.
+trip and nothing else, and the size the dollar limits alone would permit runs
+from **40 units** to **1,172**.
 Both figures are recomputed in `trading/tests/test_integration_note.py` rather
 than typed here from an earlier tree. Stress scenarios are NOT an overlapping
 part that the pricing side replaces: our pricing model does not produce them.
@@ -868,3 +869,41 @@ def stress_scenarios_from_measured_error(model: str = "waha_netback") -> pd.Data
             "The liquidation-cost rows are one-sided, so they are inert for one "
             "trade direction. Mirror them.")
     return frame
+
+
+def worst_stress_loss_per_unit_usd(multiplier_mmbtu: float,
+                                   round_trip_cost_usd_per_mmbtu: float,
+                                   model: str = "waha_netback") -> float:
+    """Return the worst loss ONE spread unit takes over the measured stress set, USD.
+
+    WHY THIS LIVES HERE. The desk's loss budgets are derived from the size it
+    actually trades: a full-size position's own worst stress loss. That figure is a
+    MEASUREMENT of this pricing component's error, so `step00_settings` reads it
+    from the component through this module rather than typing a number that would
+    drift the moment the pricing run changes.
+
+    Both trade directions are tried, because a stress row that is adverse for a
+    short is a gain for a long and the budget must cover either.
+
+    THE ARITHMETIC IS THE RISK MODEL'S, WRITTEN TWICE ON PURPOSE. It is
+    `step01_helpers.stress_loss_per_unit_usd`: the price loss is the contract size
+    times the near-minus-far shock, and the exit is charged at that scenario's own
+    cost multiple. Importing the trading package here would make a cycle
+    (settings -> bridge -> helpers -> settings), so the aggregate is computed from
+    the frame instead and
+    `trading/tests/test_settings.py::test_the_per_unit_stress_loss_in_settings_is_the_one_risk_measures`
+    pins this result to the production formula over the live table, in both
+    directions. The two cannot drift apart without that test failing.
+    """
+    if not np.isfinite(multiplier_mmbtu) or multiplier_mmbtu <= 0:
+        raise ValueError("A spread unit needs a positive finite MMBtu multiplier.")
+    if not np.isfinite(round_trip_cost_usd_per_mmbtu) or round_trip_cost_usd_per_mmbtu < 0:
+        raise ValueError("A round-trip cost must be finite and nonnegative.")
+    frame = stress_scenarios_from_measured_error(model)
+    # The adverse direction for each row, whichever it is: |near - far|.
+    spread_shock = (frame["near_month_shock_usd_per_mmbtu"]
+                    - frame["far_month_shock_usd_per_mmbtu"]).abs()
+    price_loss_usd = multiplier_mmbtu * spread_shock
+    exit_cost_usd = multiplier_mmbtu * (round_trip_cost_usd_per_mmbtu
+                                        * frame["exit_cost_multiplier"])
+    return float((price_loss_usd + exit_cost_usd).max())
