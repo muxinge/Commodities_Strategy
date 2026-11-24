@@ -1,0 +1,11 @@
+reset;
+model model.mod;
+data inputs/demo_base.dat;
+option solver highs;
+solve;
+if solve_result_num >= 100 then { printf "FAILED: %s\n", solve_result; exit 1; }
+printf "AMPL_RESULT,%s,%.15g\n", solve_result, Objective;
+for {t in PERIODS} printf "AMPL_VAR\tInject[%s]\t%.15g\n", t, Inject[t];
+for {t in PERIODS} printf "AMPL_VAR\tWithdraw[%s]\t%.15g\n", t, Withdraw[t];
+for {t in PERIODS} printf "AMPL_VAR\tInventory[%s]\t%.15g\n", t, Inventory[t];
+for {t in PERIODS} printf "AMPL_VAR\tInjectMode[%s]\t%.15g\n", t, InjectMode[t];

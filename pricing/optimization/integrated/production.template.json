@@ -1,0 +1,368 @@
+{
+  "T": [
+    "2026-11-14",
+    "2026-11-15",
+    "2026-11-16"
+  ],
+  "S": [
+    "base",
+    "low",
+    "high"
+  ],
+  "P": [
+    "producer_1",
+    "producer_2"
+  ],
+  "G": [
+    "efficient",
+    "peaker"
+  ],
+  "A": [
+    "storage_1"
+  ],
+  "L": [
+    "line_1"
+  ],
+  "alpha": null,
+  "risk_weight": null,
+  "heat_content": null,
+  "dataset_kind": "production",
+  "node": "REPLACE_WITH_VERIFIED_NODE",
+  "supply_basis": "gross_before_field_use",
+  "as_of": null,
+  "max_input_age_days": null,
+  "boundary": "single_node_local_service_no_exports",
+  "units": {
+    "gas_rate": "Bcf/day",
+    "inventory": "Bcf",
+    "gas_cost": "USD/Bcf",
+    "power": "MW",
+    "heat_rate": "MMBtu/MWh",
+    "heat_content": "MMBtu/Bcf",
+    "generator_vom": "USD/MWh",
+    "startup_cost": "USD/start",
+    "no_load_cost": "USD/hour"
+  },
+  "provenance": [
+    {
+      "kind": "asset_parameters",
+      "source": null,
+      "as_of": null,
+      "node": "REPLACE_WITH_VERIFIED_NODE"
+    },
+    {
+      "kind": "economics",
+      "source": null,
+      "as_of": null,
+      "node": "REPLACE_WITH_VERIFIED_NODE"
+    },
+    {
+      "kind": "scenario_probabilities",
+      "source": null,
+      "as_of": null,
+      "node": "REPLACE_WITH_VERIFIED_NODE"
+    },
+    {
+      "kind": "supply_basis",
+      "source": null,
+      "as_of": null,
+      "node": "REPLACE_WITH_VERIFIED_NODE"
+    }
+  ],
+  "assumptions": [
+    "Every numeric value, date, example asset identifier and scenario definition must be replaced/verified.",
+    "Contract imports require scenario names from the existing nine-scenario contract.",
+    "This excludes net exports; do not interpret it as the full Permian market."
+  ],
+  "probability": {
+    "base": null,
+    "low": null,
+    "high": null
+  },
+  "firm_price": {
+    "2026-11-14": null,
+    "2026-11-15": null,
+    "2026-11-16": null
+  },
+  "firm_cap": {
+    "2026-11-14": null,
+    "2026-11-15": null,
+    "2026-11-16": null
+  },
+  "spot_price": {
+    "2026-11-14|base": null,
+    "2026-11-14|low": null,
+    "2026-11-14|high": null,
+    "2026-11-15|base": null,
+    "2026-11-15|low": null,
+    "2026-11-15|high": null,
+    "2026-11-16|base": null,
+    "2026-11-16|low": null,
+    "2026-11-16|high": null
+  },
+  "spot_cap": {
+    "2026-11-14|base": null,
+    "2026-11-14|low": null,
+    "2026-11-14|high": null,
+    "2026-11-15|base": null,
+    "2026-11-15|low": null,
+    "2026-11-15|high": null,
+    "2026-11-16|base": null,
+    "2026-11-16|low": null,
+    "2026-11-16|high": null
+  },
+  "residential": {
+    "2026-11-14|base": null,
+    "2026-11-14|low": null,
+    "2026-11-14|high": null,
+    "2026-11-15|base": null,
+    "2026-11-15|low": null,
+    "2026-11-15|high": null,
+    "2026-11-16|base": null,
+    "2026-11-16|low": null,
+    "2026-11-16|high": null
+  },
+  "commercial": {
+    "2026-11-14|base": null,
+    "2026-11-14|low": null,
+    "2026-11-14|high": null,
+    "2026-11-15|base": null,
+    "2026-11-15|low": null,
+    "2026-11-15|high": null,
+    "2026-11-16|base": null,
+    "2026-11-16|low": null,
+    "2026-11-16|high": null
+  },
+  "industrial": {
+    "2026-11-14|base": null,
+    "2026-11-14|low": null,
+    "2026-11-14|high": null,
+    "2026-11-15|base": null,
+    "2026-11-15|low": null,
+    "2026-11-15|high": null,
+    "2026-11-16|base": null,
+    "2026-11-16|low": null,
+    "2026-11-16|high": null
+  },
+  "residual_gas_load": {
+    "2026-11-14|base": null,
+    "2026-11-14|low": null,
+    "2026-11-14|high": null,
+    "2026-11-15|base": null,
+    "2026-11-15|low": null,
+    "2026-11-15|high": null,
+    "2026-11-16|base": null,
+    "2026-11-16|low": null,
+    "2026-11-16|high": null
+  },
+  "reserve": {
+    "2026-11-14|base": null,
+    "2026-11-14|low": null,
+    "2026-11-14|high": null,
+    "2026-11-15|base": null,
+    "2026-11-15|low": null,
+    "2026-11-15|high": null,
+    "2026-11-16|base": null,
+    "2026-11-16|low": null,
+    "2026-11-16|high": null
+  },
+  "takeaway": {
+    "2026-11-14|base": null,
+    "2026-11-14|low": null,
+    "2026-11-14|high": null,
+    "2026-11-15|base": null,
+    "2026-11-15|low": null,
+    "2026-11-15|high": null,
+    "2026-11-16|base": null,
+    "2026-11-16|low": null,
+    "2026-11-16|high": null
+  },
+  "prod_cost": {
+    "2026-11-14|producer_1|base": null,
+    "2026-11-14|producer_1|low": null,
+    "2026-11-14|producer_1|high": null,
+    "2026-11-14|producer_2|base": null,
+    "2026-11-14|producer_2|low": null,
+    "2026-11-14|producer_2|high": null,
+    "2026-11-15|producer_1|base": null,
+    "2026-11-15|producer_1|low": null,
+    "2026-11-15|producer_1|high": null,
+    "2026-11-15|producer_2|base": null,
+    "2026-11-15|producer_2|low": null,
+    "2026-11-15|producer_2|high": null,
+    "2026-11-16|producer_1|base": null,
+    "2026-11-16|producer_1|low": null,
+    "2026-11-16|producer_1|high": null,
+    "2026-11-16|producer_2|base": null,
+    "2026-11-16|producer_2|low": null,
+    "2026-11-16|producer_2|high": null
+  },
+  "prod_min": {
+    "2026-11-14|producer_1|base": null,
+    "2026-11-14|producer_1|low": null,
+    "2026-11-14|producer_1|high": null,
+    "2026-11-14|producer_2|base": null,
+    "2026-11-14|producer_2|low": null,
+    "2026-11-14|producer_2|high": null,
+    "2026-11-15|producer_1|base": null,
+    "2026-11-15|producer_1|low": null,
+    "2026-11-15|producer_1|high": null,
+    "2026-11-15|producer_2|base": null,
+    "2026-11-15|producer_2|low": null,
+    "2026-11-15|producer_2|high": null,
+    "2026-11-16|producer_1|base": null,
+    "2026-11-16|producer_1|low": null,
+    "2026-11-16|producer_1|high": null,
+    "2026-11-16|producer_2|base": null,
+    "2026-11-16|producer_2|low": null,
+    "2026-11-16|producer_2|high": null
+  },
+  "prod_cap": {
+    "2026-11-14|producer_1|base": null,
+    "2026-11-14|producer_1|low": null,
+    "2026-11-14|producer_1|high": null,
+    "2026-11-14|producer_2|base": null,
+    "2026-11-14|producer_2|low": null,
+    "2026-11-14|producer_2|high": null,
+    "2026-11-15|producer_1|base": null,
+    "2026-11-15|producer_1|low": null,
+    "2026-11-15|producer_1|high": null,
+    "2026-11-15|producer_2|base": null,
+    "2026-11-15|producer_2|low": null,
+    "2026-11-15|producer_2|high": null,
+    "2026-11-16|producer_1|base": null,
+    "2026-11-16|producer_1|low": null,
+    "2026-11-16|producer_1|high": null,
+    "2026-11-16|producer_2|base": null,
+    "2026-11-16|producer_2|low": null,
+    "2026-11-16|producer_2|high": null
+  },
+  "prod_initial": {
+    "producer_1": null,
+    "producer_2": null
+  },
+  "prod_ramp": {
+    "producer_1": null,
+    "producer_2": null
+  },
+  "field_fraction": {
+    "producer_1": null,
+    "producer_2": null
+  },
+  "gen_cap": {
+    "efficient": null,
+    "peaker": null
+  },
+  "gen_min": {
+    "efficient": null,
+    "peaker": null
+  },
+  "heat_rate": {
+    "efficient": null,
+    "peaker": null
+  },
+  "gen_vom": {
+    "efficient": null,
+    "peaker": null
+  },
+  "startup_cost": {
+    "efficient": null,
+    "peaker": null
+  },
+  "no_load_cost": {
+    "efficient": null,
+    "peaker": null
+  },
+  "gen_initial": {
+    "efficient": null,
+    "peaker": null
+  },
+  "on_initial": {
+    "efficient": null,
+    "peaker": null
+  },
+  "ramp_up": {
+    "efficient": null,
+    "peaker": null
+  },
+  "ramp_down": {
+    "efficient": null,
+    "peaker": null
+  },
+  "startup_ramp": {
+    "efficient": null,
+    "peaker": null
+  },
+  "shutdown_ramp": {
+    "efficient": null,
+    "peaker": null
+  },
+  "available": {
+    "2026-11-14|efficient|base": null,
+    "2026-11-14|efficient|low": null,
+    "2026-11-14|efficient|high": null,
+    "2026-11-14|peaker|base": null,
+    "2026-11-14|peaker|low": null,
+    "2026-11-14|peaker|high": null,
+    "2026-11-15|efficient|base": null,
+    "2026-11-15|efficient|low": null,
+    "2026-11-15|efficient|high": null,
+    "2026-11-15|peaker|base": null,
+    "2026-11-15|peaker|low": null,
+    "2026-11-15|peaker|high": null,
+    "2026-11-16|efficient|base": null,
+    "2026-11-16|efficient|low": null,
+    "2026-11-16|efficient|high": null,
+    "2026-11-16|peaker|base": null,
+    "2026-11-16|peaker|low": null,
+    "2026-11-16|peaker|high": null
+  },
+  "stock_min": {
+    "storage_1": null
+  },
+  "stock_max": {
+    "storage_1": null
+  },
+  "stock_initial": {
+    "storage_1": null
+  },
+  "stock_floor": {
+    "storage_1": null
+  },
+  "eta_in": {
+    "storage_1": null
+  },
+  "eta_out": {
+    "storage_1": null
+  },
+  "retention": {
+    "storage_1": null
+  },
+  "inject_cap": {
+    "storage_1": null
+  },
+  "withdraw_cap": {
+    "storage_1": null
+  },
+  "inject_cost": {
+    "storage_1": null
+  },
+  "withdraw_cost": {
+    "storage_1": null
+  },
+  "terminal_credit": {
+    "storage_1": null
+  },
+  "inj_intercept": {
+    "storage_1|line_1": null
+  },
+  "inj_slope": {
+    "storage_1|line_1": null
+  },
+  "out_intercept": {
+    "storage_1|line_1": null
+  },
+  "out_slope": {
+    "storage_1|line_1": null
+  }
+}

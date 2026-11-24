@@ -1,0 +1,400 @@
+"""
+=====================================================================
+step04_trading_signals.py
+PLAN SECTION: 7b. Trading model
+WHAT THIS DOES: Combines two dated forecasts, estimates uncertainty from
+               matured old errors, and records every entry filter.
+READS:  forecasts plus checked contracts, prices, and trading calendar
+WRITES: output/signals/signals.csv, spread_errors.csv, data_gaps.csv
+KEY FORMULA: projected_change = forecast_spread - current_spread
+=====================================================================
+"""
+
+from pathlib import Path
+import sys
+
+import numpy as np
+import pandas as pd
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src import step00_settings as S
+from src import step01_helpers as H
+
+
+# ---- Step 1: Identify actual, predeclared delivery-month pairs ----
+def candidate_pairs(state: dict) -> list[tuple[str, str]]:
+    """Return named contract pairs permitted by the predeclared month policy.
+    December/January advances the year; no generic front-month ticker is used.
+    """
+    contracts = state["contracts"][state["contracts"]["product"] == S.TRADED_PRODUCT]
+    month_to_id = {}
+    for _, contract in contracts.iterrows():
+        month_to_id[str(contract["delivery_month"])] = str(contract["contract_id"])
+    pairs = []
+    for delivery_month, contract_id in month_to_id.items():
+        year = int(delivery_month[:4])
+        month = int(delivery_month[-2:])
+        for near_month, far_month in S.CANDIDATE_PAIRS:
+            if month != near_month:
+                continue
+            far_year = year + int(far_month <= near_month)
+            far_delivery_month = f"{far_year:04d}-{far_month:02d}"
+            if far_delivery_month in month_to_id:
+                pairs.append((contract_id, month_to_id[far_delivery_month]))
+    return sorted(pairs)
+
+
+def _source_name(state: dict) -> str:
+    """Label derived rows with the run's provenance.
+    Synthetic forecasts cannot acquire the name of a real price provider.
+    """
+    if state["mode"] == "synthetic":
+        return "SYNTHETIC"
+    return "DERIVED FROM REAL INPUTS"
+
+
+def _selected_forecasts(state: dict) -> pd.DataFrame:
+    """Select the declared usable forecast for each contract/date.
+    Baseline rows are used when a regression could not be fitted honestly.
+    """
+    forecasts = state["forecasts"]
+    if forecasts.empty:
+        return forecasts.copy()
+    return forecasts[forecasts["selected_model"] == True].copy()
+
+
+def _pair_forecast_history(selected: pd.DataFrame, near_id: str,
+                            far_id: str) -> pd.DataFrame:
+    """Match two contract forecasts only when both their origin and target match.
+    The merge turns contract rows into spread rows; mismatched horizons are omitted.
+    """
+    near = selected[selected["contract_id"] == near_id]
+    far = selected[selected["contract_id"] == far_id]
+    # Before: one row per leg. After: one row per common origin AND target date.
+    return near.merge(far, on=["forecast_date", "target_date"], suffixes=("_near", "_far"))
+
+
+def _realized_spread(state: dict, near_id: str, far_id: str,
+                     forecast_date: pd.Timestamp, target_date: pd.Timestamp) -> float:
+    """Read a label spread in USD/MMBtu after the same complete observation horizon.
+    This value belongs to error evaluation; it never determines today's forecast.
+    """
+    prices = state["market_prices"]
+    near_date = H.trading_days_ahead(near_id, forecast_date, S.HORIZON_TRADING_DAYS, prices)
+    far_date = H.trading_days_ahead(far_id, forecast_date, S.HORIZON_TRADING_DAYS, prices)
+    if near_date != target_date or far_date != target_date:
+        return np.nan
+    near = H.exact_price(prices, near_id, target_date)
+    far = H.exact_price(prices, far_id, target_date)
+    if near is None or far is None:
+        return np.nan
+    return float(near["settle_usd_per_mmbtu"]) - float(far["settle_usd_per_mmbtu"])
+
+
+def build_spread_errors(state: dict, selected: pd.DataFrame) -> pd.DataFrame:
+    """Save historical out-of-sample spread errors with their outcome dates.
+    A later lookup must still exclude errors whose outcomes were not yet known.
+    """
+    rows = []
+    if selected.empty:
+        return pd.DataFrame()
+    for near_id, far_id in candidate_pairs(state):
+        matched = _pair_forecast_history(selected, near_id, far_id)
+        for _, row in matched.iterrows():
+            realized_usd_per_mmbtu = _realized_spread(state, near_id, far_id,
+                                                     row["forecast_date"], row["target_date"])
+            forecast_usd_per_mmbtu = float(row["forecast_price_usd_per_mmbtu_near"])
+            forecast_usd_per_mmbtu -= float(row["forecast_price_usd_per_mmbtu_far"])
+            rows.append({"near_contract_id": near_id, "far_contract_id": far_id,
+                         "forecast_date": row["forecast_date"], "outcome_date": row["target_date"],
+                         "forecast_spread_usd_per_mmbtu": forecast_usd_per_mmbtu,
+                         "realized_spread_usd_per_mmbtu": realized_usd_per_mmbtu,
+                         "spread_error_usd_per_mmbtu": realized_usd_per_mmbtu - forecast_usd_per_mmbtu,
+                         "source": _source_name(state)})
+    return pd.DataFrame(rows)
+
+
+def _past_rmse(errors: pd.DataFrame, near_id: str, far_id: str,
+                decision_date: pd.Timestamp) -> tuple[float, int, pd.Timestamp]:
+    """Estimate spread RMSE in USD/MMBtu from errors already observable today.
+    The result is forecast uncertainty, not market volatility or a win probability.
+    """
+    if errors.empty:
+        return np.nan, 0, pd.NaT
+    same_pair = errors[(errors["near_contract_id"] == near_id) & (errors["far_contract_id"] == far_id)]
+    # NO-LOOKAHEAD: Both an earlier forecast and its completed outcome are required.
+    known = same_pair[same_pair["forecast_date"] < decision_date]
+    known = known[known["outcome_date"] <= decision_date]
+    known = known.dropna(subset=["spread_error_usd_per_mmbtu"])
+    latest_outcome = known["outcome_date"].max() if not known.empty else pd.NaT
+    if len(known) < S.MIN_SPREAD_ERROR_OBSERVATIONS:
+        return np.nan, len(known), latest_outcome
+    # RMSE = square root of the mean squared OUT-OF-SAMPLE spread error.
+    spread_rmse_usd_per_mmbtu = float(np.sqrt(np.mean(known["spread_error_usd_per_mmbtu"] ** 2)))
+    return spread_rmse_usd_per_mmbtu, len(known), latest_outcome
+
+
+# ---- Step 2: Keep costs and quote quality separate from forecast strength ----
+def usable_quotes(row: pd.Series | None, on_date: pd.Timestamp) -> bool:
+    """Require valid bid/ask USD/MMBtu observations synchronized with this EOD snapshot.
+    Earlier intraday quotes cannot be executed using later end-of-day information.
+    """
+    if row is None:
+        return False
+    bid_usd_per_mmbtu = pd.to_numeric(row.get("bid_usd_per_mmbtu"), errors="coerce")
+    ask_usd_per_mmbtu = pd.to_numeric(row.get("ask_usd_per_mmbtu"), errors="coerce")
+    quote_time = pd.to_datetime(row.get("quote_time"), errors="coerce")
+    if not np.isfinite(bid_usd_per_mmbtu) or not np.isfinite(ask_usd_per_mmbtu) or pd.isna(quote_time):
+        return False
+    if ask_usd_per_mmbtu < bid_usd_per_mmbtu:
+        return False
+    if quote_time.normalize() != pd.Timestamp(on_date).normalize():
+        return False
+    settlement_available_at = pd.to_datetime(row.get("available_at", H.end_of_day(on_date)))
+    # NO-LOOKAHEAD: This daily engine cannot fill earlier quotes using EOD risk data.
+    return bool(settlement_available_at <= quote_time <= H.end_of_day(on_date))
+
+
+def estimate_round_trip_cost(near: pd.Series, far: pd.Series,
+                             on_date: pd.Timestamp, multiplier_mmbtu: float) -> tuple:
+    """Estimate complete two-leg round-trip costs in USD/MMBtu.
+    Quote widths and commissions count once; absent quotes use the stated assumption.
+    """
+    if usable_quotes(near, on_date) and usable_quotes(far, on_date):
+        near_width_usd_per_mmbtu = float(near["ask_usd_per_mmbtu"] - near["bid_usd_per_mmbtu"])
+        far_width_usd_per_mmbtu = float(far["ask_usd_per_mmbtu"] - far["bid_usd_per_mmbtu"])
+        # Round trip crosses each leg's full width and pays four contract-side fees.
+        cost_usd_per_mmbtu = near_width_usd_per_mmbtu + far_width_usd_per_mmbtu
+        cost_usd_per_mmbtu += 4 * S.COMMISSION_PER_CONTRACT_SIDE_USD / multiplier_mmbtu
+        return cost_usd_per_mmbtu, "quoted bid/ask estimate", "bid_ask"
+    return S.ROUND_TRIP_COST_USD_PER_MMBTU, "assumed round-trip cost", "settlement"
+
+
+def _liquidity_status(near: pd.Series, far: pd.Series) -> tuple[bool, str]:
+    """Check observed volume/open-interest counts against transparent policy floors.
+    Blank counts mean unknown liquidity, never zero transaction cost or ample depth.
+    """
+    unknown_liquidity = False
+    for row in (near, far):
+        volume_contracts = pd.to_numeric(row.get("volume"), errors="coerce")
+        open_interest_contracts = pd.to_numeric(row.get("open_interest"), errors="coerce")
+        if pd.notna(volume_contracts) and volume_contracts < S.MIN_DAILY_VOLUME:
+            return False, "below configured volume/open-interest floor"
+        if pd.notna(open_interest_contracts) and open_interest_contracts < S.MIN_OPEN_INTEREST:
+            return False, "below configured volume/open-interest floor"
+        if pd.isna(volume_contracts) or pd.isna(open_interest_contracts):
+            unknown_liquidity = True
+    if unknown_liquidity:
+        return bool(S.ALLOW_UNKNOWN_LIQUIDITY), "unknown"
+    return True, "observed counts pass policy floors; depth remains unverified"
+
+
+def _latest_exit_date(state: dict, near_id: str, far_id: str) -> pd.Timestamp:
+    """Locate the expiry-buffer cutoff using the supplied session calendar.
+    Calendar-day subtraction would produce the wrong buffer around closures.
+    """
+    contracts = state["contracts"].set_index("contract_id")
+    first_expiry = min(contracts.loc[near_id, "last_trade_date"], contracts.loc[far_id, "last_trade_date"])
+    sessions = state["trading_calendar"]["session_date"]
+    sessions = sessions[sessions <= first_expiry].sort_values()
+    count_back = S.EXIT_DAYS_BEFORE_EXPIRY + 1
+    if len(sessions) < count_back:
+        return pd.NaT
+    return pd.Timestamp(sessions.iloc[-count_back])
+
+
+def _observed_prices(near: pd.Series, far: pd.Series, on_date: pd.Timestamp,
+                      use_quote_midpoints: bool) -> tuple[float, float]:
+    """Return contemporary marks in USD/MMBtu for signal or delayed-entry screening.
+    Quote midpoints can screen an entry; the ledger must still fill at bid or ask.
+    """
+    if use_quote_midpoints and usable_quotes(near, on_date) and usable_quotes(far, on_date):
+        near_price_usd_per_mmbtu = float(near["bid_usd_per_mmbtu"] + near["ask_usd_per_mmbtu"]) / 2
+        far_price_usd_per_mmbtu = float(far["bid_usd_per_mmbtu"] + far["ask_usd_per_mmbtu"]) / 2
+        return near_price_usd_per_mmbtu, far_price_usd_per_mmbtu
+    return float(near["settle_usd_per_mmbtu"]), float(far["settle_usd_per_mmbtu"])
+
+
+# ---- Step 3: Record each filter instead of silently dropping bad candidates ----
+def _base_checks(state: dict, signal: dict, near: pd.Series,
+                  far: pd.Series, on_date: pd.Timestamp) -> dict:
+    """Evaluate identity, observation, expiry, and liquidity gates for one pair.
+    These gates are independent of score/cost tuning in the later validation stage.
+    """
+    contracts = state["contracts"].set_index("contract_id")
+    near_contract = contracts.loc[signal["near_contract_id"]]
+    far_contract = contracts.loc[signal["far_contract_id"]]
+    product_ok = near_contract["product"] == S.TRADED_PRODUCT and far_contract["product"] == S.TRADED_PRODUCT
+    product_ok = product_ok and near_contract["multiplier_mmbtu"] == far_contract["multiplier_mmbtu"]
+    product_ok = product_ok and near_contract["settlement_benchmark"] == far_contract["settlement_benchmark"]
+    product_ok = product_ok and str(near["contract_id"]) == signal["near_contract_id"]
+    product_ok = product_ok and str(far["contract_id"]) == signal["far_contract_id"]
+    price_age_days = max((on_date - near["price_date"]).days, (on_date - far["price_date"]).days)
+    data_ok = near["quality_flag"] == "ok" and far["quality_flag"] == "ok"
+    data_ok = data_ok and 0 <= price_age_days <= S.MAX_PRICE_STALENESS_DAYS
+    cutoff_date = _latest_exit_date(state, signal["near_contract_id"], signal["far_contract_id"])
+    target_date = pd.Timestamp(signal["target_date"])
+    expiry_ok = pd.notna(cutoff_date) and on_date < target_date < cutoff_date
+    liquidity_ok, liquidity_text = _liquidity_status(near, far)
+    return {"pass_product": bool(product_ok), "pass_data_quality": bool(data_ok),
+            "pass_expiry": bool(expiry_ok), "pass_liquidity": liquidity_ok,
+            "latest_exit_date": cutoff_date, "liquidity_status": liquidity_text,
+            "base_filters_pass": bool(product_ok and data_ok and expiry_ok and liquidity_ok)}
+
+
+def _finish_filters(signal: dict, score_threshold: float) -> dict:
+    """Apply cost/uncertainty gates and write readable explanations for all failures.
+    An unwritten thesis allows a draft only; human-ledger entry requires a reason.
+    """
+    signal["pass_costs"] = bool(signal["net_benefit_usd_per_mmbtu"] > 0)
+    score = signal["signal_score"]
+    signal["pass_uncertainty"] = bool(np.isfinite(score) and abs(score) >= score_threshold)
+    signal["pass_thesis"] = False
+    failures = []
+    messages = {"pass_product": "contract/product or multiplier mismatch",
+                "pass_data_quality": "missing, stale, or invalid market observations",
+                "pass_expiry": "target is not after entry and strictly before expiry buffer",
+                "pass_liquidity": "liquidity is unknown or below configured floors",
+                "pass_costs": "predicted move does not exceed complete round-trip costs",
+                "pass_uncertainty": "insufficient matured error history or score below threshold"}
+    for field, message in messages.items():
+        if not signal[field]:
+            failures.append(message)
+    if not signal.get("pass_direction", True):
+        failures.append("direction changed after the original recommendation")
+    signal["candidate"] = not failures
+    signal["filter_reasons"] = "; ".join(failures) if failures else "All mechanical filters pass; analyst thesis still required"
+    signal["thesis"] = "TO BE WRITTEN BY ANALYST"
+    return signal
+
+
+def _update_market_fields(signal: dict, state: dict, on_date: pd.Timestamp,
+                           cost_multiplier: float, use_quote_midpoints: bool) -> dict:
+    """Refresh a signal from this session's actual leg observations and base costs.
+    Original forecast/target are preserved; sensitivity multipliers do not alter stored base costs.
+    """
+    near = H.exact_price(state["market_prices"], signal["near_contract_id"], on_date)
+    far = H.exact_price(state["market_prices"], signal["far_contract_id"], on_date)
+    if near is None or far is None:
+        signal.update({"candidate": False, "pass_data_quality": False,
+                       "base_filters_pass": False, "filter_reasons": "Missing exact-date valid price; no carry-forward"})
+        return signal
+    contracts = state["contracts"].set_index("contract_id")
+    multiplier_mmbtu = float(contracts.loc[signal["near_contract_id"], "multiplier_mmbtu"])
+    cost_usd_per_mmbtu, method, quote_mode = estimate_round_trip_cost(near, far, on_date, multiplier_mmbtu)
+    near_price_usd_per_mmbtu, far_price_usd_per_mmbtu = _observed_prices(near, far, on_date, use_quote_midpoints)
+    # Forecast spread can be represented as forecast-near minus a zero reference.
+    values = H.spread_values(near_price_usd_per_mmbtu, far_price_usd_per_mmbtu, signal["forecast_spread_usd_per_mmbtu"],
+                             0.0, signal["spread_rmse_usd_per_mmbtu"], cost_usd_per_mmbtu * cost_multiplier)
+    signal.update(values)
+    signal.update({"near_price_usd_per_mmbtu": near_price_usd_per_mmbtu, "far_price_usd_per_mmbtu": far_price_usd_per_mmbtu,
+                   "round_trip_cost_usd_per_mmbtu": cost_usd_per_mmbtu,
+                   "applied_round_trip_cost_usd_per_mmbtu": cost_usd_per_mmbtu * cost_multiplier,
+                   "cost_method": method, "quote_mode": quote_mode,
+                   "near_quote_time": near.get("quote_time", pd.NaT), "far_quote_time": far.get("quote_time", pd.NaT),
+                   "observation_date": on_date, "near_price_source": near["source"], "far_price_source": far["source"]})
+    signal.update(_base_checks(state, signal, near, far, on_date))
+    return signal
+
+
+def _make_signal(state: dict, near_forecast: pd.Series, far_forecast: pd.Series,
+                  errors: pd.DataFrame) -> dict:
+    """Construct one recommendation candidate from two matching-horizon forecasts.
+    Forecast spread errors are joint errors, never a sum of leg RMSEs.
+    """
+    forecast_date = pd.Timestamp(near_forecast["forecast_date"])
+    near_id = str(near_forecast["contract_id"])
+    far_id = str(far_forecast["contract_id"])
+    rmse_usd_per_mmbtu, count, last_outcome = _past_rmse(errors, near_id, far_id, forecast_date)
+    forecast_spread_usd_per_mmbtu = float(near_forecast["forecast_price_usd_per_mmbtu"])
+    forecast_spread_usd_per_mmbtu -= float(far_forecast["forecast_price_usd_per_mmbtu"])
+    signal = {"recommendation_id": f"{forecast_date:%Y%m%d}_{near_id}_{far_id}",
+              "forecast_date": forecast_date, "decision_time": H.end_of_day(forecast_date),
+              "near_contract_id": near_id, "far_contract_id": far_id,
+              "near_delivery_month": near_forecast["delivery_month"], "far_delivery_month": far_forecast["delivery_month"],
+              "target_date": near_forecast["target_date"], "forecast_spread_usd_per_mmbtu": forecast_spread_usd_per_mmbtu,
+              "spread_rmse_usd_per_mmbtu": rmse_usd_per_mmbtu, "n_spread_error_observations": count,
+              "rmse_max_outcome_date": last_outcome, "signal_definition": "projected holding-horizon spread change",
+              "near_forecast_model": near_forecast["model_name"], "far_forecast_model": far_forecast["model_name"],
+              "source": _source_name(state)}
+    signal = _update_market_fields(signal, state, forecast_date, 1.0, False)
+    if "pass_expiry" not in signal:
+        return signal
+    return _finish_filters(signal, S.SIGNAL_SCORE_THRESHOLD)
+
+
+def refresh_signal_at_entry(signal: dict, state: dict, on_date: pd.Timestamp,
+                              cost_multiplier: float = 1.0,
+                              score_threshold: float | None = None) -> dict:
+    """Recheck the original recommendation against a later session's actual prices.
+    Its original target and direction stay binding; stale forecasts are not extended.
+    """
+    refreshed = dict(signal)
+    original_direction = int(signal["direction"])
+    on_date = pd.Timestamp(on_date).normalize()
+    refreshed = _update_market_fields(refreshed, state, on_date, cost_multiplier, True)
+    if not refreshed.get("pass_data_quality", False):
+        refreshed["candidate"] = False
+        return refreshed
+    refreshed["pass_direction"] = refreshed["direction"] == original_direction
+    threshold = S.SIGNAL_SCORE_THRESHOLD if score_threshold is None else score_threshold
+    return _finish_filters(refreshed, threshold)
+
+
+# ---- Step 4: Retain rejected signals for honest validation ----
+def build_signals(state: dict) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Create all observed pair signals, their error history, and missing-pair notes.
+    Rejected rows remain visible so later validation does not select only successes.
+    """
+    selected = _selected_forecasts(state)
+    errors = build_spread_errors(state, selected)
+    rows = []
+    gaps = []
+    if selected.empty:
+        return pd.DataFrame(), errors, pd.DataFrame()
+    for forecast_date in sorted(selected["forecast_date"].unique()):
+        today = selected[selected["forecast_date"] == forecast_date].set_index("contract_id")
+        for near_id, far_id in candidate_pairs(state):
+            if near_id not in today.index or far_id not in today.index:
+                gaps.append({"forecast_date": forecast_date, "near_contract_id": near_id,
+                             "far_contract_id": far_id, "reason": "No valid same-date forecast for both legs (missing price, calendar, or expiry)",
+                             "source": _source_name(state)})
+                continue
+            near = today.loc[near_id].copy()
+            far = today.loc[far_id].copy()
+            near["contract_id"] = near_id
+            far["contract_id"] = far_id
+            if near["target_date"] != far["target_date"]:
+                gaps.append({"forecast_date": forecast_date, "near_contract_id": near_id,
+                             "far_contract_id": far_id, "reason": "Leg target dates differ", "source": _source_name(state)})
+                continue
+            rows.append(_make_signal(state, near, far, errors))
+    return pd.DataFrame(rows), errors, pd.DataFrame(gaps)
+
+
+def main(state: dict | None = None) -> dict:
+    """Run trading filters and hand all signal rows to the risk and validation stages.
+    No ranking score is converted directly into a position size.
+    """
+    if state is None or "forecasts" not in state:
+        from src.step03_pricing_model import main as pricing_main
+        state = pricing_main(state)
+    signals, errors, gaps = build_signals(state)
+    state["signals"] = signals
+    state["spread_errors"] = errors
+    state["signal_data_gaps"] = gaps
+    folder = S.OUTPUT_DIR / "signals"
+    H.save_csv(signals, folder / "signals.csv", state["mode"])
+    H.save_csv(errors, folder / "spread_errors.csv", state["mode"])
+    H.save_csv(gaps, folder / "data_gaps.csv", state["mode"])
+    candidate_count = int(signals["candidate"].sum()) if not signals.empty else 0
+    print(f"Trading: {len(signals)} observed pair signals; {candidate_count} pass mechanical filters.")
+    print("The error scale uses only completed earlier spread forecasts; unknown liquidity blocks entry by default.")
+    print("Risk will now set permissible quantities; every draft still needs an analyst thesis and a human decision.")
+    return state
+
+
+if __name__ == "__main__":
+    main()

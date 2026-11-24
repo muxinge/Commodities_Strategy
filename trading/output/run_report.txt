@@ -1,0 +1,20 @@
+*** SYNTHETIC PRACTICE DATA – NOT REAL MARKET PRICES ***
+
+RUN COMPLETED
+Data mode: synthetic
+Model version: v1.0-educational
+Version 1 instrument: WAH basis calendars (the attached specification).
+
+forecasts: 258 rows
+signals: 60 rows
+risk_checks: 0 rows
+positions: 0 rows
+daily_marks: 256 rows
+decision_log: 0 rows
+
+Required test files:
+SKIPPED: test_worked_example not restored
+SKIPPED: test_no_lookahead not restored
+SKIPPED: test_netting_and_stress not restored
+
+Additional integration checks:

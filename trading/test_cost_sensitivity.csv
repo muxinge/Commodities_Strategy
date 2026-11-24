@@ -1,0 +1,5 @@
+﻿# *** SYNTHETIC PRACTICE DATA – NOT REAL MARKET PRICES ***
+scope,net_pnl_usd,max_drawdown_usd,number_of_trades,closed_trades,open_trades,non_overlapping_completed_trades,stress_limit_breach_days,missing_mark_days,turnover_contract_sides,turnover_mmbtu,distinct_events_while_held,cost_multiplier,score_threshold,source
+test systematic shadow,17686.525,142.30000000000075,16,16,0,6,0,0,64,160000.0,1,0.5,0.5,SYNTHETIC
+test systematic shadow,17187.075,222.29999999999927,16,16,0,6,0,0,64,160000.0,1,1.0,0.5,SYNTHETIC
+test systematic shadow,15962.55,360.3250000000002,16,16,0,6,0,0,64,160000.0,1,2.0,0.5,SYNTHETIC

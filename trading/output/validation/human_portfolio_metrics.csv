@@ -1,0 +1,3 @@
+﻿# *** SYNTHETIC PRACTICE DATA – NOT REAL MARKET PRICES ***
+scope,net_pnl_usd,max_drawdown_usd,number_of_trades,closed_trades,open_trades,non_overlapping_completed_trades,stress_limit_breach_days,missing_mark_days,turnover_contract_sides,turnover_mmbtu,distinct_events_while_held,source
+human decision ledger (whole supplied history),0.0,0.0,0,0,0,0,0,0,0,0.0,0,SYNTHETIC

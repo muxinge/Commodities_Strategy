@@ -13,6 +13,10 @@ with net storage positive for injection, so storage behaves as demand.
 | `contract.py` | The output contract every component writes to: nine scenarios, one horizon, Bcf/d, plus a validator that refuses anything else |
 | `eia_series.py` | EIA state gas series (`n3010`/`n3020`/`n3035`/`n3045`) from the public dnav workbooks — **no API key** |
 | `balance.py` | Reads the component contract files, refuses to sum mismatched horizons, reports `local_demand`, `implied_exports` and — when a NetExports file is present — `net_exports_discrepancy`, cross-checks PowerBurn against EIA `n3045` |
+| `balance_history.py` | The observed monthly balance, assembled from the components, with per-column provenance and the contaminated inputs named. Called `balance_history` and not `history` because `net-storage` already has a `history.py` |
+| `hardcoded_quantities.py` | Source-text guard: fails on a float constant standing in for a quantity a component publishes, and on a shared module whose name shadows a component's |
+| [`optimization/integrated/`](optimization/integrated/README.md) | Joint daily allocation exercise: production, field use, procurement, power dispatch and storage, with shared commitments and cost-tail risk; requires verified operating/economic inputs |
+| [`dashboard/`](dashboard/) | One self-contained `index.html` — calendar-spread builder, payoff slider and the egress staircase. No server, no network; open it by double-click |
 | `requirements.txt` | What the shared layer needs. Each component keeps its own. |
 
 ### The contract

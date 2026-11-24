@@ -1,0 +1,5 @@
+﻿# *** SYNTHETIC PRACTICE DATA – NOT REAL MARKET PRICES ***
+split,score_bucket,n_signals,mean_directional_change_usd_per_mmbtu,direction_hit_fraction,forecast_realized_correlation,spread_rmse_usd_per_mmbtu,source
+test,below 1,2,0.0,0.0,,0.0622896460095898,SYNTHETIC
+training,below 1,28,0.0,0.0,,0.1992244785590938,SYNTHETIC
+validation,below 1,6,0.0,0.0,,0.10494442973942616,SYNTHETIC
