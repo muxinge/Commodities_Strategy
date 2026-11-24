@@ -39,6 +39,13 @@ statsmodels>=0.15
 plotly>=5.18
 lxml>=5.0
 
+# AMPL's solver modules are NOT on PyPI -- they are published on AMPL's own
+# index, and without this line `pip install -r requirements.txt` fails with
+# "No matching distribution found for ampl-module-base" and installs NOTHING,
+# because pip aborts the whole resolution. Verified from a fresh clone: that is
+# exactly what happened, and the repo was unrunnable until this line existed.
+--extra-index-url https://pypi.ampl.com
+
 amplpy>=0.14              # the disposal LP, and the dual that is the price
 # The solver itself, which `amplpy` does NOT pull in. Without these a fresh
 # `pip install -r requirements.txt` gives the Python bindings and no solver,
