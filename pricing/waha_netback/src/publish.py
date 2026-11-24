@@ -3,6 +3,14 @@
 One rule governs this module. The price for scenario *s* in month *m* is
 solved from scenario *s*'s own published supply, demand and net storage. No
 constant separates one scenario from another, and there is nothing here to
+NOTE ON `waha_price`: that component was retired in the 2026-11-24 cleanup and
+now lives at bin/pricing/waha_price/. Every mention of it in this module, and in
+the summary.json text this module generates, is a HISTORICAL comparison -- the
+measured defect that motivated building this component. The measurements happened;
+the component is gone. They are kept rather than scrubbed because they are the
+design rationale, and a reader who finds the name in a published summary should
+know it names something retired rather than something missing.
+
 tune: `waha_price` separated four of its nine scenarios by +/-0.80 Bcf/d of
 production and +/-0.35 of demand, both lifted from a fixture the risk model
 had been built against, so four of nine published prices were exactly as
