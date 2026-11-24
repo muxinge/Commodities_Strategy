@@ -1,0 +1,23 @@
+# DEMO INPUT. Read README before interpreting results.
+set PERIODS := "hour_1" "hour_2";
+set GENERATORS := "efficient" "peaker";
+param hours :=
+  "hour_1" 1
+  "hour_2" 1
+;
+param load :=
+  "hour_1" 100
+  "hour_2" 100
+;
+param capacity :=
+  "efficient" 60
+  "peaker" 60
+;
+param availability :=
+  "efficient" 1
+  "peaker" 1
+;
+param heat_rate :=
+  "efficient" 7
+  "peaker" 11
+;

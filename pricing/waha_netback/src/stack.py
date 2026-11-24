@@ -84,8 +84,7 @@ if not hasattr(capacity, "ANCHOR_SURVEY_DATE"):
 #: each day rather than one illustrative level.
 WTI_MIDLAND_XLSX = (
     _PRICING_DIR
-    / "waha_price"
-    / "data"
+    / "market_data"
     / "bwahm+midland+aguaDulce+soCalBorder"
     / "WTI_Midland.xlsx"
 )

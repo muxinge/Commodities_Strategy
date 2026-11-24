@@ -9,7 +9,7 @@ READS:  pricing/waha_netback/runs/forecast/waha_netback.csv   (the forward fan)
         pricing/waha_netback/runs/forecast/backtest.csv       (the nowcast history)
         pricing/waha_netback/runs/forecast/metrics.json       (its own backtest error)
         pricing/waha_price/runs/forecast/waha_price.csv
-        pricing/waha_price/data/ngz                           (Henry Hub monthly settles)
+        pricing/market_data/ngz                           (Henry Hub monthly settles)
 WRITES: Nothing. It is a reader; step03 writes the forecast tables.
 KEY FORMULA: a stress shock is a MEASURED forecast error, not a scenario spread.
 =====================================================================
@@ -161,7 +161,7 @@ MODELS: dict[str, dict[str, str]] = {
 # Henry Hub monthly settles, so a nowcast OUTRIGHT can be turned into the BASIS the
 # WAH contract settles on. `curves` is loaded by path, the same way compare.py loads
 # it, so this module never imports a pricing component as a package.
-HENRY_HUB_CURVE = "waha_price/data/ngz"
+HENRY_HUB_CURVE = "market_data/ngz"
 CURVES_MODULE = "waha_netback/src/curves.py"
 
 # The retired fixture's columns. `pricing/pricing-output-fixture/` used `series`

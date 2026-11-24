@@ -1,7 +1,0 @@
-# The shared layer: contract.py and eia_series.py. Each component keeps its
-# own requirements.txt for what only it needs, so a component stays
-# independently runnable.
-pandas>=2.2
-xlrd>=2.0          # EIA's dnav workbooks are legacy BIFF .xls
-openpyxl>=3.1      # written by tests' synthetic fixtures
-pytest>=8

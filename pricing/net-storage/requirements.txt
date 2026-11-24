@@ -1,9 +1,0 @@
-pandas>=2.2
-numpy>=1.26
-scipy>=1.11
-openpyxl>=3.1,<4
-python-calamine>=0.2      # reads the EIA weekly regional .xls
-matplotlib>=3.8           # charts.py
-pypdf>=5
-amplpy>=0.14
-pytest>=8
