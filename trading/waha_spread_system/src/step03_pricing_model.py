@@ -258,8 +258,10 @@ def stress_scenarios(state: dict) -> pd.DataFrame:
     WHY NOT THE SCENARIO FAN. The forecast fan was tried here and it is the wrong
     object: 5 of its 9 scenarios are exactly zero in every published month and the
     other 4 are one-sided negative, so a short calendar spread gained in all of them
-    and the worst stress loss per unit fell from about 1,500 USD to 109-259. A
-    scenario fan says how wide a forecast is; a stress set says what happens if
+    and the worst stress loss per unit fell from 7,592.61 USD to 259.00 -- the round
+    trip and nothing else -- taking per-trade sizing from 13 units to 386. Both
+    figures are recomputed in trading/tests/test_integration_note.py rather than
+    typed here. A scenario fan says how wide a forecast is; a stress set says what happens if
     something unforecast occurs. The pricing components do not publish the second, so
     stress scenarios were never an overlapping part to delete.
 

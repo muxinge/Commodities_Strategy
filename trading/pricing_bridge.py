@@ -25,8 +25,11 @@ An earlier version of this bridge used the scenario fan as the stress set. That
 was wrong and measurably so: 5 of the 9 scenarios are exactly zero in every
 month and the other 4 are one-sided negative, so a short calendar spread gained
 in every one of them and the only surviving "stress" was the round-trip cost.
-Worst stress loss per spread unit collapsed from about $1,500 to $109-259 and
-per-trade sizing ran to 386-917 units. Stress scenarios are NOT an overlapping
+Measured at HEAD by swapping one function for the other: the worst stress loss
+per spread unit collapses from **$7,592.61** to **$259.00**, which is the round
+trip and nothing else, and per-trade sizing runs from **13 units** to **386**.
+Both figures are recomputed in `trading/tests/test_integration_note.py` rather
+than typed here from an earlier tree. Stress scenarios are NOT an overlapping
 part that the pricing side replaces: our pricing model does not produce them.
 
 WHY THIS FILE EXISTS. The trading system used to fit its own OLS price model on

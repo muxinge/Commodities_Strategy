@@ -40,7 +40,7 @@ the regression below was fitted on), `build_spread_errors`,
 `MIN_SPREAD_ERROR_OBSERVATIONS` (was `5`), `MIN_TRAINING_ROWS_PER_PREDICTOR`
 (was `10`), `STORAGE_BASELINE_YEARS` (was `5`).
 
-**What replaced them:** `trading/pricing_bridge.py` (861 lines, new). It reads
+**What replaced them:** `trading/pricing_bridge.py` (870 lines, new). It reads
 the pricing components' published netback output — the forward fan, the
 nowcast history, and the component's own backtest metrics — and hands the
 trading system a forecast, an uncertainty scale, and a stress table built from
@@ -91,18 +91,31 @@ own contents and was changed rather than left stale.
 4. **What the stress table is built from.** The risk model stressed the book
    from its own nine-scenario forecast fan. That fan is not a stress set:
    five of its nine scenarios are exactly zero in every published month, and
-   the remaining four are one-sided negative, so a short calendar spread
-   gained in all of them — using it as a stress set collapsed the worst loss
-   per spread unit from **$1,484** to **$109**. Pricing's measured error won
-   instead. `stress_scenarios_from_measured_error()` builds a 12-row,
-   two-sided table at run time from `pricing/waha_netback/runs/forecast/
-   backtest.csv`: level RMSE **$1.37136/MMBtu**, level max|e| **$2.92569/
-   MMBtu**, adjacent-month spread RMSE **$1.25014/MMBtu**, spread max
-   **$2.93344/MMBtu**. The worst loss per spread unit now reconciles as
-   `2.9334 * 2,500 MMBtu` (**$7,333.60**) plus the round-trip cost
-   `0.1036 * 2,500 MMBtu` (**$258.95** — see ASSUMPTION CHANGED, below), for
-   **$7,592.61** per unit, which sizes a trade at `100,000 / 7,592.61` → **13
-   units**.
+   the remaining four are one-sided negative, so a short calendar spread —
+   which is every candidate in this book — gained in all of them. Pricing's
+   measured error won instead. `stress_scenarios_from_measured_error()` builds
+   a **13-row**, two-sided table at run time from
+   `pricing/waha_netback/runs/forecast/backtest.csv`: level RMSE
+   **$1.37136/MMBtu**, level max|e| **$2.92569/MMBtu**, adjacent-month spread
+   RMSE **$1.25014/MMBtu**, spread max **$2.93344/MMBtu**. The worst loss per
+   spread unit reconciles as `2.9334427539 * 2,500 MMBtu` (**$7,333.61**) plus
+   the round-trip cost `0.1036 * 2,500 MMBtu` (**$259.00** — see ASSUMPTION
+   CHANGED, below), for **$7,592.61** per unit, which sizes a trade at
+   `100,000 / 7,592.61` → **13 units**.
+
+   **How much the choice of stress set is worth, measured at HEAD.** Swap
+   `stress_scenarios_from_measured_error()` for `stress_scenarios_from_pricing()`
+   on a pair the fan actually publishes and the worst loss per spread unit falls
+   from **$7,592.61** to **$259.00** — a factor of 29 — and per-trade sizing goes
+   from **13 units** to **386**. The $259.00 is the round-trip cost and nothing
+   else: with every scenario one-sided against a long, a short spread takes no
+   price loss at all, so the only thing left to stress is the exit. Both figures
+   are recomputed by `trading/tests/test_integration_note.py`. An earlier version
+   of this section printed a different before-and-after pair of point figures for
+   this same collapse. Neither of them reproduces from HEAD — they were the
+   endpoints of ranges recorded on a superseded tree, printed as if they were
+   measurements — so they are deleted rather than repeated here, and the two
+   figures above, which a test recomputes, stand in their place.
 
 ## ASSUMPTION CHANGED: the book went from a $2,000 toy to the desk's $10,000,000, and every dollar limit under it moved with it
 
@@ -143,13 +156,38 @@ contract, so the bid/ask and slippage terms could be measured instead of
 assumed; or the desk's own broker fill reports, which would measure the same
 quantities directly against what was actually paid.
 
-**The margin budget never binds and should not be read as if it does.** The
-`$300,000` stress budget is reached first on every sized trade in this run, so
-the `$1,000,000` margin figure is currently inert. It is a real limit sized
-to real capital, but the part of it that is load-bearing today is the stress
-budget, not the margin one, and the `$1,500`-per-spread margin figure it is
-compared against is itself still an assumption — the clearing house's own
-number, not scaled by `CAPITAL_USD`, and not yet replaced by a venue quote.
+**`PER_TRADE_LOSS_BUDGET_USD` is the constraint that binds. Change it if you
+want to change size; nothing else will move.** Size is
+`min(maximum_units(PER_TRADE_LOSS_BUDGET_USD, 7,592.61), 40) = 13` for all 46
+candidates, and at 13 units the three dollar limits sit here:
+
+| Limit | Constant | At a sized trade | Peak over the whole run |
+| --- | --- | ---: | ---: |
+| Per-trade stress loss | `PER_TRADE_LOSS_BUDGET_USD` $100,000 | $98,703.89 — **98.7%** | $98,703.89 — **98.7%** |
+| Portfolio stress loss | `PORTFOLIO_STRESS_BUDGET_USD` $300,000 | $98,703.89 — **32.9%** | $113,889.10 — **38.0%** |
+| Assumed margin | `MARGIN_BUDGET_USD` $1,000,000 | $19,500 — **1.9%** | $22,500 — **2.2%** |
+
+The per-trade budget is 98.7% used and is the only one the sizing search ever
+runs into; the other two are nowhere near their limits. **An earlier version of
+this section said the `$300,000` portfolio budget was "reached first on every
+sized trade", and that was wrong** — a risk officer who doubled
+`PORTFOLIO_STRESS_BUDGET_FRACTION` to get nearer the desk's 40-lot target would
+have seen nothing move, because at 13 units the portfolio limit is only a third
+used. What was right in that passage is that the **margin budget is inert**: at
+1.9% it has never come close to binding, and the `$1,500`-per-spread figure it is
+compared against is itself still an assumption — the clearing house's own number,
+not scaled by `CAPITAL_USD`, and not yet replaced by a venue quote.
+
+**The per-position open-loss stop is proportional to size, and its level is still
+unset.** The stop is `PER_TRADE_LOSS_BUDGET_USD` spread over the desk's target
+size: **$2,500 per spread unit**, so a full 40-unit position stops at exactly
+`$100,000` as it always did, and a 13-unit position stops at `$32,500`. It used
+to be a flat `$100,000` whatever the size, which no position this book has held
+could ever have reached — one unit's worst measured stress loss is $7,592.61 and
+the worst open loss any ledger position actually ran is $1,415.57. Making it
+proportional removes a stop that could not fire; **it does not choose a stop
+level**. How tight the desk's stop should be is a policy decision the desk still
+owes, and the recommendation cards say so where they print it.
 
 ## Where this leaves the model, stated plainly
 
@@ -161,22 +199,64 @@ loses to the price a trader can already see. Its nine-scenario band contains
 the realised monthly mean in **4 of 39 months**, and is exactly zero in 35 of
 those 39.
 
+**The forecast's whole signal is an offset between two different series.** The
+level the pricing model publishes is a real basis for a real delivery month. The
+price it is differenced against is this system's own contract settlement, which
+in synthetic mode is a fabricated price for a fictional contract
+(`provider_ticker = FICTIONAL_<month>`, seed `42`) sharing nothing with the
+model's series but a month label. The gap between the two IS the signal:
+`|forecast level − traded price|` averages **0.9522** and reaches **2.6155
+USD/MMBtu** over the 341 selected rows, and every one of the 46 candidates is
+short at the identical `forecast_spread = −0.1331` against market spreads of
+**+1.1822 to +2.3098**. The old model predicted a *change* anchored to the traded
+price (`|delta|` mean **0.2507**, max **0.4624**); this one substitutes an
+absolute level from a different series (`|delta|` mean **0.9522**, max
+**2.6155**). So the **4.2x** RMSE loss to no-change on the training window
+(**1.2173** vs **0.2913**, 324 rows) measures that series offset and **not the
+pricing model's forecast skill**. `step03` prints this, every forecast row
+carries a `cross_series_caveat`, and `summary.txt` states it immediately above
+the comparison. The arithmetic is unchanged; what changed is that it is now said
+out loud.
+
 **The systematic model has never been evaluated out of sample.** A forecast
 is only scoreable once its delivery month matures, and step08's chronological
 splits are cut on daily price dates, not on maturity. That puts **training at
-n=324, validation at n=9, and test at n=0** forecasts evaluated. The
-validation threshold sweep (`0.5`, `1.0`, `1.5`) returned **0 trades at every
-threshold**; the active threshold of `1.0` survived that sweep by default,
-not by any measured result. Recutting the splits so a forecast is evaluated
-in the window its delivery month actually falls in is separate work and is
-**not done here**.
+324 rows, validation at 9, and test at 0** forecasts evaluated — and those row
+counts overstate the evidence badly, because the pricing model publishes one
+constant per delivery month: the 324 training rows hold **4 distinct forecast
+values** and the 9 validation rows hold **2**. The validation threshold sweep
+(`0.5`, `1.0`, `1.5`) returned **0 trades at every threshold**; the active
+threshold of `1.0` survived that sweep by default, not by any measured result.
+Recutting the splits is separate work and is **not done here** — and it would not
+help: with 4 distinct forecast values, every priceable month expiring in 2024 and
+all 166 signals falling between 2023-01-02 and 2024-10-28, no cut of this data
+produces an out-of-sample evaluation. The blocker is coverage, not split
+geometry.
 
 **`DATA_MODE` is still `"synthetic"`.** Nothing in this repository has traded
 real money, and the price table every run reads from is fabricated practice
 data. The only non-zero book in the current outputs is the human decision
-ledger, at **-$1,897.53** over **11 trades** and **110,000 MMBtu** — every
-systematic book nets to zero because the systematic model has not yet
-produced a trade under its own threshold.
+ledger, at **-$1,897.53** over **11 trades** and **110,000 MMBtu** of turnover,
+with a **$5,981.68** maximum drawdown.
+
+**Why that ledger flipped sign, which the result alone does not explain.** At the
+merge base `41f9eff` the same ledger showed **48 trades / +$38,641.18 / $300
+drawdown**. The journal it replays is unchanged. What changed is that only 4 of
+the 8 traded delivery months can be priced at all, so **87 of 121** decisions now
+record `refused — "No eligible recommendation existed for this identifier"`:
+there is no recommendation for the decision to act on. The 11 trades that survive
+are what is left, and the sign change is a coverage effect, not a performance
+one.
+
+**The systematic shadow books are empty, and not because the threshold is too
+high.** An earlier version of this section said *"the systematic model has not
+yet produced a trade under its own threshold"*. **That is false.** **46
+candidates** of 166 signals clear `SIGNAL_SCORE_THRESHOLD` at `|score|`
+**1.0521–1.9541**, and risk approves **13 units** for every one of them. The
+shadow books are empty because the shadow runs over the *test* window and that
+window contains **0 signals** — all 166 fall between **2023-01-02** and
+**2024-10-28**, before the test window opens. Lowering
+`SIGNAL_SCORE_THRESHOLD` would change nothing.
 
 **Provenance is now split by row, not by file.** Before `c6aa6c2`, every
 output file written in synthetic mode carried the plain `SYNTHETIC_BANNER`,
