@@ -1,0 +1,192 @@
+"""Assemble the component forecasts into the Waha balance.
+
+The identity is
+
+    supply = local demand + net exports + net storage
+
+with net storage positive for injection, so storage behaves as demand.
+Every component writes a contract-conforming CSV (see ``contract.py``);
+``assemble`` reads them, checks they describe the same horizon, and lays
+them out one row per period per scenario with a column per component.
+
+``implied_exports`` is reported but is **not** an input: nobody here
+forecasts exports. It is the residual the identity leaves, published so it
+can be compared with the exports member's own number. A large residual
+means one of the components is wrong, not that exports are known.
+
+``cross_check`` compares the bottom-up PowerBurn forecast against EIA's
+``n3045`` deliveries-to-electric-power series, which no component uses.
+It is the only outside check the power model has.
+"""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import pandas as pd
+
+from contract import ContractError, validate
+
+# Everything that consumes gas inside the basin. Supply and NetStorage are
+# the two sides of the identity and are not part of this sum.
+DEMAND_COMPONENTS: tuple[str, ...] = (
+    "Residential",
+    "Commercial",
+    "Industrial",
+    "FieldUse",
+    "PowerBurn",
+)
+REQUIRED_COMPONENTS: tuple[str, ...] = ("Supply", *DEMAND_COMPONENTS, "NetStorage")
+
+# How far PowerBurn may sit from the independent EIA series before it is
+# called a disagreement, as a fraction of the EIA value.
+CROSS_CHECK_TOLERANCE = 0.25
+
+
+def assemble(paths: list[Path]) -> pd.DataFrame:
+    """Read component contract CSVs into one balance frame.
+
+    Returns one row per (period, period_type, scenario) with a column per
+    component, plus ``local_demand`` and ``implied_exports``. Raises
+    ContractError if any file violates the contract, if a required
+    component is absent, or if the components do not describe the same set
+    of periods -- summing forecasts made for different horizons would be
+    arithmetic without meaning.
+    """
+    frames = []
+    for path in paths:
+        frame = pd.read_csv(path)
+        validate(frame, Path(path).stem)
+        frames.append(frame)
+
+    combined = pd.concat(frames, ignore_index=True)
+
+    # A component may only arrive once. Power writes one file per
+    # calibration and both carry PowerBurn, so handing in both would sum
+    # them into a plausible-looking number at roughly double. The pivot
+    # below aggregates with sum, which is what makes this silent.
+    sources = {}
+    for path, frame in zip(paths, frames):
+        for name in frame["component"].unique():
+            if name in sources:
+                raise ContractError(
+                    f"{name} appears in two files: {Path(sources[name]).name} and "
+                    f"{Path(path).name}. The balance sums its pivot, so this would "
+                    f"double-count {name}. Pass exactly one file per component."
+                )
+            sources[name] = path
+
+    # Horizon first: components forecasting different periods cannot be summed
+    # at all, and that is true whether or not every component turned up.
+    period_sets = {
+        name: frozenset(zip(group["period"], group["period_type"]))
+        for name, group in combined.groupby("component")
+    }
+    reference_name, reference = next(iter(period_sets.items()))
+    for name, periods in period_sets.items():
+        if periods != reference:
+            only_here = sorted(p for p, _ in periods - reference)
+            only_there = sorted(p for p, _ in reference - periods)
+            raise ContractError(
+                f"components disagree about the period set: {name} has "
+                f"{only_here or 'nothing'} that {reference_name} lacks, and "
+                f"lacks {only_there or 'nothing'} that {reference_name} has"
+            )
+
+    present = set(combined["component"])
+    missing = [name for name in REQUIRED_COMPONENTS if name not in present]
+    if missing:
+        raise ContractError(
+            f"balance is missing component(s): {', '.join(missing)}. A dropped "
+            "component does not zero out -- it inflates implied_exports by its "
+            "whole value."
+        )
+
+    wide = combined.pivot_table(
+        index=["period", "period_type", "scenario"],
+        columns="component",
+        values="value",
+        aggfunc="sum",
+    ).reset_index()
+    wide.columns.name = None
+
+    wide["local_demand"] = wide[list(DEMAND_COMPONENTS)].sum(axis=1)
+    wide["implied_exports"] = (
+        wide["Supply"] - wide["local_demand"] - wide["NetStorage"]
+    )
+    # `implied_exports` is a residual: it closes the identity by construction
+    # and so can never disagree with it. A `NetExports` component is a
+    # second, independently sourced number for the same quantity -- a
+    # capacity-constrained dispatch rather than a residual -- and the gap
+    # between them is the only thing that can catch a component being wrong.
+    # Neither is preferred here: both are reported, and so is the difference.
+    # The column is absent rather than NaN-filled when no NetExports file was
+    # supplied, so a missing component is never read as agreement.
+    if "NetExports" in wide.columns:
+        wide["net_exports_discrepancy"] = wide["implied_exports"] - wide["NetExports"]
+    return wide.sort_values(["period_type", "period", "scenario"]).reset_index(drop=True)
+
+
+def cross_check(assembled: pd.DataFrame, n3045: pd.Series) -> pd.DataFrame:
+    """Compare the balance's PowerBurn against EIA's independent series.
+
+    ``n3045`` is deliveries to electric power in Bcf/d, indexed by month
+    Period, already scaled to the same footprint as the forecast (the raw
+    state series is far wider than the Permian). Returns a frame indexed by
+    component with the two values, their relative difference, and a ``flag``
+    of "agrees", "disagrees" or "no overlap".
+    """
+    monthly = assembled[assembled.period_type.isin(("bom", "month"))]
+    base = monthly[monthly.scenario == "base"].set_index("period")["PowerBurn"]
+    base.index = pd.PeriodIndex(base.index, freq="M")
+
+    overlap = base.index.intersection(n3045.index)
+    if len(overlap) == 0:
+        return pd.DataFrame(
+            [{
+                "model_bcfd": float(base.mean()),
+                "independent_bcfd": float("nan"),
+                "relative_difference": float("nan"),
+                "months_compared": 0,
+                "flag": "no overlap",
+            }],
+            index=["PowerBurn"],
+        )
+
+    model_mean = float(base.loc[overlap].mean())
+    eia_mean = float(n3045.loc[overlap].mean())
+    relative = (model_mean - eia_mean) / eia_mean if eia_mean else float("inf")
+    flag = "agrees" if abs(relative) <= CROSS_CHECK_TOLERANCE else "disagrees"
+
+    return pd.DataFrame(
+        [{
+            "model_bcfd": model_mean,
+            "independent_bcfd": eia_mean,
+            "relative_difference": relative,
+            "months_compared": len(overlap),
+            "flag": flag,
+        }],
+        index=["PowerBurn"],
+    )
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("paths", type=Path, nargs="+",
+                        help="component contract CSVs")
+    parser.add_argument("--out", type=Path, default=None,
+                        help="write the assembled balance here")
+    args = parser.parse_args(argv)
+
+    assembled = assemble(args.paths)
+    monthly = assembled[assembled.period_type.isin(("bom", "month"))]
+    print(monthly[monthly.scenario == "base"].to_string(index=False))
+
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        assembled.to_csv(args.out, index=False)
+        print(f"\nWrote {len(assembled)} rows to {args.out}")
+
+
+if __name__ == "__main__":
+    main()

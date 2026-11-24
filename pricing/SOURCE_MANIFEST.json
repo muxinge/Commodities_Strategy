@@ -1,0 +1,2183 @@
+{
+  "branches": {
+    "Raahul": "911460900419c70a3e54ade1b17153ec317f1ea4",
+    "Christian": "911460900419c70a3e54ade1b17153ec317f1ea4",
+    "Mike": "58194833f3054e323705413628069fa9df06a5dc",
+    "rashedul": "ee820145051d45b28407e9d85502f99a31e48f2a",
+    "dev": "703dc8c385bf84d007e1713a1250d04d587619a1"
+  },
+  "copied_files": [
+    {
+      "branch": "Raahul",
+      "commit": "911460900419c70a3e54ade1b17153ec317f1ea4",
+      "source_path": "README.md",
+      "destination_path": "pricing/source_notes/Raahul_README.md",
+      "sha256": "cb455cb5b12c1f8796b5f614da558dd401e87eec958b31fb4339cf2fa6fdad4f",
+      "bytes": 22
+    },
+    {
+      "branch": "Christian",
+      "commit": "911460900419c70a3e54ade1b17153ec317f1ea4",
+      "source_path": "README.md",
+      "destination_path": "pricing/source_notes/Christian_README.md",
+      "sha256": "cb455cb5b12c1f8796b5f614da558dd401e87eec958b31fb4339cf2fa6fdad4f",
+      "bytes": 22
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "README.md",
+      "destination_path": "pricing/source_notes/Mike_README.md",
+      "sha256": "cb455cb5b12c1f8796b5f614da558dd401e87eec958b31fb4339cf2fa6fdad4f",
+      "bytes": 22
+    },
+    {
+      "branch": "rashedul",
+      "commit": "ee820145051d45b28407e9d85502f99a31e48f2a",
+      "source_path": "README.md",
+      "destination_path": "pricing/source_notes/rashedul_README.md",
+      "sha256": "cb455cb5b12c1f8796b5f614da558dd401e87eec958b31fb4339cf2fa6fdad4f",
+      "bytes": 22
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "README.md",
+      "destination_path": "pricing/source_notes/dev_README.md",
+      "sha256": "9971e43d7545f302f2bd9dcd1b73d6d754bc645d0bc562d399980783c0bf11b7",
+      "bytes": 1092
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/.gitignore",
+      "destination_path": "pricing/demand/power/mike/gas-model/.gitignore",
+      "sha256": "001667d89ea6ca17bd3b11c6692fd970be55d42812691d21d00b2d975a3bf20a",
+      "bytes": 18
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/README.md",
+      "destination_path": "pricing/demand/power/mike/gas-model/README.md",
+      "sha256": "0d8b4133dd2d9224c3042224aff776b26887fa2b347f7b30b4a827eebc805ad4",
+      "bytes": 4240
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/build_far_west_inputs.py",
+      "destination_path": "pricing/demand/power/mike/gas-model/build_far_west_inputs.py",
+      "sha256": "fd0c57a3518f2b5e16eea5222b530856336fb782105a64366c44567ce54f60bf",
+      "bytes": 5349
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/build_natural_gas_merit_order.py",
+      "destination_path": "pricing/demand/power/mike/gas-model/build_natural_gas_merit_order.py",
+      "sha256": "e4ff503462d931d11aded7d4fc1e782ae565fac4a2283676b78d28f43d777452",
+      "bytes": 9039
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/compare_burn_vs_price.py",
+      "destination_path": "pricing/demand/power/mike/gas-model/compare_burn_vs_price.py",
+      "sha256": "2c5c56aaed91ffe3e83ced994571862bb36b0db77c88556212a45dfe8918da80",
+      "bytes": 3862
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/compute_hourly_merit_heat_input.py",
+      "destination_path": "pricing/demand/power/mike/gas-model/compute_hourly_merit_heat_input.py",
+      "sha256": "1a3d4f4c5ab310ae5c098d53e0e6d7995f4ea0efbe1fa5a05025579505f63f44",
+      "bytes": 6804
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/20250601_NP15_DEMAND.csv",
+      "destination_path": "pricing/demand/power/mike/gas-model/data/20250601_NP15_DEMAND.csv",
+      "sha256": "0c524b9d46921d6eb809e320958c7fc68a05ebdb82b1d16a2012adc7320146b1",
+      "bytes": 111760
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/20250701_NP15_DEMAND.csv",
+      "destination_path": "pricing/demand/power/mike/gas-model/data/20250701_NP15_DEMAND.csv",
+      "sha256": "a2f5ac6e4b78657e427a20c790369793b15063dd307bff2212395cc1381fb6c6",
+      "bytes": 111805
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/20250801_NP15_DEMAND.csv",
+      "destination_path": "pricing/demand/power/mike/gas-model/data/20250801_NP15_DEMAND.csv",
+      "sha256": "5824deb714391203d82ed32e709d1c99e84de98ed0bf1e3bf2a394cc1e38e6c0",
+      "bytes": 111834
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/2025_CA_SACRAMENTO-METRO-AP_724839_WEATHER.FIN4",
+      "destination_path": "pricing/demand/power/mike/gas-model/data/2025_CA_SACRAMENTO-METRO-AP_724839_WEATHER.FIN4",
+      "sha256": "09b69929ef57b6500b5ae7d4f92aecb918e81b74b6c2add6fe9ffeba360dc4a8",
+      "bytes": 981442
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/2025_PGE_CITYGATE_PRICE.xls",
+      "destination_path": "pricing/demand/power/mike/gas-model/data/2025_PGE_CITYGATE_PRICE.xls",
+      "sha256": "eb7cdeec3dbab424bc882cafa90b6f33347f03fd41f2a44e76edec4f6135e5f5",
+      "bytes": 47616
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/2026_CA_GENERATOR_HEAT_RATE_EIA_923_860.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/data/2026_CA_GENERATOR_HEAT_RATE_EIA_923_860.xlsx",
+      "sha256": "1a1063e67319fbb9fa2d33a6d5db20f8509624a815e715727222da3ce6d0b13b",
+      "bytes": 855345
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/eia_permian_steo.csv",
+      "destination_path": "pricing/demand/power/mike/gas-model/data/eia_permian_steo.csv",
+      "sha256": "63d79fd86b9b647b8b943574970c90a5a1178380b56d9c2d8e19d1ac710dc061",
+      "bytes": 10604
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/ercot_permian_load_2025.csv",
+      "destination_path": "pricing/demand/power/mike/gas-model/data/ercot_permian_load_2025.csv",
+      "sha256": "9035fa1a8cc663692d3c8ac334be9209e7bdf804ada5521a489cdbbfd287ebd3",
+      "bytes": 363534
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/ercot_solar_far_west_2025.csv",
+      "destination_path": "pricing/demand/power/mike/gas-model/data/ercot_solar_far_west_2025.csv",
+      "sha256": "97b6dbda2f2572040f9d88045bd41f60c0e518ef4ec260b13dbdb9a5bcc8af51",
+      "bytes": 173299
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/ercot_wind_west_2025.csv",
+      "destination_path": "pricing/demand/power/mike/gas-model/data/ercot_wind_west_2025.csv",
+      "sha256": "d4834c5215081685719093db18df1af9400c8616b87b19d53ed434a4036b7c84",
+      "bytes": 190699
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/midland_weather_2025.csv",
+      "destination_path": "pricing/demand/power/mike/gas-model/data/midland_weather_2025.csv",
+      "sha256": "3ffc9dc21b5402817d86244bb6aca28aa3e8c9ffe7a26334415bc060f74ef7d8",
+      "bytes": 233942
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/permian_takeaway_additions.csv",
+      "destination_path": "pricing/demand/power/mike/gas-model/data/permian_takeaway_additions.csv",
+      "sha256": "50a5e5063d4a427db751de6f5898e4ffc6708ec2241af709b5470f2f0ee17881",
+      "bytes": 538
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/waha_oilpriceapi_2024_2026.csv",
+      "destination_path": "pricing/demand/power/mike/gas-model/data/waha_oilpriceapi_2024_2026.csv",
+      "sha256": "1ff10bd8b9a6ea3e8e2e1d0bc8286fab7ed774bced7cde32e73a83cd5dd747ae",
+      "bytes": 8154
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/waha_oilpriceapi_2025.csv",
+      "destination_path": "pricing/demand/power/mike/gas-model/data/waha_oilpriceapi_2025.csv",
+      "sha256": "f5b768aebaada82b9c55d8e6b8bc7033da9036dc313f09e4983d4bfab92e932f",
+      "bytes": 4012
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/eia860/eia860_2025.zip",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/eia860/eia860_2025.zip",
+      "sha256": "2b27929d26cc1da9ad6a530da1cac6718cd8496098ee560c4d47cfffd96d08ba",
+      "bytes": 23622347
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/eia923/eia923.zip",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/eia923/eia923.zip",
+      "sha256": "1bff7092a86f6678c069c986829da5a23104048fc1aafb65b0776e3c904284de",
+      "bytes": 23340452
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x860/1___Utility_Y2025.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x860/1___Utility_Y2025.xlsx",
+      "sha256": "aa82abf7ecab6d202d44952e7ada2586f8a053dead3956d3eaca756bc8232db9",
+      "bytes": 553829
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x860/2___Plant_Y2025.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x860/2___Plant_Y2025.xlsx",
+      "sha256": "3c338f5e9d2647bb487dee8b3f4ed5c3fdd3e82db3b1bc5fdf206cee5470e059",
+      "bytes": 4629134
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x860/3_1_Generator_Y2025.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x860/3_1_Generator_Y2025.xlsx",
+      "sha256": "931e1ed0be2c6706794c196f158f779b5c8a32d08c61d748a823dfc25a3201a8",
+      "bytes": 11223392
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x860/3_2_Wind_Y2025.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x860/3_2_Wind_Y2025.xlsx",
+      "sha256": "12e86fd1c89abd1b787862e9c65121d31795ff175c4347c98a2c339f2b52826d",
+      "bytes": 263379
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x860/3_3_Solar_Y2025.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x860/3_3_Solar_Y2025.xlsx",
+      "sha256": "b9b33440073cc3cbfe8f8fe4d1b0131adfb779e8b750ae544bd315a2e2421ba6",
+      "bytes": 1766608
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x860/3_4_Energy_Storage_Y2025.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x860/3_4_Energy_Storage_Y2025.xlsx",
+      "sha256": "22e93d60ba46c7c878bffb225d625a3ac52538687ccccb09059ad5e4945f2a8e",
+      "bytes": 457955
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x860/3_5_Multifuel_Y2025.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x860/3_5_Multifuel_Y2025.xlsx",
+      "sha256": "8f749d6d66d6e670f243f3dd9e76f75d94faafb564759e0a4ba1857e8e275512",
+      "bytes": 721271
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x860/4___Owner_Y2025.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x860/4___Owner_Y2025.xlsx",
+      "sha256": "f0600c57b24f065017983e50a8a6561c8aa563382bb8862ad216448ca32d9383",
+      "bytes": 514124
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x860/6_1_EnviroAssoc_Y2025.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x860/6_1_EnviroAssoc_Y2025.xlsx",
+      "sha256": "76471dadf60cf8e925536614015364ccf27517f2078df9c1bdca079c25d2d7f9",
+      "bytes": 1220552
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x860/6_2_EnviroEquip_Y2025.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x860/6_2_EnviroEquip_Y2025.xlsx",
+      "sha256": "483032ee4b9b4950aafe57fbc4bc3011fd358780d86fdb705682ed9e9cfe1599",
+      "bytes": 2778996
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x860/EIA-860 Form.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x860/EIA-860 Form.xlsx",
+      "sha256": "cc21d989d024c4fe7b1f474e3246c61251d3bf3cd4e7bbad3d56252ee674973b",
+      "bytes": 748899
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x860/EIA-860 instructions.pdf",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x860/EIA-860 instructions.pdf",
+      "sha256": "a8a620d9a3323914f1078881f9d6a31ca611263eb3616b64569efa9b1fa247c4",
+      "bytes": 782653
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x860/LayoutY2025.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x860/LayoutY2025.xlsx",
+      "sha256": "50086805d12d6529e878ddb58e3472215b274ff499f5617523d97243658ec9d5",
+      "bytes": 131619
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x923/EIA923_Schedule_8_Annual_Envir_Infor_2025_Final.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x923/EIA923_Schedule_8_Annual_Envir_Infor_2025_Final.xlsx",
+      "sha256": "b2b649bd8efb7c31ceed37a0feaedae06ca6bfb2acda41eb4eb7e156f86ca8b9",
+      "bytes": 2593771
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x923/EIA923_Schedules_2_3_4_5_M_12_2025_Final.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x923/EIA923_Schedules_2_3_4_5_M_12_2025_Final.xlsx",
+      "sha256": "95684212d89ac688a355a5c8b51935111247e6f60716eba250464b28d14cfd2c",
+      "bytes": 20643614
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/downloads/x923/EIA923_Schedules_6_7_NU_SourceNDisposition_2025_Final.xlsx",
+      "destination_path": "pricing/demand/power/mike/gas-model/downloads/x923/EIA923_Schedules_6_7_NU_SourceNDisposition_2025_Final.xlsx",
+      "sha256": "c6e4576beed941619617cb6a421adde2ad7e2d6d81ac0b7abdea260c57791aa1",
+      "bytes": 1400892
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/ercot_client.py",
+      "destination_path": "pricing/demand/power/mike/gas-model/ercot_client.py",
+      "sha256": "7ed73ff9bdb4834342c5406ba5dffde61bef4efbaf524463b93ee34a1a797f6e",
+      "bytes": 6257
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/expected_demand_regression.py",
+      "destination_path": "pricing/demand/power/mike/gas-model/expected_demand_regression.py",
+      "sha256": "88cf96d373534b9a3049e7fbfa3e8f7dcbd53f94748403b8f0b467b7ce1c76a5",
+      "bytes": 12827
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/fetch_eia_permian.py",
+      "destination_path": "pricing/demand/power/mike/gas-model/fetch_eia_permian.py",
+      "sha256": "b0d99c32ee6e38c615108af2f48032473ad25df7d96eb95e0428a396dc35bb59",
+      "bytes": 1582
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/fetch_waha_oilpriceapi.py",
+      "destination_path": "pricing/demand/power/mike/gas-model/fetch_waha_oilpriceapi.py",
+      "sha256": "b1c1e8744b56870dc7fcb39e4a69af41a424d7d5a53cbf75120ad653ffb89302",
+      "bytes": 1244
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/improved_demand_regression.py",
+      "destination_path": "pricing/demand/power/mike/gas-model/improved_demand_regression.py",
+      "sha256": "54436a96923457b7128d2fd034b45e1946912b6b035aa542977081252bc76954",
+      "bytes": 7851
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/model_mike.py",
+      "destination_path": "pricing/demand/power/mike/gas-model/model_mike.py",
+      "sha256": "fd0c57a3518f2b5e16eea5222b530856336fb782105a64366c44567ce54f60bf",
+      "bytes": 5349
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/plot_hourly_allocation.py",
+      "destination_path": "pricing/demand/power/mike/gas-model/plot_hourly_allocation.py",
+      "sha256": "2e3e074b05de6c28f8cbef3d86da6099a79bfad1422f7cf0fd3fd84437ec165b",
+      "bytes": 4819
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/produce_net_hourly_power_demand.py",
+      "destination_path": "pricing/demand/power/mike/gas-model/produce_net_hourly_power_demand.py",
+      "sha256": "65db15b6dc42e4ab1fcfe38dac9f8c861372a870cd7589b0b7dc7464e6d61f09",
+      "bytes": 4122
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/waha_balance_model.py",
+      "destination_path": "pricing/demand/power/mike/gas-model/waha_balance_model.py",
+      "sha256": "11667626473024b5ef81ccaa0adc8d55c183a39feb19b6a8bf9bf63817ac07dd",
+      "bytes": 3450
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/.gitignore",
+      "destination_path": "pricing/demand/power/raahul/power/.gitignore",
+      "sha256": "8f1e3f4fe26476fa79adc323489d2fb3137c1c363263a56c2e184e940e5aa489",
+      "bytes": 128
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/FORECAST.md",
+      "destination_path": "pricing/demand/power/raahul/power/FORECAST.md",
+      "sha256": "9f6c4b4f692ee91a9ae930c2805ff3fb644bce997633d10ff273f8945b6c60c5",
+      "bytes": 5337
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/POWER_COMPONENT.md",
+      "destination_path": "pricing/demand/power/raahul/power/POWER_COMPONENT.md",
+      "sha256": "974709725b3485f9bdcbe18ba4e06875d751918bb6ea07d5babcdf1d519b9454",
+      "bytes": 5797
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/README.md",
+      "destination_path": "pricing/demand/power/raahul/power/README.md",
+      "sha256": "eeba19d16b9c430aa0c663e0c80341bcdc9ef0ea389c847dbfe42ba89f314b2e",
+      "bytes": 995
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/RESULTS.md",
+      "destination_path": "pricing/demand/power/raahul/power/RESULTS.md",
+      "sha256": "9b2394292064f372755e41abef159de1b01dd1038957a47c7d7fde2f0cf39697",
+      "bytes": 5230
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/data/ercot_gas_stack_2024.csv",
+      "destination_path": "pricing/demand/power/raahul/power/data/ercot_gas_stack_2024.csv",
+      "sha256": "8ff838c151168e08ca89b8b4eb5afc51100ad8ecccfe1b64ae1538d5e37af8a6",
+      "bytes": 28819
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/data/ercot_gas_stack_2024.json",
+      "destination_path": "pricing/demand/power/raahul/power/data/ercot_gas_stack_2024.json",
+      "sha256": "0a09539ad9292ca27ad7ac84c9a8a4a2c90f70f3a271d0dc9c53e53c335434a1",
+      "bytes": 1112
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/ercot_data.py",
+      "destination_path": "pricing/demand/power/raahul/power/ercot_data.py",
+      "sha256": "e6a4f22ece1fc933d334fe4754c0b356406861547fa48483f8c8045ef9c61d8b",
+      "bytes": 13727
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/ercot_dispatch.py",
+      "destination_path": "pricing/demand/power/raahul/power/ercot_dispatch.py",
+      "sha256": "6e0802d312cff4dff5d7330998f0359f0a667c9388d7c9450659cdd816b18626",
+      "bytes": 11071
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/ercot_forecast.py",
+      "destination_path": "pricing/demand/power/raahul/power/ercot_forecast.py",
+      "sha256": "ae062f76a0ed642ab00d37d8d5e6e76d671e691d02750247acff8d0ebfc5b83d",
+      "bytes": 14189
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/ercot_power_model.py",
+      "destination_path": "pricing/demand/power/raahul/power/ercot_power_model.py",
+      "sha256": "3134de04635438d45965d6d0939031e1b9d4a8233cf48aede040a941301d8217",
+      "bytes": 20449
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/historical_2025/backcast/RESULTS.md",
+      "destination_path": "pricing/demand/power/raahul/power/examples/historical_2025/backcast/RESULTS.md",
+      "sha256": "e9b5cc1490cff760954435085f0c9a7687cb22fb365a507747563aae67f28281",
+      "bytes": 3151
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/historical_2025/backcast/daily_results.csv",
+      "destination_path": "pricing/demand/power/raahul/power/examples/historical_2025/backcast/daily_results.csv",
+      "sha256": "babf3a76898be5cadd50e203401258a866367c5005128102b2d442c6d275c078",
+      "bytes": 57332
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/historical_2025/backcast/data_checks.json",
+      "destination_path": "pricing/demand/power/raahul/power/examples/historical_2025/backcast/data_checks.json",
+      "sha256": "a5a4cb25f8112c82462917661611db40a3f3cdcff315ba210782a319c90715c7",
+      "bytes": 1200
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/historical_2025/backcast/ercot_gas_burn.png",
+      "destination_path": "pricing/demand/power/raahul/power/examples/historical_2025/backcast/ercot_gas_burn.png",
+      "sha256": "0550b28cdca1864d455a7a252be6fb8772b93f2f504c0b7186667ca7b740c4af",
+      "bytes": 434036
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/historical_2025/backcast/hourly_results.csv",
+      "destination_path": "pricing/demand/power/raahul/power/examples/historical_2025/backcast/hourly_results.csv",
+      "sha256": "1a1584e212ec24e8293ec5dc5a006f2229de8871e0a6898a5c136d52b6a6b757",
+      "bytes": 3213138
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/historical_2025/backcast/model_summary.json",
+      "destination_path": "pricing/demand/power/raahul/power/examples/historical_2025/backcast/model_summary.json",
+      "sha256": "1c87c9fbce02f862a167ac97af6465bef16d89ac28e0a4e064279e26ef82cd05",
+      "bytes": 2205
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/historical_2025/backcast/monthly_results.csv",
+      "destination_path": "pricing/demand/power/raahul/power/examples/historical_2025/backcast/monthly_results.csv",
+      "sha256": "b48857203f4fe778779eb0ddb98936cfa9caa58284a993153324f7670098168f",
+      "bytes": 2722
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/historical_2025/backcast/source_manifest.json",
+      "destination_path": "pricing/demand/power/raahul/power/examples/historical_2025/backcast/source_manifest.json",
+      "sha256": "3cfd8a88db3c3cc9ac6e61ab8817574e01995c34f0abfa3f2290711c0e50cf4c",
+      "bytes": 824
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/historical_2025/dispatch/daily_power_burn.csv",
+      "destination_path": "pricing/demand/power/raahul/power/examples/historical_2025/dispatch/daily_power_burn.csv",
+      "sha256": "9094bf01abb8ab582671c5c9ac259c6739b8ee00ca116c37b3c17a160352045d",
+      "bytes": 33848
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/historical_2025/dispatch/dispatch_summary.json",
+      "destination_path": "pricing/demand/power/raahul/power/examples/historical_2025/dispatch/dispatch_summary.json",
+      "sha256": "92c60704b1eb7bd8b1834a076cb8c0ae680d41bedceabe2290b43d7bbc5b53ca",
+      "bytes": 734
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/historical_2025/dispatch/hourly_dispatch.csv",
+      "destination_path": "pricing/demand/power/raahul/power/examples/historical_2025/dispatch/hourly_dispatch.csv",
+      "sha256": "3872a0fb627ed5f88c5573ebd3e1c583fd48fd83ac7f10ca4d49ae1a0b42681d",
+      "bytes": 1512489
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/historical_2025/dispatch/merit_order_dispatch.csv",
+      "destination_path": "pricing/demand/power/raahul/power/examples/historical_2025/dispatch/merit_order_dispatch.csv",
+      "sha256": "4ee8a4ca45a49f4e59699ed2acf01bdf615094bfeb688bc16be7769e5b3b5dca",
+      "bytes": 34255
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/next_day_2026-10-28/saved_forecast/forecast_summary.json",
+      "destination_path": "pricing/demand/power/raahul/power/examples/next_day_2026-10-28/saved_forecast/forecast_summary.json",
+      "sha256": "37cd52d5892fc1c3a2718966004c40d21bc9f86ae09141dac8da0c64c7e0fb7f",
+      "bytes": 3159
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/next_day_2026-10-28/saved_forecast/hourly_forecast.csv",
+      "destination_path": "pricing/demand/power/raahul/power/examples/next_day_2026-10-28/saved_forecast/hourly_forecast.csv",
+      "sha256": "e0102e7cf62e5ac1354c032510b200c23a7eb6e9869e3a9f510f169aeda7d85c",
+      "bytes": 8664
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/next_day_2026-10-28/snapshot/load.zip",
+      "destination_path": "pricing/demand/power/raahul/power/examples/next_day_2026-10-28/snapshot/load.zip",
+      "sha256": "a491ca92746f9864cd9230ef7105153d8c6aab3ef40ce36ba0da09b0f6fcf8d0",
+      "bytes": 8839
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/next_day_2026-10-28/snapshot/manifest.json",
+      "destination_path": "pricing/demand/power/raahul/power/examples/next_day_2026-10-28/snapshot/manifest.json",
+      "sha256": "20e22a9314c356ada85664e36939d03c85ef9877900d8d92c2c5d1a266ac5799",
+      "bytes": 2489
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/next_day_2026-10-28/snapshot/other_supply.csv",
+      "destination_path": "pricing/demand/power/raahul/power/examples/next_day_2026-10-28/snapshot/other_supply.csv",
+      "sha256": "1163c416f4e438212221c351ab2dabc475be90016da0d127c5af9d91eb4bfc14",
+      "bytes": 2756
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/next_day_2026-10-28/snapshot/solar.zip",
+      "destination_path": "pricing/demand/power/raahul/power/examples/next_day_2026-10-28/snapshot/solar.zip",
+      "sha256": "926f1399bfe4523e7431dca8d03934f3672a3a0b9cfdb9639e86ea6a5ffba278",
+      "bytes": 8959
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/next_day_2026-10-28/snapshot/stack.csv",
+      "destination_path": "pricing/demand/power/raahul/power/examples/next_day_2026-10-28/snapshot/stack.csv",
+      "sha256": "8ff838c151168e08ca89b8b4eb5afc51100ad8ecccfe1b64ae1538d5e37af8a6",
+      "bytes": 28819
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/examples/next_day_2026-10-28/snapshot/wind.zip",
+      "destination_path": "pricing/demand/power/raahul/power/examples/next_day_2026-10-28/snapshot/wind.zip",
+      "sha256": "7f8e8102e32a0539d4f3e3f919a6ed18e125830c984887092a0912825ba16ce5",
+      "bytes": 14026
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/README.md",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/README.md",
+      "sha256": "949a7bbd2ee519af01716e6db28ca700cf3bf1d765efd5f87a61ac1afa68eb2b",
+      "bytes": 6599
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/example/inputs/future.csv",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/example/inputs/future.csv",
+      "sha256": "4fd20c60a32f0b57f04aa1fe43aaeef6cab04df94c8f1ed0d8f3a1eeeafffa6c",
+      "bytes": 177
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/example/inputs/history.csv",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/example/inputs/history.csv",
+      "sha256": "315d528dc1539f382b1a900dc5f5bd6ff64795a93a116b8a4583292b10fe36fc",
+      "bytes": 97087
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/example/inputs/plant_fuel.csv",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/example/inputs/plant_fuel.csv",
+      "sha256": "5aca82e9064e8ed01d4224eec06dc87f3581b8cdcc63123ba77ece603b3174f8",
+      "bytes": 7376
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/example/inputs/production.csv",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/example/inputs/production.csv",
+      "sha256": "08b7ec9ad82445be96d1d979ae11d24d8755d61c0fe8daf4bf29e06d1df5905e",
+      "bytes": 2223
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/example/inputs/sources.json",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/example/inputs/sources.json",
+      "sha256": "798a6cf1a25cc7cdbb160d41b0204371e817c494734c88d87663b83f24acfd72",
+      "bytes": 4599
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/example/published/fuel_validation.csv",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/example/published/fuel_validation.csv",
+      "sha256": "0d6e74f16204984cbb5bf4b94e6efbcf2b1315e338c4694fe07be43624cabff0",
+      "bytes": 949
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/example/published/load_validation.csv",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/example/published/load_validation.csv",
+      "sha256": "7dc6d4a5dd6bab8f90443e4d516aa4d5fd0938845747801ce38d093c97625e5e",
+      "bytes": 83482
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/example/published/monthly_fuel_intensity.csv",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/example/published/monthly_fuel_intensity.csv",
+      "sha256": "0fb60f67fcc0d84f765461cc8f37bb78e9d62eef2e5f5f153d0b1aecdf36f676",
+      "bytes": 1355
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/example/published/summary.json",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/example/published/summary.json",
+      "sha256": "077ff136a83f2d857e4f517b3706da59380201de194a361abfd0252cf3c3a1e1",
+      "bytes": 3163
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/example/published/weekly_power.csv",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/example/published/weekly_power.csv",
+      "sha256": "31c6df21dee9f94a05de7384c6d50c8d44a5590e82d83c24d518a4acb2663d88",
+      "bytes": 2153
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/fetch.py",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/fetch.py",
+      "sha256": "1d79ed2174ec78e70e5744577845a189893cc26b8b930cb4b512d8cdc51d4897",
+      "bytes": 3134
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/model.py",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/model.py",
+      "sha256": "132cf289d5e375c4c4f014cff4f6eb2497bda761ce465950a4af0d20c11b07a2",
+      "bytes": 7314
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/prepare.py",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/prepare.py",
+      "sha256": "7697d9aab8cd48b05e1e23cf8bc933b3154364588d115c99926a5343b00c29e8",
+      "bytes": 6507
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/far_west/test_far_west.py",
+      "destination_path": "pricing/demand/power/raahul/power/far_west/test_far_west.py",
+      "sha256": "9b06c82c77ec6e0be33f3d7614c91c1eb835a4f796219f3fa22efb37bc29ce4c",
+      "bytes": 1668
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/FORECAST.md",
+      "destination_path": "pricing/demand/power/raahul/power/power/FORECAST.md",
+      "sha256": "7ec563755a678ebc3f90aced4c7757affa5f502141725155728064aec964132f",
+      "bytes": 5830
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/POWER_COMPONENT.md",
+      "destination_path": "pricing/demand/power/raahul/power/power/POWER_COMPONENT.md",
+      "sha256": "974709725b3485f9bdcbe18ba4e06875d751918bb6ea07d5babcdf1d519b9454",
+      "bytes": 5797
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/README.md",
+      "destination_path": "pricing/demand/power/raahul/power/power/README.md",
+      "sha256": "7b5279ae4e240b43a26b585fe3c1177a2cdd7b9f4a3a8b3927f2708e0766bf54",
+      "bytes": 6781
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/RESULTS.md",
+      "destination_path": "pricing/demand/power/raahul/power/power/RESULTS.md",
+      "sha256": "7c00c28eb7b2231049a55910d209a0eba7ea821e7fff4b0e310ebb0821ed8c1f",
+      "bytes": 7749
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/demand/ercot_dayahead.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/demand/ercot_dayahead.csv",
+      "sha256": "8383ccfb4af81394fadb737d87116332741a531e453a752e06beb25212ccec05",
+      "bytes": 109909
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/demand/load.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/demand/load.csv",
+      "sha256": "d1c2d54470a96e4c6427985742a06e7c2fe212fa709d9ab677e9fdedc699b466",
+      "bytes": 907273
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/demand/weather_archive.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/demand/weather_archive.csv",
+      "sha256": "8ee4b086abe316113691340c516dcda1efea1e1c965c73e4a34785588d41f189",
+      "bytes": 10497088
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/demand/weather_dayahead.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/demand/weather_dayahead.csv",
+      "sha256": "b67d37c140685f0ee9ab9f36623f08a8e5f9a299e74efb972d1ae774a905c961",
+      "bytes": 3280128
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/ercot_gas_stack_2024.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/ercot_gas_stack_2024.csv",
+      "sha256": "8ff838c151168e08ca89b8b4eb5afc51100ad8ecccfe1b64ae1538d5e37af8a6",
+      "bytes": 28819
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/ercot_gas_stack_2024.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/ercot_gas_stack_2024.json",
+      "sha256": "0a09539ad9292ca27ad7ac84c9a8a4a2c90f70f3a271d0dc9c53e53c335434a1",
+      "bytes": 1112
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T202738385136Z/load.zip",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T202738385136Z/load.zip",
+      "sha256": "5c93857ac89a2b8519c436aba90ea5f310e1e7cac2cb2627908a63d7e31d2ac1",
+      "bytes": 900
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T202738385136Z/manifest.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T202738385136Z/manifest.json",
+      "sha256": "48133e7eb8638843b2fad0b5857dc7960c1ce187143d857d2b70176e19197c49",
+      "bytes": 2164
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T202738385136Z/other_supply.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T202738385136Z/other_supply.csv",
+      "sha256": "cff4f6a7c80e7847d91e8e7bc17fa1f91b9af310d8c227a8aaf7a15fe2589458",
+      "bytes": 2781
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T202738385136Z/solar.zip",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T202738385136Z/solar.zip",
+      "sha256": "5df724bc0a57047a27f67c8ce5e20fa6f5fa020a351ff018712214dde43e375d",
+      "bytes": 793
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T202738385136Z/stack.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T202738385136Z/stack.csv",
+      "sha256": "8ff838c151168e08ca89b8b4eb5afc51100ad8ecccfe1b64ae1538d5e37af8a6",
+      "bytes": 28819
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T202738385136Z/wind.zip",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T202738385136Z/wind.zip",
+      "sha256": "bc93b992042db64ed61eb60c194c28c1a867f38d5d460cfad4c81489597c806b",
+      "bytes": 823
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T204200379514Z/load.zip",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T204200379514Z/load.zip",
+      "sha256": "6ed0fa16f94f1425ca99ca558f8fd433fcd02842380da265b07d6920cc99f276",
+      "bytes": 899
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T204200379514Z/manifest.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T204200379514Z/manifest.json",
+      "sha256": "3dd49520ccb4e5b859bf21245d54f5d3e46b7beb79da5deff0dda5ead066d3b2",
+      "bytes": 2164
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T204200379514Z/other_supply.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T204200379514Z/other_supply.csv",
+      "sha256": "cff4f6a7c80e7847d91e8e7bc17fa1f91b9af310d8c227a8aaf7a15fe2589458",
+      "bytes": 2781
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T204200379514Z/solar.zip",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T204200379514Z/solar.zip",
+      "sha256": "d5c9bf03de22c3a0944eac4d902a445ca35a34ef4c73042b14169f6e4987e90a",
+      "bytes": 793
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T204200379514Z/stack.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T204200379514Z/stack.csv",
+      "sha256": "8ff838c151168e08ca89b8b4eb5afc51100ad8ecccfe1b64ae1538d5e37af8a6",
+      "bytes": 28819
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T204200379514Z/wind.zip",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T204200379514Z/wind.zip",
+      "sha256": "cb2e0d8f41d1c827521bd4fe31a813d54594ed72f3e0334357ff266b9021744c",
+      "bytes": 823
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T204319580304Z/load.zip",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T204319580304Z/load.zip",
+      "sha256": "eb8a8c5beac07fce15f0d553b1a2764b5ede111761d4f017cc309c828e621049",
+      "bytes": 899
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T204319580304Z/manifest.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T204319580304Z/manifest.json",
+      "sha256": "de4ab583c1b1810395bbadaf7ec2136ec99c2c9fc48490826c75147f840ac511",
+      "bytes": 2164
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T204319580304Z/other_supply.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T204319580304Z/other_supply.csv",
+      "sha256": "cff4f6a7c80e7847d91e8e7bc17fa1f91b9af310d8c227a8aaf7a15fe2589458",
+      "bytes": 2781
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T204319580304Z/solar.zip",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T204319580304Z/solar.zip",
+      "sha256": "0440eb9892a219b3d3211bdbd4a4adba1029c4116cbe4f0d816edbb65a1f418e",
+      "bytes": 793
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T204319580304Z/stack.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T204319580304Z/stack.csv",
+      "sha256": "8ff838c151168e08ca89b8b4eb5afc51100ad8ecccfe1b64ae1538d5e37af8a6",
+      "bytes": 28819
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/data/forecast_snapshots/20261030T204319580304Z/wind.zip",
+      "destination_path": "pricing/demand/power/raahul/power/power/data/forecast_snapshots/20261030T204319580304Z/wind.zip",
+      "sha256": "5d7fa1e95671cfd4e81c11e5e37130b707984d47410247df1e1da58d947bda14",
+      "bytes": 823
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/ercot_api.py",
+      "destination_path": "pricing/demand/power/raahul/power/power/ercot_api.py",
+      "sha256": "f1410dc073f0bd5b42aefa99991e89d5862247981e5ca147def4636a42a491fa",
+      "bytes": 5310
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/ercot_data.py",
+      "destination_path": "pricing/demand/power/raahul/power/power/ercot_data.py",
+      "sha256": "e6a4f22ece1fc933d334fe4754c0b356406861547fa48483f8c8045ef9c61d8b",
+      "bytes": 13727
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/ercot_demand.py",
+      "destination_path": "pricing/demand/power/raahul/power/power/ercot_demand.py",
+      "sha256": "6d57b22dc7ad1f7d2475de7db91a3974412901d0ca4f0628122753cd1a05ed85",
+      "bytes": 15474
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/ercot_dispatch.py",
+      "destination_path": "pricing/demand/power/raahul/power/power/ercot_dispatch.py",
+      "sha256": "6e0802d312cff4dff5d7330998f0359f0a667c9388d7c9450659cdd816b18626",
+      "bytes": 11071
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/ercot_forecast.py",
+      "destination_path": "pricing/demand/power/raahul/power/power/ercot_forecast.py",
+      "sha256": "c14ba4d135a2d09e16b7b5bdb9167a3644ebe82dfae947f5e0d7aa6b031f7be7",
+      "bytes": 16174
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/ercot_power_model.py",
+      "destination_path": "pricing/demand/power/raahul/power/power/ercot_power_model.py",
+      "sha256": "3134de04635438d45965d6d0939031e1b9d4a8233cf48aede040a941301d8217",
+      "bytes": 20449
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/historical_2025/backcast/RESULTS.md",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/historical_2025/backcast/RESULTS.md",
+      "sha256": "e9b5cc1490cff760954435085f0c9a7687cb22fb365a507747563aae67f28281",
+      "bytes": 3151
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/historical_2025/backcast/daily_results.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/historical_2025/backcast/daily_results.csv",
+      "sha256": "babf3a76898be5cadd50e203401258a866367c5005128102b2d442c6d275c078",
+      "bytes": 57332
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/historical_2025/backcast/data_checks.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/historical_2025/backcast/data_checks.json",
+      "sha256": "a5a4cb25f8112c82462917661611db40a3f3cdcff315ba210782a319c90715c7",
+      "bytes": 1200
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/historical_2025/backcast/ercot_gas_burn.png",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/historical_2025/backcast/ercot_gas_burn.png",
+      "sha256": "0550b28cdca1864d455a7a252be6fb8772b93f2f504c0b7186667ca7b740c4af",
+      "bytes": 434036
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/historical_2025/backcast/hourly_results.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/historical_2025/backcast/hourly_results.csv",
+      "sha256": "1a1584e212ec24e8293ec5dc5a006f2229de8871e0a6898a5c136d52b6a6b757",
+      "bytes": 3213138
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/historical_2025/backcast/model_summary.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/historical_2025/backcast/model_summary.json",
+      "sha256": "1c87c9fbce02f862a167ac97af6465bef16d89ac28e0a4e064279e26ef82cd05",
+      "bytes": 2205
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/historical_2025/backcast/monthly_results.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/historical_2025/backcast/monthly_results.csv",
+      "sha256": "b48857203f4fe778779eb0ddb98936cfa9caa58284a993153324f7670098168f",
+      "bytes": 2722
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/historical_2025/backcast/source_manifest.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/historical_2025/backcast/source_manifest.json",
+      "sha256": "3cfd8a88db3c3cc9ac6e61ab8817574e01995c34f0abfa3f2290711c0e50cf4c",
+      "bytes": 824
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/historical_2025/dispatch/daily_power_burn.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/historical_2025/dispatch/daily_power_burn.csv",
+      "sha256": "9094bf01abb8ab582671c5c9ac259c6739b8ee00ca116c37b3c17a160352045d",
+      "bytes": 33848
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/historical_2025/dispatch/dispatch_summary.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/historical_2025/dispatch/dispatch_summary.json",
+      "sha256": "92c60704b1eb7bd8b1834a076cb8c0ae680d41bedceabe2290b43d7bbc5b53ca",
+      "bytes": 734
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/historical_2025/dispatch/hourly_dispatch.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/historical_2025/dispatch/hourly_dispatch.csv",
+      "sha256": "3872a0fb627ed5f88c5573ebd3e1c583fd48fd83ac7f10ca4d49ae1a0b42681d",
+      "bytes": 1512489
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/historical_2025/dispatch/merit_order_dispatch.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/historical_2025/dispatch/merit_order_dispatch.csv",
+      "sha256": "4ee8a4ca45a49f4e59699ed2acf01bdf615094bfeb688bc16be7769e5b3b5dca",
+      "bytes": 34255
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/live_api_2026-10-31/accuracy.png",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/live_api_2026-10-31/accuracy.png",
+      "sha256": "2898569d6685080664c44741f9a42295ee848bef3a6fafe2ca7c7f64b4792229",
+      "bytes": 54895
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/live_api_2026-10-31/demand_backtest_hourly.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/live_api_2026-10-31/demand_backtest_hourly.csv",
+      "sha256": "ebb414262fc345f0dbf684281d34c5e8cc16f80a02b74a93cec86d66852d18aa",
+      "bytes": 624439
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/live_api_2026-10-31/demand_backtest_metrics.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/live_api_2026-10-31/demand_backtest_metrics.json",
+      "sha256": "ad5911dbe7b0e4e77ff8730961b9ba3cee8f8597442d2f758aa89367386798af",
+      "bytes": 1853
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/live_api_2026-10-31/forecast_summary.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/live_api_2026-10-31/forecast_summary.json",
+      "sha256": "4811292620a2525cae6c18695c7bed5f3747e0cfd8aa412abd0b16904d431ce3",
+      "bytes": 2901
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/live_api_2026-10-31/hourly_forecast.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/live_api_2026-10-31/hourly_forecast.csv",
+      "sha256": "a247aaf6c8621964736fd652b29319b3163c839ae7325f3d99927390226d64c5",
+      "bytes": 9076
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/live_api_2026-10-31/last_week.png",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/live_api_2026-10-31/last_week.png",
+      "sha256": "190596c5a5580dfc69c6bee9961125299d2c3469255190c9e51c9a06e10a55c9",
+      "bytes": 180390
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/live_api_2026-10-31/supply_stack.png",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/live_api_2026-10-31/supply_stack.png",
+      "sha256": "fc0c1edf0fb159b13c102dc287237a103d6ec07dca699024990a561e9658b093",
+      "bytes": 90393
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/next_day_2026-10-28/saved_forecast/forecast_summary.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/next_day_2026-10-28/saved_forecast/forecast_summary.json",
+      "sha256": "37cd52d5892fc1c3a2718966004c40d21bc9f86ae09141dac8da0c64c7e0fb7f",
+      "bytes": 3159
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/next_day_2026-10-28/saved_forecast/hourly_forecast.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/next_day_2026-10-28/saved_forecast/hourly_forecast.csv",
+      "sha256": "e0102e7cf62e5ac1354c032510b200c23a7eb6e9869e3a9f510f169aeda7d85c",
+      "bytes": 8664
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/next_day_2026-10-28/snapshot/load.zip",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/next_day_2026-10-28/snapshot/load.zip",
+      "sha256": "a491ca92746f9864cd9230ef7105153d8c6aab3ef40ce36ba0da09b0f6fcf8d0",
+      "bytes": 8839
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/next_day_2026-10-28/snapshot/manifest.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/next_day_2026-10-28/snapshot/manifest.json",
+      "sha256": "20e22a9314c356ada85664e36939d03c85ef9877900d8d92c2c5d1a266ac5799",
+      "bytes": 2489
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/next_day_2026-10-28/snapshot/other_supply.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/next_day_2026-10-28/snapshot/other_supply.csv",
+      "sha256": "1163c416f4e438212221c351ab2dabc475be90016da0d127c5af9d91eb4bfc14",
+      "bytes": 2756
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/next_day_2026-10-28/snapshot/solar.zip",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/next_day_2026-10-28/snapshot/solar.zip",
+      "sha256": "926f1399bfe4523e7431dca8d03934f3672a3a0b9cfdb9639e86ea6a5ffba278",
+      "bytes": 8959
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/next_day_2026-10-28/snapshot/stack.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/next_day_2026-10-28/snapshot/stack.csv",
+      "sha256": "8ff838c151168e08ca89b8b4eb5afc51100ad8ecccfe1b64ae1538d5e37af8a6",
+      "bytes": 28819
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/examples/next_day_2026-10-28/snapshot/wind.zip",
+      "destination_path": "pricing/demand/power/raahul/power/power/examples/next_day_2026-10-28/snapshot/wind.zip",
+      "sha256": "7f8e8102e32a0539d4f3e3f919a6ed18e125830c984887092a0912825ba16ce5",
+      "bytes": 14026
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/make_result_charts.py",
+      "destination_path": "pricing/demand/power/raahul/power/power/make_result_charts.py",
+      "sha256": "507049bb3fbe10bcdfd63d661035d9b9457789dc328182d855e7fae18e784ee6",
+      "bytes": 4272
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/requirements.txt",
+      "destination_path": "pricing/demand/power/raahul/power/power/requirements.txt",
+      "sha256": "6e1cd69e33c756eaf7434c5174bd2fe9d80b0fec8d32639e3585745b45bc6962",
+      "bytes": 89
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/results_demand/backtest_hourly.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/results_demand/backtest_hourly.csv",
+      "sha256": "ebb414262fc345f0dbf684281d34c5e8cc16f80a02b74a93cec86d66852d18aa",
+      "bytes": 624439
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/results_demand/backtest_metrics.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/results_demand/backtest_metrics.json",
+      "sha256": "ad5911dbe7b0e4e77ff8730961b9ba3cee8f8597442d2f758aa89367386798af",
+      "bytes": 1853
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/results_forecast/20261030T202758998563Z/forecast_summary.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/results_forecast/20261030T202758998563Z/forecast_summary.json",
+      "sha256": "c8811b65c20955a2f3d3299c97c7039e1b2cbb4e5f717513521d0150c26b979d",
+      "bytes": 2848
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/results_forecast/20261030T202758998563Z/hourly_forecast.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/results_forecast/20261030T202758998563Z/hourly_forecast.csv",
+      "sha256": "7077d4c0058a374384be3597c46cdf25b05e0a6cfed96e4f4bec2ccdfaa31ba6",
+      "bytes": 8624
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/results_forecast/20261030T202758998563Z/snapshot_path.txt",
+      "destination_path": "pricing/demand/power/raahul/power/power/results_forecast/20261030T202758998563Z/snapshot_path.txt",
+      "sha256": "ed6ab1d5d023e90d64ef90407885d4ab1c31dd3555d51fea41c5e79210fbe22e",
+      "bytes": 104
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/results_forecast/20261030T204418141779Z/forecast_summary.json",
+      "destination_path": "pricing/demand/power/raahul/power/power/results_forecast/20261030T204418141779Z/forecast_summary.json",
+      "sha256": "4811292620a2525cae6c18695c7bed5f3747e0cfd8aa412abd0b16904d431ce3",
+      "bytes": 2901
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/results_forecast/20261030T204418141779Z/hourly_forecast.csv",
+      "destination_path": "pricing/demand/power/raahul/power/power/results_forecast/20261030T204418141779Z/hourly_forecast.csv",
+      "sha256": "a247aaf6c8621964736fd652b29319b3163c839ae7325f3d99927390226d64c5",
+      "bytes": 9076
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/results_forecast/20261030T204418141779Z/snapshot_path.txt",
+      "destination_path": "pricing/demand/power/raahul/power/power/results_forecast/20261030T204418141779Z/snapshot_path.txt",
+      "sha256": "8f939ac967458c6f9dc9e23bddbdd8889ae60aa68cfd61ee9f97f32ea3da1862",
+      "bytes": 104
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/test_data.py",
+      "destination_path": "pricing/demand/power/raahul/power/power/test_data.py",
+      "sha256": "a7d8948e2d80f9d5e942a1bc106bd29645a621a20e53e33f72cb3de8cd405f9d",
+      "bytes": 4058
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/test_dispatch.py",
+      "destination_path": "pricing/demand/power/raahul/power/power/test_dispatch.py",
+      "sha256": "a6cd5538cb4065a367aa7a7e0cfb89a371b6c4fb122ff37fb43f1a725f530273",
+      "bytes": 2618
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/test_forecast.py",
+      "destination_path": "pricing/demand/power/raahul/power/power/test_forecast.py",
+      "sha256": "556a1d373cc28e6aa8cc3da5a85201326a3e78beb38055fe10741c226c5c1131",
+      "bytes": 5839
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/power/test_model.py",
+      "destination_path": "pricing/demand/power/raahul/power/power/test_model.py",
+      "sha256": "807fadec9355ce88c252669bb3146f9f1878be616c17614aa068b551d371f22a",
+      "bytes": 7790
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/requirements.txt",
+      "destination_path": "pricing/demand/power/raahul/power/requirements.txt",
+      "sha256": "6e1cd69e33c756eaf7434c5174bd2fe9d80b0fec8d32639e3585745b45bc6962",
+      "bytes": 89
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/test_data.py",
+      "destination_path": "pricing/demand/power/raahul/power/test_data.py",
+      "sha256": "a7d8948e2d80f9d5e942a1bc106bd29645a621a20e53e33f72cb3de8cd405f9d",
+      "bytes": 4058
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/test_dispatch.py",
+      "destination_path": "pricing/demand/power/raahul/power/test_dispatch.py",
+      "sha256": "a6cd5538cb4065a367aa7a7e0cfb89a371b6c4fb122ff37fb43f1a725f530273",
+      "bytes": 2618
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/test_forecast.py",
+      "destination_path": "pricing/demand/power/raahul/power/test_forecast.py",
+      "sha256": "556a1d373cc28e6aa8cc3da5a85201326a3e78beb38055fe10741c226c5c1131",
+      "bytes": 5839
+    },
+    {
+      "branch": "dev",
+      "commit": "703dc8c385bf84d007e1713a1250d04d587619a1",
+      "source_path": "power/test_model.py",
+      "destination_path": "pricing/demand/power/raahul/power/test_model.py",
+      "sha256": "807fadec9355ce88c252669bb3146f9f1878be616c17614aa068b551d371f22a",
+      "bytes": 7790
+    },
+    {
+      "branch": "rashedul",
+      "commit": "ee820145051d45b28407e9d85502f99a31e48f2a",
+      "source_path": "ercot-power-model/README.md",
+      "destination_path": "pricing/demand/power/rashedul/ercot-power-model/README.md",
+      "sha256": "d5b95b4fc41f5e2dc2c15f3ac19aa13b399a11fc3f956096c0087e4b0cb784d2",
+      "bytes": 4248
+    },
+    {
+      "branch": "rashedul",
+      "commit": "ee820145051d45b28407e9d85502f99a31e48f2a",
+      "source_path": "ercot-power-model/data/Native_Load_2025.xlsx",
+      "destination_path": "pricing/demand/power/rashedul/ercot-power-model/data/Native_Load_2025.xlsx",
+      "sha256": "23664b0cddb047692f6cac26a4300e987c6309795395d394bf2dc223f37b53aa",
+      "bytes": 1098164
+    },
+    {
+      "branch": "rashedul",
+      "commit": "ee820145051d45b28407e9d85502f99a31e48f2a",
+      "source_path": "ercot-power-model/data/processed/permian_supply_monthly.csv",
+      "destination_path": "pricing/supply/rashedul/ercot-power-model/data/processed/permian_supply_monthly.csv",
+      "sha256": "e118dde1ffd2ef2156bb5b491690b9c5ad000c6fdc9a43213d147acffd77d473",
+      "bytes": 1802
+    },
+    {
+      "branch": "rashedul",
+      "commit": "ee820145051d45b28407e9d85502f99a31e48f2a",
+      "source_path": "ercot-power-model/data/processed/permian_supply_monthly.metadata.json",
+      "destination_path": "pricing/supply/rashedul/ercot-power-model/data/processed/permian_supply_monthly.metadata.json",
+      "sha256": "dffab8be6bfd83318f670c8299b52646ac0e505523ffddafec7e9f1a379d4034",
+      "bytes": 333
+    },
+    {
+      "branch": "rashedul",
+      "commit": "ee820145051d45b28407e9d85502f99a31e48f2a",
+      "source_path": "ercot-power-model/notebooks/ercot_power_model.ipynb",
+      "destination_path": "pricing/demand/power/rashedul/ercot-power-model/notebooks/ercot_power_model.ipynb",
+      "sha256": "cdc60524661136d4a52404d5b51f564cca6602ba55e3d1b7a95939fe1d22e4df",
+      "bytes": 275999
+    },
+    {
+      "branch": "rashedul",
+      "commit": "ee820145051d45b28407e9d85502f99a31e48f2a",
+      "source_path": "ercot-power-model/notebooks/supply.ipynb",
+      "destination_path": "pricing/supply/rashedul/ercot-power-model/notebooks/supply.ipynb",
+      "sha256": "dcdae4fed8275f7248d9efe61f677df2e89acfa5138b1b99affeb52781293bd9",
+      "bytes": 12032
+    },
+    {
+      "branch": "rashedul",
+      "commit": "ee820145051d45b28407e9d85502f99a31e48f2a",
+      "source_path": "ercot-power-model/output/ercot_august_load_forecast.csv",
+      "destination_path": "pricing/demand/power/rashedul/ercot-power-model/output/ercot_august_load_forecast.csv",
+      "sha256": "640144a6ac139a1ddf83a539946db1166add5a2ca71a4a567c3090474150e2b2",
+      "bytes": 46770
+    },
+    {
+      "branch": "rashedul",
+      "commit": "ee820145051d45b28407e9d85502f99a31e48f2a",
+      "source_path": "ercot-power-model/requirements.txt",
+      "destination_path": "pricing/demand/power/rashedul/ercot-power-model/requirements.txt",
+      "sha256": "9175246f0108bc0a986730a75477735e38af5c423c8deb312b63107d7866413c",
+      "bytes": 139
+    },
+    {
+      "branch": "rashedul",
+      "commit": "ee820145051d45b28407e9d85502f99a31e48f2a",
+      "source_path": "ercot-power-model/requirements.txt",
+      "destination_path": "pricing/supply/rashedul/ercot-power-model/requirements.txt",
+      "sha256": "9175246f0108bc0a986730a75477735e38af5c423c8deb312b63107d7866413c",
+      "bytes": 139
+    },
+    {
+      "branch": "rashedul",
+      "commit": "ee820145051d45b28407e9d85502f99a31e48f2a",
+      "source_path": ".gitignore",
+      "destination_path": "pricing/supply/rashedul/ercot-power-model/.gitignore",
+      "sha256": "814dc7a73d4d1b7bd93c74dda7509f44b37b0c45d240dc4f06a11830a98f5108",
+      "bytes": 328
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/README.md",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/README.md",
+      "sha256": "503ff1a27f2c6e31d3cc03ee9ccaabe8abcccd7987e5464d708c5a69f773c2c0",
+      "bytes": 4462
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/midland_daily_weather.csv",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/data/midland_daily_weather.csv",
+      "sha256": "afef26448e803128525362fae4105b8c2525501ecd9fb30e40b5cbd4359da58b",
+      "bytes": 151450
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/nm_ocd_eddy_lea_monthly.csv",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/data/nm_ocd_eddy_lea_monthly.csv",
+      "sha256": "49cd7069920d56f234d38c77c39b97aea45227bd9438d87bb1d7ba913c70da43",
+      "bytes": 31119
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/pulls/dpr.xlsx",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/data/pulls/dpr.xlsx",
+      "sha256": "f075d96802c0a89186211929ef4db0cddf8dea8fd4722d401bc88e3587ec0c60",
+      "bytes": 156163
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/pulls/permian_gas_crosscheck.csv",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/data/pulls/permian_gas_crosscheck.csv",
+      "sha256": "9b6e83b42df2388025ec0d5edf5475525d8818072947dcc8675fd4ed4639ea08",
+      "bytes": 16251
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/rrc_processed/permian_gas_disposition_monthly.csv",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/data/rrc_processed/permian_gas_disposition_monthly.csv",
+      "sha256": "3ff59da7abd2fba0992fe23bef253a08207de317a655e35fa5fc8e12db5867e1",
+      "bytes": 22223
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/rrc_processed/permian_leases.csv",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/data/rrc_processed/permian_leases.csv",
+      "sha256": "63025a87b25c9ad29b525db9a91d60ca88c8158d32a020e555b4a59937945f72",
+      "bytes": 865361
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/rrc_processed/permian_prod_monthly.csv",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/data/rrc_processed/permian_prod_monthly.csv",
+      "sha256": "eb6d4bb634af01b599d53a8fe6749c55e95313f4cae69b22fc25eb9fea06436c",
+      "bytes": 20799
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/rrc_processed/scan.log",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/data/rrc_processed/scan.log",
+      "sha256": "065e8d1b58c5708897490712beef531d027d59b1b59f52b4806ea0737c86c0f0",
+      "bytes": 473
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/output/permian_backtest.html",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/output/permian_backtest.html",
+      "sha256": "4ef4045904d5305874110382073649883a065cc1d0b8f51d2cad96a187950741",
+      "bytes": 5040752
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/output/permian_backtest.xlsx",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/output/permian_backtest.xlsx",
+      "sha256": "6bf4fdc9caa79dbc8b1b6236482d19c1d5e067752225b51662b81481409d4c80",
+      "bytes": 71607
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/output/permian_demand_forecast.csv",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/output/permian_demand_forecast.csv",
+      "sha256": "22e0fb50f566c655ac90e436f8d8f6da6b4968e01e990c3083236b590567fdb9",
+      "bytes": 1917
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/output/permian_demand_forecast.xlsx",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/output/permian_demand_forecast.xlsx",
+      "sha256": "b93debd66c86e06127a291cad79a301aa48ddc849ac0ea44db77867ddc57457c",
+      "bytes": 32645
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/output/permian_report.html",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/output/permian_report.html",
+      "sha256": "5414ddeb558f32f5be9938b515d84e0e00de4ab1d9d13f9dc4cb0ad75c5fa1fa",
+      "bytes": 5022893
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/__init__.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/__init__.py",
+      "sha256": "995af209335ba37384ba675269c74308646689c857d437174b9aeadca8bda71f",
+      "bytes": 116
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/__main__.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/__main__.py",
+      "sha256": "cf7390a2508a0fcad4777a4a629fc5212ab655cb45845975995f835676a834e3",
+      "bytes": 29
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/backtest.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/backtest.py",
+      "sha256": "65e28a1e8d5bd5fa183a90235d207df87bfe99c1e6bf321439b41ecd56933ee8",
+      "bytes": 7995
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/backtest_page.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/backtest_page.py",
+      "sha256": "427c292f760ddab3f6d4a82d834d79eaa1264bc5bcd2191cacf6c40570bdff1d",
+      "bytes": 20515
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/cli.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/cli.py",
+      "sha256": "2d7fb2c779b666d1cbb1ce81739fa26905098a95f5e555185447eece8e8e8bb2",
+      "bytes": 1057
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/config.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/config.py",
+      "sha256": "4435e179252e97cd008487449cb8b2d9057e0cf1662d811ce0c2c1c27f5c09fd",
+      "bytes": 2067
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/forecast.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/forecast.py",
+      "sha256": "991e112d0e621952c05f7b20497ea7c44c0c9420b8bb03420f590fdb2bf73aef",
+      "bytes": 4059
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/history.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/history.py",
+      "sha256": "2afbb8b6368738d3e9894fac080b3d629df284f995f964693eeb97b95beaff4d",
+      "bytes": 1277
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/model.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/model.py",
+      "sha256": "0c7b10fce92e4883712054ed3513dc2e3c0fc05c17f0f6c4868ee14c8c815ab1",
+      "bytes": 14376
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/montecarlo.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/montecarlo.py",
+      "sha256": "0aea2e915a09b44e5102936dd552936894c6c7147686c35c60d2fc63538772c7",
+      "bytes": 4501
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/report.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/report.py",
+      "sha256": "5147a3655b8a79dc3bd65f7eaeff4e011809535eafb901bfd167ac293d65ce71",
+      "bytes": 25511
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/sources/__init__.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/sources/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/sources/eia.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/sources/eia.py",
+      "sha256": "183f0dcbdd12b23117701424f738dc7dc1b373aaa4faad564eb501bac6e62b27",
+      "bytes": 863
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/sources/ocd.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/sources/ocd.py",
+      "sha256": "f1bc1ff6c6b59b0f9ff24f452168778db3c93fc5ed769d49f47fa52c0cf93aed",
+      "bytes": 1959
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/sources/rrc.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/sources/rrc.py",
+      "sha256": "ee979b700b6d91b350b9bc02c6de7658eff57501914ba9fdb9fc47549240ef12",
+      "bytes": 1002
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/sources/weather.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/permian/sources/weather.py",
+      "sha256": "c46edc7f92674c7f715402f3de50acaee743241cd9ebfd920fbc47361e2b48f2",
+      "bytes": 2612
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/requirements.txt",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/requirements.txt",
+      "sha256": "7761da1451f1a236614ca55dfeaeac35c047bf99f545c412b67610edd2af87ca",
+      "bytes": 52
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/scripts/rrc_common.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/scripts/rrc_common.py",
+      "sha256": "6791ce3e85fa471691f39f51c6a96215adaaf197a19b95214ce2f522a69ce88e",
+      "bytes": 405
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/scripts/rrc_county.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/scripts/rrc_county.py",
+      "sha256": "45dd2a936b8a146a7239ab701c9273970379662f91cef583253148266ed354bc",
+      "bytes": 1222
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/scripts/rrc_lease_scan.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/scripts/rrc_lease_scan.py",
+      "sha256": "9ef0ed5cf2bbbd6695f201499cd9b2b978a4529d11e1ccbd2166587025574642",
+      "bytes": 2280
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/tests/test_model.py",
+      "destination_path": "pricing/demand/residential_and_commercial/source_model/permian_demand/tests/test_model.py",
+      "sha256": "197f5b08292638d95ec29c13b8e5fc85b95df25b359a5d063a8f2fd937f122ac",
+      "bytes": 2015
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/README.md",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/README.md",
+      "sha256": "503ff1a27f2c6e31d3cc03ee9ccaabe8abcccd7987e5464d708c5a69f773c2c0",
+      "bytes": 4462
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/midland_daily_weather.csv",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/data/midland_daily_weather.csv",
+      "sha256": "afef26448e803128525362fae4105b8c2525501ecd9fb30e40b5cbd4359da58b",
+      "bytes": 151450
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/nm_ocd_eddy_lea_monthly.csv",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/data/nm_ocd_eddy_lea_monthly.csv",
+      "sha256": "49cd7069920d56f234d38c77c39b97aea45227bd9438d87bb1d7ba913c70da43",
+      "bytes": 31119
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/pulls/dpr.xlsx",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/data/pulls/dpr.xlsx",
+      "sha256": "f075d96802c0a89186211929ef4db0cddf8dea8fd4722d401bc88e3587ec0c60",
+      "bytes": 156163
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/pulls/permian_gas_crosscheck.csv",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/data/pulls/permian_gas_crosscheck.csv",
+      "sha256": "9b6e83b42df2388025ec0d5edf5475525d8818072947dcc8675fd4ed4639ea08",
+      "bytes": 16251
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/rrc_processed/permian_gas_disposition_monthly.csv",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/data/rrc_processed/permian_gas_disposition_monthly.csv",
+      "sha256": "3ff59da7abd2fba0992fe23bef253a08207de317a655e35fa5fc8e12db5867e1",
+      "bytes": 22223
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/rrc_processed/permian_leases.csv",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/data/rrc_processed/permian_leases.csv",
+      "sha256": "63025a87b25c9ad29b525db9a91d60ca88c8158d32a020e555b4a59937945f72",
+      "bytes": 865361
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/rrc_processed/permian_prod_monthly.csv",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/data/rrc_processed/permian_prod_monthly.csv",
+      "sha256": "eb6d4bb634af01b599d53a8fe6749c55e95313f4cae69b22fc25eb9fea06436c",
+      "bytes": 20799
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/data/rrc_processed/scan.log",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/data/rrc_processed/scan.log",
+      "sha256": "065e8d1b58c5708897490712beef531d027d59b1b59f52b4806ea0737c86c0f0",
+      "bytes": 473
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/output/permian_backtest.html",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/output/permian_backtest.html",
+      "sha256": "4ef4045904d5305874110382073649883a065cc1d0b8f51d2cad96a187950741",
+      "bytes": 5040752
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/output/permian_backtest.xlsx",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/output/permian_backtest.xlsx",
+      "sha256": "6bf4fdc9caa79dbc8b1b6236482d19c1d5e067752225b51662b81481409d4c80",
+      "bytes": 71607
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/output/permian_demand_forecast.csv",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/output/permian_demand_forecast.csv",
+      "sha256": "22e0fb50f566c655ac90e436f8d8f6da6b4968e01e990c3083236b590567fdb9",
+      "bytes": 1917
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/output/permian_demand_forecast.xlsx",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/output/permian_demand_forecast.xlsx",
+      "sha256": "b93debd66c86e06127a291cad79a301aa48ddc849ac0ea44db77867ddc57457c",
+      "bytes": 32645
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/output/permian_report.html",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/output/permian_report.html",
+      "sha256": "5414ddeb558f32f5be9938b515d84e0e00de4ab1d9d13f9dc4cb0ad75c5fa1fa",
+      "bytes": 5022893
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/__init__.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/__init__.py",
+      "sha256": "995af209335ba37384ba675269c74308646689c857d437174b9aeadca8bda71f",
+      "bytes": 116
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/__main__.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/__main__.py",
+      "sha256": "cf7390a2508a0fcad4777a4a629fc5212ab655cb45845975995f835676a834e3",
+      "bytes": 29
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/backtest.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/backtest.py",
+      "sha256": "65e28a1e8d5bd5fa183a90235d207df87bfe99c1e6bf321439b41ecd56933ee8",
+      "bytes": 7995
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/backtest_page.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/backtest_page.py",
+      "sha256": "427c292f760ddab3f6d4a82d834d79eaa1264bc5bcd2191cacf6c40570bdff1d",
+      "bytes": 20515
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/cli.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/cli.py",
+      "sha256": "2d7fb2c779b666d1cbb1ce81739fa26905098a95f5e555185447eece8e8e8bb2",
+      "bytes": 1057
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/config.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/config.py",
+      "sha256": "4435e179252e97cd008487449cb8b2d9057e0cf1662d811ce0c2c1c27f5c09fd",
+      "bytes": 2067
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/forecast.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/forecast.py",
+      "sha256": "991e112d0e621952c05f7b20497ea7c44c0c9420b8bb03420f590fdb2bf73aef",
+      "bytes": 4059
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/history.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/history.py",
+      "sha256": "2afbb8b6368738d3e9894fac080b3d629df284f995f964693eeb97b95beaff4d",
+      "bytes": 1277
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/model.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/model.py",
+      "sha256": "0c7b10fce92e4883712054ed3513dc2e3c0fc05c17f0f6c4868ee14c8c815ab1",
+      "bytes": 14376
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/montecarlo.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/montecarlo.py",
+      "sha256": "0aea2e915a09b44e5102936dd552936894c6c7147686c35c60d2fc63538772c7",
+      "bytes": 4501
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/report.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/report.py",
+      "sha256": "5147a3655b8a79dc3bd65f7eaeff4e011809535eafb901bfd167ac293d65ce71",
+      "bytes": 25511
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/sources/__init__.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/sources/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/sources/eia.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/sources/eia.py",
+      "sha256": "183f0dcbdd12b23117701424f738dc7dc1b373aaa4faad564eb501bac6e62b27",
+      "bytes": 863
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/sources/ocd.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/sources/ocd.py",
+      "sha256": "f1bc1ff6c6b59b0f9ff24f452168778db3c93fc5ed769d49f47fa52c0cf93aed",
+      "bytes": 1959
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/sources/rrc.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/sources/rrc.py",
+      "sha256": "ee979b700b6d91b350b9bc02c6de7658eff57501914ba9fdb9fc47549240ef12",
+      "bytes": 1002
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/permian/sources/weather.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/permian/sources/weather.py",
+      "sha256": "c46edc7f92674c7f715402f3de50acaee743241cd9ebfd920fbc47361e2b48f2",
+      "bytes": 2612
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/requirements.txt",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/requirements.txt",
+      "sha256": "7761da1451f1a236614ca55dfeaeac35c047bf99f545c412b67610edd2af87ca",
+      "bytes": 52
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/scripts/rrc_common.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/scripts/rrc_common.py",
+      "sha256": "6791ce3e85fa471691f39f51c6a96215adaaf197a19b95214ce2f522a69ce88e",
+      "bytes": 405
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/scripts/rrc_county.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/scripts/rrc_county.py",
+      "sha256": "45dd2a936b8a146a7239ab701c9273970379662f91cef583253148266ed354bc",
+      "bytes": 1222
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/scripts/rrc_lease_scan.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/scripts/rrc_lease_scan.py",
+      "sha256": "9ef0ed5cf2bbbd6695f201499cd9b2b978a4529d11e1ccbd2166587025574642",
+      "bytes": 2280
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "permian_demand/tests/test_model.py",
+      "destination_path": "pricing/demand/industrial/source_model/permian_demand/tests/test_model.py",
+      "sha256": "197f5b08292638d95ec29c13b8e5fc85b95df25b359a5d063a8f2fd937f122ac",
+      "bytes": 2015
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/fetch_eia_permian.py",
+      "destination_path": "pricing/supply/mike/fetch_eia_permian.py",
+      "sha256": "b0d99c32ee6e38c615108af2f48032473ad25df7d96eb95e0428a396dc35bb59",
+      "bytes": 1582
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/eia_permian_steo.csv",
+      "destination_path": "pricing/supply/mike/data/eia_permian_steo.csv",
+      "sha256": "63d79fd86b9b647b8b943574970c90a5a1178380b56d9c2d8e19d1ac710dc061",
+      "bytes": 10604
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/waha_balance_model.py",
+      "destination_path": "pricing/net_exports/reference_capacity_balance/waha_balance_model.py",
+      "sha256": "11667626473024b5ef81ccaa0adc8d55c183a39feb19b6a8bf9bf63817ac07dd",
+      "bytes": 3450
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/eia_permian_steo.csv",
+      "destination_path": "pricing/net_exports/reference_capacity_balance/data/eia_permian_steo.csv",
+      "sha256": "63d79fd86b9b647b8b943574970c90a5a1178380b56d9c2d8e19d1ac710dc061",
+      "bytes": 10604
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/permian_takeaway_additions.csv",
+      "destination_path": "pricing/net_exports/reference_capacity_balance/data/permian_takeaway_additions.csv",
+      "sha256": "50a5e5063d4a427db751de6f5898e4ffc6708ec2241af709b5470f2f0ee17881",
+      "bytes": 538
+    },
+    {
+      "branch": "Mike",
+      "commit": "58194833f3054e323705413628069fa9df06a5dc",
+      "source_path": "gas-model/data/waha_oilpriceapi_2024_2026.csv",
+      "destination_path": "pricing/net_exports/reference_capacity_balance/data/waha_oilpriceapi_2024_2026.csv",
+      "sha256": "1ff10bd8b9a6ea3e8e2e1d0bc8286fab7ed774bced7cde32e73a83cd5dd747ae",
+      "bytes": 8154
+    }
+  ],
+  "omitted_generated_files": [
+    {
+      "branch": "Mike",
+      "source_path": "gas-model/__pycache__/build_natural_gas_merit_order.cpython-314.pyc",
+      "reason": "Generated Python bytecode; source .py retained."
+    },
+    {
+      "branch": "Mike",
+      "source_path": "gas-model/__pycache__/ercot_client.cpython-314.pyc",
+      "reason": "Generated Python bytecode; source .py retained."
+    },
+    {
+      "branch": "dev",
+      "source_path": "power/power/__pycache__/ercot_api.cpython-314.pyc",
+      "reason": "Generated Python bytecode; source .py retained."
+    },
+    {
+      "branch": "dev",
+      "source_path": "power/power/__pycache__/ercot_data.cpython-314.pyc",
+      "reason": "Generated Python bytecode; source .py retained."
+    },
+    {
+      "branch": "dev",
+      "source_path": "power/power/__pycache__/ercot_demand.cpython-314.pyc",
+      "reason": "Generated Python bytecode; source .py retained."
+    },
+    {
+      "branch": "dev",
+      "source_path": "power/power/__pycache__/ercot_dispatch.cpython-314.pyc",
+      "reason": "Generated Python bytecode; source .py retained."
+    },
+    {
+      "branch": "dev",
+      "source_path": "power/power/__pycache__/ercot_forecast.cpython-314.pyc",
+      "reason": "Generated Python bytecode; source .py retained."
+    },
+    {
+      "branch": "dev",
+      "source_path": "power/power/__pycache__/test_forecast.cpython-314.pyc",
+      "reason": "Generated Python bytecode; source .py retained."
+    }
+  ],
+  "derived_files": [
+    {
+      "path": "pricing/demand/residential_and_commercial/output/sector_forecast.csv",
+      "source": "Mike:permian_demand/output/permian_demand_forecast.csv",
+      "components": [
+        "Residential",
+        "Commercial"
+      ]
+    },
+    {
+      "path": "pricing/demand/industrial/output/sector_forecast.csv",
+      "source": "Mike:permian_demand/output/permian_demand_forecast.csv",
+      "components": [
+        "Industrial",
+        "Field Use"
+      ]
+    }
+  ]
+}

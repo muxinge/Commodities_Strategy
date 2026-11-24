@@ -1,0 +1,9 @@
+# statsmodels <0.15 is incompatible with pandas >=3 (deprecate_kwarg TypeError
+# from holtwinters at import). Both floors are required together.
+pandas>=2.2
+numpy>=1.26
+scipy>=1.11
+statsmodels>=0.15
+openpyxl>=3.1
+plotly>=5.18
+lxml>=5.0

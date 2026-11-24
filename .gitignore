@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Run-time fetch caches (never committed; see the data handling policy in
+# docs/superpowers/specs/2026-11-13-component-modernisation-design.md)
+.cache/
+
+# Generated component forecast output, assembled per run.
+runs/
+
+# Bloomberg terminal pulls. Licensed data: a manual drop, never committed.
+# See pricing/net-storage/PULL.md for what belongs here.
+data/
+
+# Scraped pipeline bulletin-board CSVs. Public, keyless and re-fetchable, so a
+# committed snapshot would only be a stale copy the staleness guard exists to
+# prevent. Re-fill it by running the net_exports tests without `-m "not network"`.
+data_cache/

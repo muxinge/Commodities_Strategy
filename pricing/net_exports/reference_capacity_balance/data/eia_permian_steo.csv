@@ -1,0 +1,211 @@
+period,series,value,unit
+2023-01,marketed_gas_bcfd,21.30884354,billion cubic feet per day
+2023-02,marketed_gas_bcfd,21.26837848,billion cubic feet per day
+2023-03,marketed_gas_bcfd,22.30759617,billion cubic feet per day
+2023-04,marketed_gas_bcfd,22.5110196,billion cubic feet per day
+2023-05,marketed_gas_bcfd,22.60566327,billion cubic feet per day
+2023-06,marketed_gas_bcfd,22.40258751,billion cubic feet per day
+2023-07,marketed_gas_bcfd,22.69977342,billion cubic feet per day
+2023-08,marketed_gas_bcfd,23.26273537,billion cubic feet per day
+2023-09,marketed_gas_bcfd,23.35192144,billion cubic feet per day
+2023-10,marketed_gas_bcfd,23.38802051,billion cubic feet per day
+2023-11,marketed_gas_bcfd,23.92712176,billion cubic feet per day
+2023-12,marketed_gas_bcfd,24.48093264,billion cubic feet per day
+2024-01,marketed_gas_bcfd,22.60070695,billion cubic feet per day
+2024-02,marketed_gas_bcfd,23.6885298,billion cubic feet per day
+2024-03,marketed_gas_bcfd,24.05583491,billion cubic feet per day
+2024-04,marketed_gas_bcfd,24.10951118,billion cubic feet per day
+2024-05,marketed_gas_bcfd,24.29318,billion cubic feet per day
+2024-06,marketed_gas_bcfd,24.97049957,billion cubic feet per day
+2024-07,marketed_gas_bcfd,25.29604376,billion cubic feet per day
+2024-08,marketed_gas_bcfd,25.74603458,billion cubic feet per day
+2024-09,marketed_gas_bcfd,25.70119624,billion cubic feet per day
+2024-10,marketed_gas_bcfd,26.28651631,billion cubic feet per day
+2024-11,marketed_gas_bcfd,26.12051318,billion cubic feet per day
+2024-12,marketed_gas_bcfd,26.52891686,billion cubic feet per day
+2025-01,marketed_gas_bcfd,25.8628571,billion cubic feet per day
+2025-02,marketed_gas_bcfd,26.24216551,billion cubic feet per day
+2025-03,marketed_gas_bcfd,26.90011915,billion cubic feet per day
+2025-04,marketed_gas_bcfd,26.86271651,billion cubic feet per day
+2025-05,marketed_gas_bcfd,26.87354047,billion cubic feet per day
+2025-06,marketed_gas_bcfd,27.44288166,billion cubic feet per day
+2025-07,marketed_gas_bcfd,28.10213521,billion cubic feet per day
+2025-08,marketed_gas_bcfd,28.369864,billion cubic feet per day
+2025-09,marketed_gas_bcfd,28.56749256,billion cubic feet per day
+2025-10,marketed_gas_bcfd,27.71589029,billion cubic feet per day
+2025-11,marketed_gas_bcfd,28.67203573,billion cubic feet per day
+2025-12,marketed_gas_bcfd,28.95910602,billion cubic feet per day
+2026-01,marketed_gas_bcfd,27.5530688,billion cubic feet per day
+2026-02,marketed_gas_bcfd,28.88916257,billion cubic feet per day
+2026-03,marketed_gas_bcfd,28.82263279,billion cubic feet per day
+2026-04,marketed_gas_bcfd,28.8747526,billion cubic feet per day
+2026-05,marketed_gas_bcfd,28.8487544,billion cubic feet per day
+2026-06,marketed_gas_bcfd,29.35056375,billion cubic feet per day
+2026-07,marketed_gas_bcfd,30.38478184,billion cubic feet per day
+2026-08,marketed_gas_bcfd,30.07051295,billion cubic feet per day
+2026-09,marketed_gas_bcfd,30.20514606,billion cubic feet per day
+2026-10,marketed_gas_bcfd,30.3323421,billion cubic feet per day
+2026-11,marketed_gas_bcfd,30.45355609,billion cubic feet per day
+2026-12,marketed_gas_bcfd,30.58209654,billion cubic feet per day
+2027-01,marketed_gas_bcfd,30.15172012,billion cubic feet per day
+2027-02,marketed_gas_bcfd,30.97206464,billion cubic feet per day
+2027-03,marketed_gas_bcfd,31.17923163,billion cubic feet per day
+2027-04,marketed_gas_bcfd,31.40202298,billion cubic feet per day
+2027-05,marketed_gas_bcfd,31.64563043,billion cubic feet per day
+2027-06,marketed_gas_bcfd,31.90672896,billion cubic feet per day
+2027-07,marketed_gas_bcfd,32.17844338,billion cubic feet per day
+2027-08,marketed_gas_bcfd,32.45100548,billion cubic feet per day
+2027-09,marketed_gas_bcfd,32.72272298,billion cubic feet per day
+2027-10,marketed_gas_bcfd,32.98902567,billion cubic feet per day
+2027-11,marketed_gas_bcfd,33.24473096,billion cubic feet per day
+2027-12,marketed_gas_bcfd,33.49180042,billion cubic feet per day
+2023-01,shale_gas_bcfd,15.912,billion cubic feet per day
+2023-02,shale_gas_bcfd,15.919,billion cubic feet per day
+2023-03,shale_gas_bcfd,16.743,billion cubic feet per day
+2023-04,shale_gas_bcfd,16.913,billion cubic feet per day
+2023-05,shale_gas_bcfd,16.921,billion cubic feet per day
+2023-06,shale_gas_bcfd,16.664,billion cubic feet per day
+2023-07,shale_gas_bcfd,16.956,billion cubic feet per day
+2023-08,shale_gas_bcfd,17.379,billion cubic feet per day
+2023-09,shale_gas_bcfd,17.535,billion cubic feet per day
+2023-10,shale_gas_bcfd,17.587,billion cubic feet per day
+2023-11,shale_gas_bcfd,17.948,billion cubic feet per day
+2023-12,shale_gas_bcfd,18.29,billion cubic feet per day
+2024-01,shale_gas_bcfd,17.495,billion cubic feet per day
+2024-02,shale_gas_bcfd,18.199,billion cubic feet per day
+2024-03,shale_gas_bcfd,18.602,billion cubic feet per day
+2024-04,shale_gas_bcfd,18.657,billion cubic feet per day
+2024-05,shale_gas_bcfd,18.626,billion cubic feet per day
+2024-06,shale_gas_bcfd,19.252,billion cubic feet per day
+2024-07,shale_gas_bcfd,19.523,billion cubic feet per day
+2024-08,shale_gas_bcfd,19.991,billion cubic feet per day
+2024-09,shale_gas_bcfd,20.021,billion cubic feet per day
+2024-10,shale_gas_bcfd,20.466,billion cubic feet per day
+2024-11,shale_gas_bcfd,20.352,billion cubic feet per day
+2024-12,shale_gas_bcfd,20.517,billion cubic feet per day
+2025-01,shale_gas_bcfd,19.955,billion cubic feet per day
+2025-02,shale_gas_bcfd,20.354,billion cubic feet per day
+2025-03,shale_gas_bcfd,20.863,billion cubic feet per day
+2025-04,shale_gas_bcfd,20.938,billion cubic feet per day
+2025-05,shale_gas_bcfd,21.479,billion cubic feet per day
+2025-06,shale_gas_bcfd,21.522,billion cubic feet per day
+2025-07,shale_gas_bcfd,22.094,billion cubic feet per day
+2025-08,shale_gas_bcfd,22.32,billion cubic feet per day
+2025-09,shale_gas_bcfd,22.387,billion cubic feet per day
+2025-10,shale_gas_bcfd,21.658,billion cubic feet per day
+2025-11,shale_gas_bcfd,22.352,billion cubic feet per day
+2025-12,shale_gas_bcfd,22.555,billion cubic feet per day
+2026-01,shale_gas_bcfd,21.529,billion cubic feet per day
+2026-02,shale_gas_bcfd,22.694,billion cubic feet per day
+2026-03,shale_gas_bcfd,22.861,billion cubic feet per day
+2026-04,shale_gas_bcfd,22.844,billion cubic feet per day
+2026-05,shale_gas_bcfd,23.27,billion cubic feet per day
+2026-06,shale_gas_bcfd,23.186,billion cubic feet per day
+2026-07,shale_gas_bcfd,23.259,billion cubic feet per day
+2026-08,shale_gas_bcfd,23.424,billion cubic feet per day
+2026-09,shale_gas_bcfd,23.453,billion cubic feet per day
+2023-01,crude_mbd,5.815424988,million barrels per day
+2023-02,crude_mbd,5.740466738,million barrels per day
+2023-03,crude_mbd,5.91175657,million barrels per day
+2023-04,crude_mbd,5.902201049,million barrels per day
+2023-05,crude_mbd,5.866164807,million barrels per day
+2023-06,crude_mbd,5.774968369,million barrels per day
+2023-07,crude_mbd,5.860538392,million barrels per day
+2023-08,crude_mbd,5.953673893,million barrels per day
+2023-09,crude_mbd,5.94152548,million barrels per day
+2023-10,crude_mbd,6.001252964,million barrels per day
+2023-11,crude_mbd,6.185478475,million barrels per day
+2023-12,crude_mbd,6.227236053,million barrels per day
+2024-01,crude_mbd,5.947219563,million barrels per day
+2024-02,crude_mbd,6.185450231,million barrels per day
+2024-03,crude_mbd,6.248209461,million barrels per day
+2024-04,crude_mbd,6.25104587,million barrels per day
+2024-05,crude_mbd,6.264991419,million barrels per day
+2024-06,crude_mbd,6.309804464,million barrels per day
+2024-07,crude_mbd,6.318353846,million barrels per day
+2024-08,crude_mbd,6.437808234,million barrels per day
+2024-09,crude_mbd,6.426571454,million barrels per day
+2024-10,crude_mbd,6.519148678,million barrels per day
+2024-11,crude_mbd,6.515899232,million barrels per day
+2024-12,crude_mbd,6.44867706,million barrels per day
+2025-01,crude_mbd,6.268010322,million barrels per day
+2025-02,crude_mbd,6.355718184,million barrels per day
+2025-03,crude_mbd,6.495880517,million barrels per day
+2025-04,crude_mbd,6.514975964,million barrels per day
+2025-05,crude_mbd,6.507001128,million barrels per day
+2025-06,crude_mbd,6.515082918,million barrels per day
+2025-07,crude_mbd,6.64553292,million barrels per day
+2025-08,crude_mbd,6.670399192,million barrels per day
+2025-09,crude_mbd,6.714931548,million barrels per day
+2025-10,crude_mbd,6.753668358,million barrels per day
+2025-11,crude_mbd,6.804949757,million barrels per day
+2025-12,crude_mbd,6.718458465,million barrels per day
+2026-01,crude_mbd,6.358995939,million barrels per day
+2026-02,crude_mbd,6.789539108,million barrels per day
+2026-03,crude_mbd,6.752112534,million barrels per day
+2026-04,crude_mbd,6.855125667,million barrels per day
+2026-05,crude_mbd,6.861959981,million barrels per day
+2026-06,crude_mbd,6.776585516,million barrels per day
+2026-07,crude_mbd,6.853305273,million barrels per day
+2026-08,crude_mbd,6.861519484,million barrels per day
+2026-09,crude_mbd,6.867267319,million barrels per day
+2026-10,crude_mbd,6.89141886,million barrels per day
+2026-11,crude_mbd,6.916292899,million barrels per day
+2026-12,crude_mbd,6.959489117,million barrels per day
+2027-01,crude_mbd,6.907335457,million barrels per day
+2027-02,crude_mbd,7.001095149,million barrels per day
+2027-03,crude_mbd,7.023778125,million barrels per day
+2027-04,crude_mbd,7.050015086,million barrels per day
+2027-05,crude_mbd,7.082662436,million barrels per day
+2027-06,crude_mbd,7.120407613,million barrels per day
+2027-07,crude_mbd,7.159847082,million barrels per day
+2027-08,crude_mbd,7.197191944,million barrels per day
+2027-09,crude_mbd,7.231976214,million barrels per day
+2027-10,crude_mbd,7.262859165,million barrels per day
+2027-11,crude_mbd,7.288076651,million barrels per day
+2027-12,crude_mbd,7.307971097,million barrels per day
+2023-01,rigs,354.5,
+2023-02,rigs,352.75,
+2023-03,rigs,349.4,
+2023-04,rigs,355.5,
+2023-05,rigs,349.25,
+2023-06,rigs,341.6,
+2023-07,rigs,334.5,
+2023-08,rigs,324.25,
+2023-09,rigs,318,
+2023-10,rigs,311.25,
+2023-11,rigs,310.5,
+2023-12,rigs,310.6,
+2024-01,rigs,309.25,
+2024-02,rigs,312.5,
+2024-03,rigs,315,
+2024-04,rigs,317,
+2024-05,rigs,312.8,
+2024-06,rigs,308,
+2024-07,rigs,304.75,
+2024-08,rigs,304.2,
+2024-09,rigs,306.25,
+2024-10,rigs,304,
+2024-11,rigs,303,
+2024-12,rigs,304,
+2025-01,rigs,302.6,
+2025-02,rigs,304,
+2025-03,rigs,300.5,
+2025-04,rigs,290.25,
+2025-05,rigs,282.2,
+2025-06,rigs,272.25,
+2025-07,rigs,263.25,
+2025-08,rigs,256,
+2025-09,rigs,253.75,
+2025-10,rigs,250.6,
+2025-11,rigs,252.25,
+2025-12,rigs,248.25,
+2026-01,rigs,244.2,
+2026-02,rigs,239.5,
+2026-03,rigs,241.5,
+2026-04,rigs,242,
+2026-05,rigs,246.8,
+2026-06,rigs,256.75,
+2026-07,rigs,258.8,
+2026-08,rigs,265.5,
+2026-09,rigs,268.75,

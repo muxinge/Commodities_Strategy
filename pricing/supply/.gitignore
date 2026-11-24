@@ -1,0 +1,33 @@
+# Python temporary files
+__pycache__/
+*.pyc
+
+# Virtual environments
+.venv/
+venv/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# macOS files
+.DS_Store
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Large raw datasets
+data/raw/
+*.parquet
+
+# Cached EIA STEO archive workbooks (fetched at run time; past releases are
+# immutable so they are cached rather than re-downloaded every run).
+.cache/
+
+# Temporary files
+*.tmp
+*.log
+
+# VS Code local settings
+.vscode/

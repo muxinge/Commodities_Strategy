@@ -1,0 +1,26 @@
+# One shared environment for the whole pricing project.
+#
+# The components used to carry a venv each, which was right while they were
+# separately pushable folders and wrong the moment one of them needed a
+# solver: installing AMPL and HiGHS five times over buys nothing. Component
+# requirements.txt files stay as the record of what each one needs; this is
+# what actually gets installed, at the repo root, and `.venv/` is gitignored.
+
+pandas>=2.2
+numpy>=1.26
+scipy>=1.11
+openpyxl>=3.1,<4
+python-calamine>=0.2      # reads the EIA weekly regional .xls
+matplotlib>=3.8           # charts
+pypdf>=5                  # RRC G-3 and the flaring summary tables
+requests>=2.31            # live tariff, notice and EBB fetches
+amplpy>=0.14              # the disposal LP, and the dual that is the price
+# The solver itself, which `amplpy` does NOT pull in. Without these a fresh
+# `pip install -r requirements.txt` gives the Python bindings and no solver,
+# and pricing/waha_netback/tests/test_solver.py -- the one artefact proving
+# this environment can return a dual -- fails. They are the same thing
+# `python -m amplpy.modules install highs` installs, named so the install is
+# reproducible from this file alone.
+ampl-module-base
+ampl-module-highs
+pytest>=8
