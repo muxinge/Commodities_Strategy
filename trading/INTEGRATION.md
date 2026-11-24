@@ -65,6 +65,54 @@ you only grep the removals:
 the file it named no longer carries one, so the name stopped describing its
 own contents and was changed rather than left stale.
 
+## DELETED: the risk model's second scoring of the same forecast
+
+The rule above was applied to the forecast and **not** to the validation of it,
+which was the mistake. `pricing/waha_netback` scores its own forecast over its
+whole published history and publishes the result in
+`runs/forecast/backtest.csv` and `runs/forecast/metrics.json`;
+`step08_validation.py` scored the same forecast a second time. That half is
+deleted.
+
+**Artefacts removed** (`output/validation/`): `pricing_comparison.csv`,
+`pricing_evaluation.csv`, `pricing_by_season.csv`, `signal_buckets.csv`.
+`step08.retire_deleted_artefacts()` unlinks all four on every run, the way
+`step03` already unlinks the deleted feature pipeline's two files, so a stale
+copy cannot sit in the folder being read as this run's working.
+
+**Functions removed:** `pricing_evaluation_rows`, `pricing_comparison`,
+`pricing_subgroups`, `signal_bucket_rows`, `root_mean_square`,
+`split_row_count`, `split_distinct_count`, `evidence_phrase`,
+`forecast_construction_lines`, `pricing_comparison_lines`,
+`split_coverage_lines`, `model_versus_baseline_lines`, `out_of_sample_lines` —
+and with them every `summary.txt` line that set a forecast RMSE against the
+no-change baseline.
+
+**Constant removed:** `MIN_OBSERVATIONS_FOR_CORRELATION` (was `10`). Its only
+reader was the signal-strength bucket table.
+
+**Three open defects die with the deleted code** rather than being fixed in
+place: `pricing_comparison.csv` carried the pricing model's own RMSE under the
+unqualified `SYNTHETIC_BANNER`; `summary.txt` printed four RMSEs *above* the
+block that said "read this before any RMSE below"; and a `summary_text`
+docstring said the file "distinguishes fitted model error" while the comparison
+it introduced wrote "Nothing here is fitted".
+
+**Kept, because the pricing model does not evaluate a trading policy:** the
+human decision ledger, the paper and shadow books, `portfolio_metrics`,
+`human_portfolio_metrics.csv`, `worst_five_human_trades.csv`, the
+cost-sensitivity sweep, and the threshold machinery. The chronological windows
+survive too, because the threshold sweep needs them; nothing is fitted in them
+and `chronological_splits` now says so. `threshold_lines` counts what tested the
+frozen policy in **trades placed**, not in forecasts evaluated — a forecast count
+measured the pricing model.
+
+**Where the forecast's accuracy is still referenced**, `step08.
+published_pricing_accuracy_lines()` reads the component's published figures
+through `trading/pricing_bridge.py` and prints them. It recomputes nothing, and
+`trading/tests/test_provenance_and_validation.py` recomputes every figure it
+prints from the bridge, so a drifting number fails.
+
 ## CONFLICT: four disagreements between the two models, pricing won every time
 
 1. **Which model forecasts.** The risk model fitted its own OLS on
@@ -211,27 +259,24 @@ short at the identical `forecast_spread = −0.1331` against market spreads of
 **+1.1822 to +2.3098**. The old model predicted a *change* anchored to the traded
 price (`|delta|` mean **0.2507**, max **0.4624**); this one substitutes an
 absolute level from a different series (`|delta|` mean **0.9522**, max
-**2.6155**). So the **4.2x** RMSE loss to no-change on the training window
-(**1.2173** vs **0.2913**, 324 rows) measures that series offset and **not the
-pricing model's forecast skill**. `step03` prints this, every forecast row
-carries a `cross_series_caveat`, and `summary.txt` states it immediately above
-the comparison. The arithmetic is unchanged; what changed is that it is now said
-out loud.
+**2.6155**). Differencing a level from one series against a price from another
+measures that offset and **not the pricing model's forecast skill**. `step03`
+prints this per run and every forecast row carries a `cross_series_caveat`. The
+arithmetic is unchanged; what changed is that it is now said out loud — and that
+this system no longer turns it into an RMSE and reports the RMSE as a forecast
+score (see DELETED: the risk model's second scoring of the forecast).
 
-**The systematic model has never been evaluated out of sample.** A forecast
-is only scoreable once its delivery month matures, and step08's chronological
-splits are cut on daily price dates, not on maturity. That puts **training at
-324 rows, validation at 9, and test at 0** forecasts evaluated — and those row
-counts overstate the evidence badly, because the pricing model publishes one
-constant per delivery month: the 324 training rows hold **4 distinct forecast
-values** and the 9 validation rows hold **2**. The validation threshold sweep
-(`0.5`, `1.0`, `1.5`) returned **0 trades at every threshold**; the active
-threshold of `1.0` survived that sweep by default, not by any measured result.
-Recutting the splits is separate work and is **not done here** — and it would not
-help: with 4 distinct forecast values, every priceable month expiring in 2024 and
-all 166 signals falling between 2023-01-02 and 2024-10-28, no cut of this data
-produces an out-of-sample evaluation. The blocker is coverage, not split
-geometry.
+**The trading policy has never been tested, and that is a trading-policy
+statement, not a forecast one.** The validation threshold sweep (`0.5`, `1.0`,
+`1.5`) returned **0 trades at every threshold**, so the active threshold of `1.0`
+survived that sweep by default and not by any measured result; the frozen policy
+then placed **0 trades** in the test window, because all **166** signals fall
+between **2023-01-02** and **2024-10-28**, before that window opens.
+`summary.txt` says both in those words. How accurate the forecast is, over how
+many months, and against what, is the pricing component's own published result,
+which `summary.txt` now quotes rather than recomputing: level RMSE
+**$1.37136/MMBtu**, MAE **$1.09144**, max|e| **$2.92569** over **39 months**, and
+adjacent-month spread RMSE **$1.25014** over **38 pairs**.
 
 **`DATA_MODE` is still `"synthetic"`.** Nothing in this repository has traded
 real money, and the price table every run reads from is fabricated practice
@@ -275,10 +320,29 @@ would find them first. `sys.path.insert(0, "<repo>/trading")` is the entry you
 have to add in order to import `pricing_bridge`, and adding it made
 `from src import step00_settings` resolve to `trading/src` — which returns the
 pre-integration toy constants: `PER_TRADE_LOSS_BUDGET_USD = 2000.0`,
-`ROUND_TRIP_COST_USD_PER_MMBTU = 0.04`, and both removed limits. On a $10M book
-that sizes about 66 units instead of 13, a 5x over-size, from the most natural
-import line in the repo. Two agents on this integration computed wrong numbers
-that way.
+`ROUND_TRIP_COST_USD_PER_MMBTU = 0.04`, and both removed limits. Two agents on
+this integration computed wrong numbers from exactly that import line.
+
+**Which way that error runs, because this note had it backwards.** An earlier
+version of this paragraph attributed an over-size of roughly five times, and a
+size of about 66 units, to importing the stale $2,000 budget. It cannot do that.
+`maximum_units` divides a dollar budget by a loss per unit, so a *smaller* budget
+sizes *fewer* units:
+`maximum_units(2000, 7,592.61) = 0` against this run's measured per-unit stress
+loss — risk refuses the trade outright — and 1 unit against the pre-integration
+fictional stress table's own figure. The over-size comes from mixing a **live
+dollar budget with a stale per-unit figure**, and the two figures that produce the
+numbers quoted are not stress losses at all:
+
+- `maximum_units(100,000, 1,500) = 66`, where `1,500` is `MARGIN_PER_SPREAD_USD`,
+  the assumed initial margin per spread unit;
+- `maximum_units(100,000, 1,600) = 62`, where `1,600` is what the supplied
+  fictional stress table and the archived `$0.04` round trip actually produce per
+  unit.
+
+`trading/tests/test_settings.py::test_a_smaller_budget_cannot_size_more_units`
+recomputes all four of those numbers, including the `1,600`, from the archived
+settings and the supplied stress table.
 
 Both copies are **moved, not deleted** — `git mv` to `trading/_archive/src` and
 `trading/_archive/src_manual_backup`. Nothing is lost, the move is reversible,

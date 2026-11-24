@@ -10,6 +10,7 @@ that fails if a stale copy ever becomes importable as `src` again.
 """
 
 import inspect
+import re
 import subprocess
 import sys
 import textwrap
@@ -28,13 +29,73 @@ from src import step01_helpers as H  # noqa: E402
 from src import step05_risk_model as step05  # noqa: E402
 
 
+def _archived_round_trip_cost_usd_per_mmbtu() -> float:
+    """Read the toy round-trip cost out of the ARCHIVED settings, never typed here."""
+    source = (REPO_ROOT / "trading" / "_archive" / "src" / "step00_settings.py").read_text(
+        encoding="utf-8")
+    match = re.search(r"^ROUND_TRIP_COST_USD_PER_MMBTU\s*=\s*([0-9.]+)", source, re.MULTILINE)
+    assert match, "the archived copy no longer declares the toy round-trip cost"
+    return float(match.group(1))
+
+
+def pre_integration_loss_per_unit_usd() -> float:
+    """Return the worst stress loss per spread unit from the PRE-INTEGRATION inputs.
+
+    That is the supplied fictional stress table together with the toy $0.04
+    round-trip cost the archived settings carry -- not this run's measured error.
+    Both directions are tried, because a one-sided table is inert for one of them.
+    """
+    rows = H.read_csv(PACKAGE_ROOT / "data" / "synthetic" / "stress_scenarios.csv")
+    cost_usd_per_mmbtu = _archived_round_trip_cost_usd_per_mmbtu()
+    losses = []
+    for row in rows.to_dict("records"):
+        for direction in (-1, 1):
+            losses.append(H.stress_loss_per_unit_usd(
+                direction, float(row["near_month_shock_usd_per_mmbtu"]),
+                float(row["far_month_shock_usd_per_mmbtu"]),
+                cost_usd_per_mmbtu * float(row["exit_cost_multiplier"]),
+                S.CONTRACT_MULTIPLIER_MMBTU))
+    return max(losses)
+
+
+def test_a_smaller_budget_cannot_size_more_units():
+    """THE ARITHMETIC THE FOOTGUN'S DESCRIPTION GOT BACKWARDS, pinned.
+
+    This test file and trading/INTEGRATION.md both attributed "sizes about 66
+    units" to importing the stale $2,000 per-trade budget. That is impossible:
+    `maximum_units` divides a budget by a loss per unit, so a SMALLER budget sizes
+    FEWER units. Against this run's measured $7,592.61 per unit the stale $2,000
+    sizes 0 -- risk refuses the trade outright -- and against the pre-integration
+    fictional table's own per-unit loss it sizes 1.
+
+    Where 66 actually comes from is a LIVE dollar budget over a STALE per-unit
+    figure: 100,000 / 1,500, and 1,500 is MARGIN_PER_SPREAD_USD, an assumed initial
+    margin, NOT a stress loss. The pre-integration stress table's own figure is
+    1,600 per unit, which sizes 62. Every number below is recomputed.
+    """
+    measured = 7592.606884859202
+    assert H.maximum_units(2000.0, measured) == 0
+    assert H.maximum_units(2000.0, pre_integration_loss_per_unit_usd()) == 1
+    # Monotonic in the budget, which is the whole point.
+    assert H.maximum_units(100_000.0, measured) < H.maximum_units(1_000_000.0, measured)
+    # The two numbers that do produce 66 and 62, neither of them a measured stress loss.
+    assert S.MARGIN_PER_SPREAD_USD == 1500.0
+    assert H.maximum_units(100_000.0, S.MARGIN_PER_SPREAD_USD) == 66
+    assert pre_integration_loss_per_unit_usd() == pytest.approx(1600.0)
+    assert H.maximum_units(100_000.0, pre_integration_loss_per_unit_usd()) == 62
+
+
 def test_prepending_trading_to_sys_path_cannot_shadow_the_live_package():
     """THE FOOTGUN THIS CLOSES. `sys.path.insert(0, "<repo>/trading")` is the entry
     you must add to import pricing_bridge, and trading/ used to hold a stale `src`
     package. That made `from src import step00_settings` resolve to the stale copy
-    and return the pre-integration toy constants -- a $2,000 per-trade budget
-    instead of $100,000, which sizes ~66 units instead of 13 on a $10M book. Two
-    agents on this work computed wrong numbers from exactly this import line.
+    and return the pre-integration toy constants -- a $2,000 per-trade budget, a
+    $0.04 round trip and both removed limits. Two agents on this work computed wrong
+    numbers from exactly this import line.
+
+    WHICH WAY THE ERROR RUNS. The stale $2,000 budget cannot over-size anything:
+    see test_a_smaller_budget_cannot_size_more_units, which pins the arithmetic
+    this docstring used to state backwards.
 
     The check is run in a subprocess so the import order is the real one rather
     than whatever this test session has already cached in sys.modules.

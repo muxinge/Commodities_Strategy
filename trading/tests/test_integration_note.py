@@ -166,3 +166,47 @@ def test_the_notes_ledger_figures_match_the_run():
     candidates = int(signals["candidate"].sum())
     assert f"{candidates} candidates" in text, f"{candidates} candidates"
     assert f"{len(signals)}" in text
+
+
+# ---- The stale-package footgun: the note stated its arithmetic backwards ----
+def test_the_note_states_the_footguns_arithmetic_correctly():
+    """The note said importing the stale $2,000 budget "sizes about 66 units
+    instead of 13, a 5x over-size". A smaller budget sizes FEWER units, so that
+    cannot happen in either direction: against the measured $7,592.61 per unit the
+    stale budget sizes 0 and risk refuses the trade. 66 is a LIVE budget over a
+    STALE per-unit figure, and the figure is MARGIN_PER_SPREAD_USD -- an assumed
+    initial margin, not a stress loss. Every figure is recomputed here."""
+    text = _note()
+    measured = _sizing()["loss_per_unit"]
+    assert H.maximum_units(2000.0, measured) == 0
+    assert f"maximum_units(2000, {measured:,.2f}) = {H.maximum_units(2000.0, measured)}" in text
+    for budget, per_unit in ((100_000.0, 1500.0), (100_000.0, 1600.0)):
+        claim = (f"maximum_units({budget:,.0f}, {per_unit:,.0f}) = "
+                 f"{H.maximum_units(budget, per_unit)}")
+        assert claim.replace(",", "") in text.replace(",", ""), claim
+    assert "sizes about 66 units instead of 13" not in text
+    assert "a 5x over-size" not in text
+    assert "MARGIN_PER_SPREAD_USD" in text
+
+
+def test_the_note_does_not_claim_this_system_scores_the_forecast():
+    """The out-of-sample paragraph quoted 324/9/0 evaluated forecast rows, their
+    distinct-value counts and a training RMSE of 1.2173 against 0.2913. All of it
+    came from step08's forecast scoring, which is deleted, so none of it can be
+    recomputed at HEAD. What replaces it is the component's own published error,
+    read from the bridge here."""
+    text = _note()
+    for gone in ("324", "1.2173", "0.2913", "4.2x", "distinct forecast values",
+                 "validation at 9", "lower RMSE"):
+        assert gone not in text, gone
+    stats = bridge.measured_error_stats(S.PRICING_FORECAST_MODEL)
+    for key in ("level_rmse_usd_per_mmbtu", "level_mae_usd_per_mmbtu",
+                "level_max_abs_usd_per_mmbtu", "spread_rmse_usd_per_mmbtu"):
+        assert f"{stats[key]:,.5f}" in text, key
+    assert f"{stats['n_months']} months" in text
+    assert f"{stats['n_adjacent_pairs']} pairs" in text
+    # and the deletion itself has to be on the record, with its artefacts named
+    for retired in ("pricing_comparison.csv", "pricing_evaluation.csv",
+                    "pricing_by_season.csv", "signal_buckets.csv",
+                    "MIN_OBSERVATIONS_FOR_CORRELATION"):
+        assert retired in text, retired
