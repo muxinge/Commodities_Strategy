@@ -48,9 +48,11 @@ pricing/net_exports/reference_capacity_balance/output/
 # pricing/tests/test_balance_history.py, which explains why regenerating it alone would
 # double-count.
 
-# ---- Archive extractions whose .zip is committed beside them ----
-pricing/demand/power/downloads/x860/
-pricing/demand/power/downloads/x923/
+# NOTE: pricing/demand/power/downloads/{x860,x923}/ are NOT ignored, although the
+# .zip archives they came from are committed beside them. fetch_eia_bulk.py can
+# re-extract them, but pricing/demand/power's tests read the extracted workbooks
+# directly without running the extractor, so a clone that lacked them failed at
+# collection. Verified from a fresh clone before and after.
 
 # ---- A 175 MB cache of scraped notice bodies, keyless and re-fetchable ----
 # Rebuild: run pricing/net_exports tests without -m "not network".
