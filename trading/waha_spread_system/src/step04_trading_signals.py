@@ -324,6 +324,7 @@ def _make_signal(state: dict, near_forecast: pd.Series, far_forecast: pd.Series)
               "near_pricing_period": published["near_pricing_period"],
               "far_pricing_period": published["far_pricing_period"],
               "pricing_model": published["pricing_model"],
+              "pricing_kind": published["pricing_kind"],
               "pricing_issued_at": published["pricing_issued_at"],
               "pricing_source_vintage": published["pricing_source_vintage"],
               "forecast_source": published["forecast_source"],
@@ -411,13 +412,21 @@ def main(state: dict | None = None) -> dict:
     candidate_count = int(signals["candidate"].sum()) if not signals.empty else 0
     print(f"Trading: {len(signals)} observed pair signals; {candidate_count} pass mechanical filters.")
     if not signals.empty:
-        envelope_rmse = signals["spread_rmse_usd_per_mmbtu"].max()
+        # The scale differs by kind, so the sentence is read off the row, not assumed:
+        # a forward fan gives an envelope that understates the error, a nowcast gives
+        # the model's measured spread error, which does not.
+        scale_rmse = signals["spread_rmse_usd_per_mmbtu"].max()
         backtest_rmse = signals["model_backtest_rmse_usd_per_mmbtu"].max()
-        print(f"The error scale is {S.PRICING_FORECAST_MODEL}'s "
-              f"{int(signals['n_spread_error_observations'].max())}-scenario envelope, at most "
-              f"{envelope_rmse:.4f} USD/MMBtu, against that model's own published backtest RMSE "
-              f"of {backtest_rmse:.4f}: the envelope UNDERSTATES the error, so every score is "
-              "too large in magnitude. Unknown liquidity blocks entry by default.")
+        bases = sorted(signals["spread_rmse_basis"].unique())
+        print(f"The error scale is {'; '.join(bases)}, at most {scale_rmse:.4f} USD/MMBtu, "
+              f"against {S.PRICING_FORECAST_MODEL}'s own published out-of-sample LEVEL RMSE "
+              f"of {backtest_rmse:.4f}.")
+        if any("envelope" in basis for basis in bases):
+            print("A scenario envelope carries no part of the model's own mean error, so it "
+                  "UNDERSTATES the error and those scores are too large in magnitude.")
+        print(f"Pricing kinds in play: {', '.join(sorted(signals['pricing_kind'].unique()))}. "
+              "A nowcast knows its own month's realised balance. Unknown liquidity blocks "
+              "entry by default.")
     print("Risk will now set permissible quantities; every draft still needs an analyst thesis and a human decision.")
     return state
 

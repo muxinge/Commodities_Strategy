@@ -114,17 +114,17 @@ def forecast_and_cost_sections(signal: dict) -> list[str]:
             f"**projected spread change:** {number(signal['projected_change_usd_per_mmbtu'])} USD/MMBtu.", "",
             f"**Signal score:** {number(signal['signal_score'], 2)}. This is a scaled projected price change, not a probability or a valuation gap.", "",
             "## 4. Uncertainty and data quality", "",
-            f"**Forecast spread envelope:** {number(signal.get('spread_rmse_usd_per_mmbtu'))} USD/MMBtu "
-            f"across {number(signal.get('n_spread_error_observations'), 0)} published "
-            f"{signal.get('pricing_model', 'pricing')} scenarios. This is the scenario "
-            "dispersion around base, NOT a measured forecast error, and it is the "
-            "denominator of the signal score above.", "",
-            f"**That model's own published out-of-sample error:** RMSE "
+            f"**Spread uncertainty used:** {number(signal.get('spread_rmse_usd_per_mmbtu'))} "
+            f"USD/MMBtu, from {signal.get('spread_rmse_basis', 'see signals.csv')}. This is "
+            "the denominator of the signal score above.", "",
+            f"**{signal.get('pricing_model', 'The pricing model')}'s own published "
+            f"out-of-sample LEVEL error:** RMSE "
             f"{number(signal.get('model_backtest_rmse_usd_per_mmbtu'))} / MAE "
             f"{number(signal.get('model_backtest_mae_usd_per_mmbtu'))} USD/MMBtu over "
-            f"{number(signal.get('n_backtest_months'), 0)} months. It is LARGER than the "
-            "envelope, so the score above overstates the strength of this signal.", "",
-            f"**Forecast provenance:** {signal.get('forecast_source', 'See signals.csv')}.", "",
+            f"{number(signal.get('n_backtest_months'), 0)} months.", "",
+            f"**Read this before trusting the score.** {signal.get('uncertainty_caveat', '')}", "",
+            f"**Forecast provenance:** {signal.get('forecast_source', 'See signals.csv')}. "
+            f"Kind: {signal.get('pricing_kind', 'see signals.csv')}.", "",
             f"**Data/filter notes:** {signal.get('filter_reasons', 'See signals.csv')}. "
             f"**Liquidity:** {signal.get('liquidity_status', 'See individual filter fields')}.", "",
             "## 5. Costs", "",
@@ -209,13 +209,24 @@ def main(state: dict | None = None) -> dict:
     if state is None or "risk_summary" not in state:
         from src.step05_risk_model import main as risk_main
         state = risk_main(state)
+    # Clear the previous run's cards first. A card is a dated draft a human reads and
+    # signs; one left behind from an earlier run states that run's forecast, its
+    # uncertainty and its risk as if they were current, for a pair that may no longer
+    # be a candidate at all. The index below is the list of cards that exist.
+    folder = S.OUTPUT_DIR / "recommendations"
+    folder.mkdir(parents=True, exist_ok=True)
+    stale_cards = sorted(folder.glob("rec_*.md"))
+    for card in stale_cards:
+        card.unlink()
     rows = []
     for signal in state["signals"].to_dict("records"):
         if bool(signal.get("candidate", False)):
             rows.append(write_recommendation(signal, state))
     state["recommendation_index"] = pd.DataFrame(rows)
-    H.save_csv(state["recommendation_index"], S.OUTPUT_DIR / "recommendations" / "recommendation_index.csv", state["mode"])
-    print(f"Recommendations: {len(rows)} dated drafts written; human approval is still required.")
+    H.save_csv(state["recommendation_index"], folder / "recommendation_index.csv", state["mode"])
+    print(f"Recommendations: {len(rows)} dated drafts written; human approval is still required. "
+          f"{len(stale_cards)} card(s) from an earlier run were removed first, so every card "
+          "in the folder states this run's forecast, uncertainty and risk.")
     return state
 
 

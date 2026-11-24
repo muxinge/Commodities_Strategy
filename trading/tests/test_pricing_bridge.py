@@ -28,8 +28,11 @@ from pricing import contract  # noqa: E402
 
 import pricing_bridge  # noqa: E402
 from pricing_bridge import (PricingCoverageError, backtest_metrics,  # noqa: E402
-                            forecast_source_label, load_pricing_forecast,
-                            pricing_periods, spread_forecast,
+                            basis_level, forecast_source_label,
+                            load_pricing_forecast, load_pricing_nowcast,
+                            measured_error_stats, nowcast_from_compare,
+                            nowcast_periods, pricing_periods, spread_forecast,
+                            stress_scenarios_from_measured_error,
                             stress_scenarios_from_pricing)
 
 from src import step00_settings as S  # noqa: E402
@@ -170,11 +173,86 @@ def test_the_provenance_is_neither_synthetic_nor_a_real_vendor():
 
 
 def test_the_bridge_refuses_a_delivery_month_the_pricing_model_never_published():
-    """The pricing horizon stops at 2027-05. A June contract has no forecast and
-    must raise, not silently borrow the nearest month."""
+    """The forward fan stops at 2027-05 and the nowcast history at 2025-04. A month
+    in neither has no forecast and must raise, not silently borrow another month."""
     assert "2027-06" not in pricing_periods("waha_netback")
+    assert "2027-06" not in nowcast_periods("waha_netback")
     with pytest.raises(PricingCoverageError):
         spread_forecast("2027-06", "2027-07", "waha_netback")
+
+
+def test_no_number_is_substituted_across_years():
+    """RULING 2. The forward fan and the traded contracts do not intersect at all,
+    and an earlier version matched 2024-12 to 2026-12 as a 'calendar-month
+    stand-in'. That is a label collision, not a forecast. A month resolves only to
+    ITSELF, and 2025-12 -- in neither the fan nor the history -- resolves to nothing."""
+    import pricing_bridge as bridge_module
+    traded = ["2024-06", "2024-07", "2024-12", "2025-01",
+              "2025-06", "2025-07", "2025-12", "2026-01"]
+    assert set(traded).isdisjoint(pricing_periods("waha_netback"))
+    for month in traded:
+        if not bridge_module.has_coverage(month, "waha_netback"):
+            continue
+        period, _, _ = bridge_module.resolve_delivery_month(month, "waha_netback")
+        assert period == month, f"{month} was resolved to {period}"
+    assert not bridge_module.has_coverage("2025-12", "waha_netback")
+    assert not bridge_module.has_coverage("2026-01", "waha_netback")
+
+
+def test_four_of_the_eight_traded_contracts_get_a_real_forecast():
+    """The nowcast history genuinely overlaps 2024-06, 2024-07, 2024-12 and 2025-01,
+    which is both declared candidate pairs. The other four get nothing."""
+    import pricing_bridge as bridge_module
+    covered = [month for month in ("2024-06", "2024-07", "2024-12", "2025-01",
+                                   "2025-06", "2025-07", "2025-12", "2026-01")
+               if bridge_module.has_coverage(month, "waha_netback")]
+    assert covered == ["2024-06", "2024-07", "2024-12", "2025-01"]
+
+
+def test_a_historical_month_is_a_nowcast_and_says_so():
+    """It is priced from its own month's realised quantities and realised Gulf
+    Coast settle, so it is optimistic relative to a real forecast."""
+    import pricing_bridge as bridge_module
+    level, match, kind = basis_level("2024-12", "waha_netback")
+    assert kind == bridge_module.NOWCAST
+    assert "realised" in match
+    assert np.isfinite(level)
+    forecast = spread_forecast("2024-12", "2025-01", "waha_netback")
+    assert forecast["pricing_kind"] == bridge_module.NOWCAST
+    assert "NOWCAST" in forecast["uncertainty_caveat"].upper()
+    assert "nowcast" in forecast["forecast_source"]
+
+
+def test_the_nowcast_basis_is_the_outright_less_henry_hub():
+    """The WAH contract settles on Waha minus Henry Hub, so the nowcast outright has
+    to have the same hub subtracted that the pricing side subtracts."""
+    frame = load_pricing_nowcast("waha_netback").set_index("delivery_month")
+    row = frame.loc["2024-12"]
+    assert row["basis_usd_per_mmbtu"] == pytest.approx(
+        row["outright_usd_per_mmbtu"] - row["henry_hub_usd_per_mmbtu"])
+    assert row["henry_hub_usd_per_mmbtu"] > 0
+
+
+def test_the_published_nowcast_history_matches_the_live_compare_function():
+    """RULING 2 names compare.netback_history(). The bridge reads backtest.csv,
+    which is that function's published output, because the live one refits a spread
+    and re-solves an LP per month and is far too slow for a pipeline run. If the
+    two ever disagree, backtest.csv is stale and this test is the only thing that
+    would notice."""
+    months = ["2024-06", "2024-07", "2024-12", "2025-01"]
+    live = nowcast_from_compare(months, "waha_netback").set_index("month")
+    published = load_pricing_nowcast("waha_netback").set_index("delivery_month")
+    assert list(live.index) == months
+    for month in months:
+        assert published.at[month, "outright_usd_per_mmbtu"] == pytest.approx(
+            float(live.at[month, "predicted"]))
+
+
+def test_a_forward_month_cannot_be_spread_against_a_nowcast_month():
+    """One is a scenario of the future, the other a reconstruction of the past.
+    Their difference is not a forecast of anything."""
+    with pytest.raises(PricingCoverageError):
+        spread_forecast("2026-12", "2025-01", "waha_netback")
 
 
 def test_the_spread_forecast_is_the_two_published_basis_levels():
@@ -189,9 +267,111 @@ def test_the_spread_forecast_is_the_two_published_basis_levels():
         published.at[("2026-12", "base"), "basis_usd_per_mmbtu"])
 
 
-def test_the_spread_rmse_is_the_nine_scenario_envelope():
-    """spread_rmse_usd_per_mmbtu no longer comes from matured errors. It is the
-    root-mean-square deviation of the nine published scenario spreads from base."""
+def test_the_measured_error_stats_reproduce_the_components_own_metrics():
+    """Derived from the published nowcast history, never typed. The level figures
+    must reproduce metrics.json exactly, or the bridge is reading a different file
+    from the one the component scored itself on."""
+    stats = measured_error_stats("waha_netback")
+    published = backtest_metrics("waha_netback")
+    assert stats["n_months"] == published["n"]
+    assert stats["level_rmse_usd_per_mmbtu"] == pytest.approx(published["rmse"])
+    assert stats["level_mae_usd_per_mmbtu"] == pytest.approx(published["mae"])
+    assert stats["level_max_abs_usd_per_mmbtu"] == pytest.approx(published["max_abs"])
+    # The SPREAD error is the one a calendar spread runs, and it barely cancels:
+    # successive monthly errors are only weakly correlated.
+    assert stats["n_adjacent_pairs"] == stats["n_months"] - 1
+    assert stats["spread_rmse_usd_per_mmbtu"] > 0.5 * stats["level_rmse_usd_per_mmbtu"]
+
+
+def test_the_stress_set_is_adverse_and_two_sided():
+    """RULING 1. The forecast fan made a useless stress set: 5 of its 9 scenarios
+    are exactly zero in every month and the other 4 are one-sided negative, so a
+    short calendar spread gained in all of them. A stress set must hurt a position
+    in EITHER direction."""
+    rows = stress_scenarios_from_measured_error("waha_netback")
+    spread_shocks = (rows["near_month_shock_usd_per_mmbtu"]
+                     - rows["far_month_shock_usd_per_mmbtu"])
+    assert spread_shocks.max() > 0, "nothing in the set widens the spread"
+    assert spread_shocks.min() < 0, "nothing in the set narrows the spread"
+    # legs moving together, which cancels price on a spread and leaves the cost
+    together = rows[(rows["near_month_shock_usd_per_mmbtu"] != 0)
+                    & (rows["near_month_shock_usd_per_mmbtu"]
+                       == rows["far_month_shock_usd_per_mmbtu"])]
+    assert not together.empty
+    # legs moving oppositely, which is where a calendar spread loses money
+    opposite = rows[(rows["near_month_shock_usd_per_mmbtu"]
+                     * rows["far_month_shock_usd_per_mmbtu"]) < 0]
+    assert not opposite.empty
+    # and one leg alone
+    alone = rows[(rows["near_month_shock_usd_per_mmbtu"] == 0)
+                 ^ (rows["far_month_shock_usd_per_mmbtu"] == 0)]
+    assert not alone.empty
+
+
+def test_the_stress_set_is_not_the_fan():
+    """The two must be different objects, or RULING 1 has been undone. Measured on
+    the fan: at most 4 of 9 rows carry any shock at all and none widens the spread."""
+    measured = stress_scenarios_from_measured_error("waha_netback")
+    fan = stress_scenarios_from_pricing("2026-12", "2027-01", "waha_netback")
+    fan_spread = (fan["near_month_shock_usd_per_mmbtu"]
+                  - fan["far_month_shock_usd_per_mmbtu"])
+    assert fan_spread.max() <= 0, "the fan is no longer one-sided; re-read RULING 1"
+    assert int((fan[["near_month_shock_usd_per_mmbtu",
+                     "far_month_shock_usd_per_mmbtu"]].abs().sum(axis=1) == 0).sum()) >= 5
+    measured_spread = (measured["near_month_shock_usd_per_mmbtu"]
+                       - measured["far_month_shock_usd_per_mmbtu"])
+    assert measured_spread.abs().max() > fan_spread.abs().max()
+
+
+def test_the_stress_shocks_are_the_measured_error_not_a_chosen_number():
+    """Derived: recompute the magnitudes straight off the published history."""
+    stats = measured_error_stats("waha_netback")
+    rows = stress_scenarios_from_measured_error("waha_netback").set_index("scenario_name")
+    assert rows.at["base", "near_month_shock_usd_per_mmbtu"] == pytest.approx(0.0)
+    assert rows.at["base", "far_month_shock_usd_per_mmbtu"] == pytest.approx(0.0)
+    assert rows.at["near_month_weaker_1rmse", "near_month_shock_usd_per_mmbtu"] == pytest.approx(
+        -stats["level_rmse_usd_per_mmbtu"])
+    assert rows.at["parallel_weaker_max_error", "far_month_shock_usd_per_mmbtu"] == pytest.approx(
+        -stats["level_max_abs_usd_per_mmbtu"])
+    widest = (rows.at["spread_widens_max_error", "near_month_shock_usd_per_mmbtu"]
+              - rows.at["spread_widens_max_error", "far_month_shock_usd_per_mmbtu"])
+    assert widest == pytest.approx(stats["spread_max_abs_usd_per_mmbtu"])
+    assert rows["basis_for_numbers"].str.contains("measured").any()
+    assert rows["basis_for_numbers"].str.contains("backtest.csv").all()
+
+
+def test_the_liquidation_cost_stress_survives_and_is_labelled_an_assumption():
+    """The pricing model says nothing about liquidation cost, so losing the whole
+    dimension was a real loss. It is back, it is adverse, and its row says it is
+    an assumption rather than a measurement."""
+    rows = stress_scenarios_from_measured_error("waha_netback").set_index("scenario_name")
+    row = rows.loc["difficult_liquidation"]
+    assert row["exit_cost_multiplier"] == 3.0
+    assert rows["exit_cost_multiplier"].max() == 3.0
+    assert "ASSUMPTION" in row["basis_for_numbers"]
+    # adverse, not just expensive: the price leg moves against a long spread too
+    assert row["near_month_shock_usd_per_mmbtu"] < 0 < row["far_month_shock_usd_per_mmbtu"]
+
+
+def test_the_stress_set_keeps_the_schema_the_risk_model_validates():
+    rows = stress_scenarios_from_measured_error("waha_netback")
+    import pricing_bridge as bridge_module
+    assert list(rows.columns) == list(bridge_module.STRESS_SCHEMA)
+    assert step05.validate_scenarios({"stress_scenarios": rows}, 1.0) == ""
+
+
+def test_the_stress_shocks_are_per_mmbtu_not_per_contract():
+    """Review Focus 1, for the set that now actually binds. A shock multiplied by
+    2,500 would look plausible and be wrong by the contract size."""
+    rows = stress_scenarios_from_measured_error("waha_netback")
+    assert rows[["near_month_shock_usd_per_mmbtu",
+                 "far_month_shock_usd_per_mmbtu"]].abs().max().max() < 5.0
+
+
+def test_the_fan_envelope_still_scales_a_forward_spread():
+    """spread_rmse_usd_per_mmbtu no longer comes from matured errors. For two
+    FORWARD months it is the root-mean-square deviation of the nine published
+    scenario spreads from base."""
     published = load_pricing_forecast("waha_netback").set_index(["delivery_month", "scenario"])
     spreads = {s: (published.at[("2026-12", s), "basis_usd_per_mmbtu"]
                    - published.at[("2027-01", s), "basis_usd_per_mmbtu"])
@@ -202,6 +382,20 @@ def test_the_spread_rmse_is_the_nine_scenario_envelope():
         float(np.sqrt(np.mean(deviations ** 2))))
     assert forecast["n_scenarios"] == len(contract.SCENARIOS)
     assert forecast["spread_rmse_usd_per_mmbtu"] > 0
+
+
+def test_a_nowcast_spread_is_scaled_by_the_measured_spread_error():
+    """A nowcast month has no scenario fan, so the envelope cannot be used and is
+    not faked. The measured adjacent-month spread error is used instead, and it is
+    far wider than the fan envelope would have been."""
+    stats = measured_error_stats("waha_netback")
+    forecast = spread_forecast("2024-12", "2025-01", "waha_netback")
+    assert forecast["spread_rmse_usd_per_mmbtu"] == pytest.approx(
+        stats["spread_rmse_usd_per_mmbtu"])
+    assert forecast["n_scenarios"] == stats["n_adjacent_pairs"]
+    assert "measured" in forecast["spread_rmse_basis"]
+    fan = spread_forecast("2026-12", "2027-01", "waha_netback")
+    assert forecast["spread_rmse_usd_per_mmbtu"] > fan["spread_rmse_usd_per_mmbtu"]
 
 
 def test_the_envelope_is_carried_beside_the_models_own_published_error():
@@ -225,6 +419,11 @@ def test_the_module_docstring_does_not_launder_the_forecast():
     assert "pricing/waha_netback/README.md" in text
     assert "metrics.json" in text
     assert "understate" in text.lower()
+    # RULING 2: the historical prices are nowcasts and the docstring must say so.
+    assert "NOWCAST" in text.upper()
+    assert "realised" in text.lower()
+    # RULING 1: the fan and the stress set are different objects.
+    assert "stress" in text.lower()
 
 
 def test_the_risk_models_own_forecast_is_gone():
@@ -275,19 +474,47 @@ def test_the_signals_carry_the_pricing_runs_provenance():
     assert signals["pricing_source_vintage"].notna().all()
 
 
-def test_the_desk_target_caps_the_approved_size():
+def test_the_approved_size_is_the_lesser_of_risk_and_the_desk_target():
     """CARRIED FINDING from Task 1: TARGET_LEG_MMBTU was defined and read by
-    nothing, so size_search approved 56-67 contracts against a 40-contract
-    target. The approved size is now min(risk-permitted, desk target)."""
+    nothing, so size_search approved 56-67 contracts against a 40-contract target.
+    Approved size is now min(risk-permitted, desk target) on every row, and both
+    ceilings are reported so a reader can see which one bound."""
     summary = _pipeline_state()["risk_summary"]
     assert not summary.empty
     target_units = S.TARGET_LEG_MMBTU / S.CONTRACT_MULTIPLIER_MMBTU
-    assert summary["max_units"].max() <= target_units
-    # and the cap must actually be what bound, not a coincidence of the budget
-    assert summary["risk_permitted_units"].max() > target_units
     assert summary["desk_target_units"].eq(target_units).all()
-    capped = summary[summary["max_units"] == target_units]
+    assert summary["max_units"].max() <= target_units
+    expected = summary[["risk_permitted_units", "desk_target_units"]].min(axis=1)
+    assert summary["max_units"].eq(expected).all()
+    capped = summary[(summary["max_units"] == target_units)
+                     & (summary["risk_permitted_units"] > target_units)]
     assert capped["risk_reason"].str.contains("desk target").all()
+
+
+def test_the_cap_binds_when_risk_alone_would_allow_more():
+    """Called directly so the branch is exercised whatever the stress set happens to
+    permit. With the measured-error stress set the dollar limit binds first, which
+    is the correct ordering -- but the cap must still work when it does not."""
+    state = _pipeline_state()
+    signal = next(row for row in state["signals"].to_dict("records") if row["candidate"])
+    decision_date = pd.Timestamp(signal["decision_time"])
+    variants = step05.scenario_variants(
+        state, [signal["near_contract_id"], signal["far_contract_id"]])
+    from src import step01_helpers as H
+    target_units = int(S.TARGET_LEG_MMBTU // S.CONTRACT_MULTIPLIER_MMBTU)
+    # A tiny per-trade loss: that budget alone would permit ten times the target.
+    cheap = S.PER_TRADE_LOSS_BUDGET_USD / (target_units * 10)
+    assert H.maximum_units(S.PER_TRADE_LOSS_BUDGET_USD, cheap) == target_units * 10
+    units, _ = step05.size_search(signal, [], state, decision_date, cheap, variants, 1.0)
+    # The cap bound: ten times the target was permitted and no more than the target
+    # came back. The WHOLE-BOOK stress budget can still shave a unit off the target
+    # on top of that, which with the measured-error stress set it does.
+    assert units <= target_units
+    assert units > target_units // 2
+    # An expensive one: risk binds below the target and the cap must not raise it.
+    dear = S.PER_TRADE_LOSS_BUDGET_USD / 3
+    units, _ = step05.size_search(signal, [], state, decision_date, dear, variants, 1.0)
+    assert units == 3 < target_units
 
 
 def test_the_cap_is_read_from_the_contracts_own_multiplier():

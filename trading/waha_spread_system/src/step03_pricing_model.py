@@ -23,22 +23,34 @@ steps 04-08 import them. `trading/INTEGRATION.md` lists every deleted name.
 
 TWO CONFLICTS, BOTH RESOLVED IN FAVOUR OF PRICING, BOTH RECORDED.
 
-1. DELIVERY MONTHS DO NOT LINE UP. The pricing components publish the six
-   months forward of their own run; this system's contracts are an earlier,
-   different set. `pricing_bridge.resolve_delivery_month` therefore uses the
-   same CALENDAR month where the exact month is not published, and refuses
-   outright where no month of the year matches. `pricing_coverage.csv` records
-   the decision for every contract, so a contract that gets no forecast is
-   visible rather than silently missing.
+1. DELIVERY MONTHS DO NOT LINE UP. The pricing components' forward fan covers
+   the six months ahead of their own run; this system's contracts are earlier,
+   and the intersection with the fan is EMPTY. A month is therefore resolved
+   only to ITSELF, in the fan or in the component's nowcast history, and never
+   to the same calendar month of a different year -- that would be a label
+   collision, not a forecast. A month in neither place gets no forecast at all,
+   and `pricing_coverage.csv` records the decision for every contract so a
+   missing one is visible rather than silently absent.
 
-2. THE PRICING RUN IS ISSUED AFTER THE DECISION DATES. This is a LOOKAHEAD and
+2. THE HISTORICAL PRICES ARE NOWCASTS. A nowcast is priced from its own month's
+   REALISED quantities and REALISED Gulf Coast settle, so it knows things a
+   forecaster at the decision date could not have known. It is optimistic by
+   construction and `pricing_kind` on every row says which kind it is.
+
+3. THE PRICING RUN IS ISSUED AFTER THE DECISION DATES. This is a LOOKAHEAD and
    it is not hidden: every forecast row carries
    `forecast_issued_after_decision`, and `main` prints how many rows are
    affected. The old module was walk-forward and refit at each date; a single
    published pricing run cannot be, so the forecast evaluation in step08 is
-   in-sample with respect to the pricing model's own inputs and its errors are
-   therefore optimistic. Fixing it needs a pricing run per decision date, which
-   the pricing side does not currently produce.
+   optimistic. Fixing it needs a pricing run per decision date, which the
+   pricing side does not currently produce.
+
+THE STRESS SET IS NOT THE SCENARIO FAN. The fan answers "how wide is my
+forecast"; a stress set answers "what if something I did not forecast happens".
+They are different objects, and the pricing components do not publish the second
+one, so it is NOT an overlapping part to delete. `stress_scenarios` below builds
+an adverse two-sided set from the component's own MEASURED out-of-sample error,
+and keeps a liquidation-cost stress the pricing side says nothing about.
 =====================================================================
 """
 
@@ -87,39 +99,27 @@ def pricing_coverage(state: dict) -> pd.DataFrame:
     A contract with no published month gets no forecast and says so in writing.
     """
     model = S.PRICING_FORECAST_MODEL
-    published = bridge.pricing_periods(model)
+    forward = bridge.pricing_periods(model)
+    nowcast = bridge.nowcast_periods(model)
     rows = []
     contracts = state["contracts"][state["contracts"]["product"] == S.TRADED_PRODUCT]
     for _, contract_row in contracts.iterrows():
         delivery_month = str(contract_row["delivery_month"])
-        period, match = "", ""
+        period, match, kind = "", "", "none"
         covered = True
         try:
-            period, match = bridge.resolve_delivery_month(delivery_month, model)
+            period, match, kind = bridge.resolve_delivery_month(delivery_month, model)
         except bridge.PricingCoverageError as error:
             covered = False
             match = str(error)
         rows.append({"contract_id": str(contract_row["contract_id"]),
                      "delivery_month": delivery_month, "pricing_model": model,
                      "pricing_covered": covered, "pricing_period": period,
-                     "pricing_period_match": match,
-                     "pricing_published_periods": ", ".join(published),
+                     "pricing_kind": kind, "pricing_period_match": match,
+                     "pricing_forward_fan_periods": ", ".join(forward),
+                     "pricing_nowcast_span": (f"{nowcast[0]}..{nowcast[-1]}" if nowcast else ""),
                      "source": _source_name(state)})
     return pd.DataFrame(rows)
-
-
-def _published_basis(delivery_month: str) -> tuple[float, str, str]:
-    """Return the published base-scenario basis for a month, USD/MMBtu, plus provenance.
-    An unpublished month raises; this function never substitutes a different month's price.
-    """
-    model = S.PRICING_FORECAST_MODEL
-    period, match = bridge.resolve_delivery_month(delivery_month, model)
-    frame = bridge.load_pricing_forecast(model)
-    rows = frame[(frame["delivery_month"] == period) & (frame["scenario"] == "base")]
-    if len(rows) != 1:
-        raise bridge.PricingCoverageError(
-            f"{model} published {len(rows)} base rows for {period}; exactly one is required.")
-    return float(rows.iloc[0]["basis_usd_per_mmbtu"]), period, match
 
 
 # ---- Step 3: Attach the published forecast to each dated contract ----
@@ -136,32 +136,34 @@ def _contract_forecast_rows(state: dict, contract_row: pd.Series,
         return []
     delivery_month = str(contract_row["delivery_month"])
     try:
-        forecast_usd_per_mmbtu, period, match = _published_basis(delivery_month)
+        forecast_usd_per_mmbtu, match, kind = bridge.basis_level(delivery_month,
+                                                                S.PRICING_FORECAST_MODEL)
     except bridge.PricingCoverageError:
         # The pricing model does not price this delivery month. No forecast is
         # invented for it; pricing_coverage.csv carries the reason.
         return []
+    period = delivery_month
     current_price_usd_per_mmbtu = float(current_row["settle_usd_per_mmbtu"])
-    issued_at = pd.Timestamp(bridge.load_pricing_forecast(S.PRICING_FORECAST_MODEL)
-                             ["issued_at"].iloc[0].split(",")[0])
+    stamp, vintage = bridge.run_stamp(S.PRICING_FORECAST_MODEL)
+    issued_at = pd.Timestamp(stamp.split(",")[0])
     decision_time = H.end_of_day(decision_date)
     common = {
         "forecast_date": decision_date, "decision_time": decision_time,
         "contract_id": contract_id, "delivery_month": delivery_month,
         "target_date": target_date,
         "current_price_usd_per_mmbtu": current_price_usd_per_mmbtu,
-        "target_definition": (f"the pricing model's published {delivery_month} basis level, "
-                              f"held to the session {S.HORIZON_TRADING_DAYS} sessions ahead"),
+        "target_definition": (f"the pricing model's published {delivery_month} basis level "
+                              f"({kind}), held to the session {S.HORIZON_TRADING_DAYS} "
+                              "sessions ahead"),
         "model_version": S.MODEL_VERSION,
         "pricing_model": S.PRICING_FORECAST_MODEL, "pricing_period": period,
-        "pricing_period_match": match,
-        "pricing_issued_at": issued_at,
-        "pricing_source_vintage": str(bridge.load_pricing_forecast(S.PRICING_FORECAST_MODEL)
-                                      ["source_vintage"].iloc[0]),
+        "pricing_kind": kind, "pricing_period_match": match,
+        "pricing_issued_at": issued_at, "pricing_source_vintage": vintage,
         # NO-LOOKAHEAD, FAILING OPENLY: a published pricing run has one issue date,
-        # so a decision before it is using information that did not exist yet.
+        # so a decision before it is using information that did not exist yet. A
+        # nowcast is worse still: it also knows its own month's realised balance.
         "forecast_issued_after_decision": bool(issued_at > decision_time),
-        "forecast_source": bridge.forecast_source_label(S.PRICING_FORECAST_MODEL),
+        "forecast_source": bridge.forecast_source_label(S.PRICING_FORECAST_MODEL, kind),
         "source": _source_name(state),
     }
     rows = []
@@ -198,32 +200,24 @@ def build_forecasts(state: dict) -> pd.DataFrame:
 
 # ---- Step 4: Replace the risk model's own stress shocks with the published ones ----
 def stress_scenarios(state: dict) -> pd.DataFrame:
-    """Return the nine published scenario deviations as the book's stress table.
-    The traded month pair with pricing coverage supplies the shocks; base is zero.
+    """Return the book's stress table, built from the pricing model's MEASURED error.
+    Adverse and two-sided, with a liquidation-cost stress the fan cannot supply.
 
-    CONFLICT, resolved in favour of pricing. The synthetic table held seven free-text
-    shocks, every row labelled "assumption: fictional exercise; not calibrated market
-    shocks". Those overlap our nine published scenarios, so they are deleted. The
-    replacement carries exit_cost_multiplier 1.0 on every row because the pricing
-    components publish no liquidation-cost scenario; the fictional table's 3.0
-    "difficult liquidation" row has no published counterpart and that stress now
-    lives only in step08's COST_MULTIPLIERS sweep.
+    WHY NOT THE SCENARIO FAN. The forecast fan was tried here and it is the wrong
+    object: 5 of its 9 scenarios are exactly zero in every published month and the
+    other 4 are one-sided negative, so a short calendar spread gained in all of them
+    and the worst stress loss per unit fell from about 1,500 USD to 109-259. A
+    scenario fan says how wide a forecast is; a stress set says what happens if
+    something unforecast occurs. The pricing components do not publish the second, so
+    stress scenarios were never an overlapping part to delete.
+
+    CONFLICT, recorded. The synthetic table held seven free-text shocks, every row
+    labelled "assumption: fictional exercise; not calibrated market shocks". Those
+    are replaced, but by MEASURED error statistics rather than by the fan. One
+    dimension stays an assumption and says so on its own row: the liquidation-cost
+    multiple, because no component publishes a liquidation cost.
     """
-    model = S.PRICING_FORECAST_MODEL
-    months = {str(month) for month in state["contracts"]["delivery_month"]}
-    for near_month, far_month in S.CANDIDATE_PAIRS:
-        for delivery_month in sorted(months):
-            if int(delivery_month[-2:]) != near_month:
-                continue
-            far_year = int(delivery_month[:4]) + int(far_month <= near_month)
-            far_delivery_month = f"{far_year:04d}-{far_month:02d}"
-            if far_delivery_month not in months:
-                continue
-            if bridge.has_coverage(delivery_month, model) and bridge.has_coverage(far_delivery_month, model):
-                return bridge.stress_scenarios_from_pricing(delivery_month, far_delivery_month, model)
-    raise bridge.PricingCoverageError(
-        f"{model} covers no declared candidate pair, so no published stress shocks exist. "
-        f"Published periods: {list(bridge.pricing_periods(model))}.")
+    return bridge.stress_scenarios_from_measured_error(S.PRICING_FORECAST_MODEL)
 
 
 # ---- Step 5: Save transparent handoffs for the trading stage ----
@@ -239,6 +233,8 @@ def main(state: dict | None = None) -> dict:
     coverage = pricing_coverage(state)
     forecasts = build_forecasts(state)
     state["pricing_forecast"] = published
+    state["pricing_nowcast"] = bridge.load_pricing_nowcast(model)
+    state["pricing_measured_error"] = pd.DataFrame([bridge.measured_error_stats(model)])
     state["pricing_coverage"] = coverage
     state["forecasts"] = forecasts
     # The risk model's fictional shocks are replaced by the published scenarios.
@@ -246,24 +242,40 @@ def main(state: dict | None = None) -> dict:
     state["stress_scenarios"] = stress_scenarios(state)
     folder = S.OUTPUT_DIR / "forecasts"
     H.save_csv(published, folder / "pricing_forecast.csv", state["mode"])
+    H.save_csv(state["pricing_nowcast"], folder / "pricing_nowcast.csv", state["mode"])
+    H.save_csv(state["pricing_measured_error"], folder / "pricing_measured_error.csv", state["mode"])
     H.save_csv(coverage, folder / "pricing_coverage.csv", state["mode"])
     H.save_csv(forecasts, folder / "forecasts.csv", state["mode"])
-    H.save_csv(state["stress_scenarios"], folder / "stress_scenarios_from_pricing.csv", state["mode"])
+    H.save_csv(state["stress_scenarios"], folder / "stress_scenarios_measured.csv", state["mode"])
+    # The fan-as-stress-set experiment left a file claiming to be the stress table.
+    (folder / "stress_scenarios_from_pricing.csv").unlink(missing_ok=True)
     # The deleted feature pipeline's outputs must not survive as a stale file that
     # a reader mistakes for this run's working.
     for retired in ("features.csv", "feature_audit.csv"):
         (folder / retired).unlink(missing_ok=True)
     selected_count = int(forecasts["selected_model"].sum()) if not forecasts.empty else 0
     uncovered = coverage.loc[~coverage["pricing_covered"], "delivery_month"].tolist()
+    covered = coverage.loc[coverage["pricing_covered"]]
     print(f"Pricing: {selected_count} dated contract forecasts read from {model}; "
           f"nothing is fitted here.")
-    print(f"Published delivery months: {', '.join(bridge.pricing_periods(model))}. "
-          f"Traded months with no published forecast: {', '.join(uncovered) or 'none'}.")
+    print(f"Priced contracts: {len(covered)} of {len(coverage)} "
+          f"({', '.join(covered['delivery_month']) or 'none'}), all as "
+          f"{', '.join(sorted(covered['pricing_kind'].unique())) or 'none'}. "
+          f"No forecast for {', '.join(uncovered) or 'none'}; no other year's "
+          "number is substituted for them.")
     stale = int(forecasts["forecast_issued_after_decision"].sum()) if not forecasts.empty else 0
     print(f"LOOKAHEAD: {stale} of {len(forecasts)} forecast rows were issued AFTER their own "
-          "decision date, because one published pricing run serves every date.")
-    print(f"Stress shocks now come from {model}'s {len(state['stress_scenarios'])} published "
-          f"scenarios, replacing {len(state['stress_scenarios_as_supplied'])} fictional rows.")
+          "decision date, and a nowcast also knows its own month's realised balance.")
+    stress = state["stress_scenarios"]
+    spread_shocks = (stress["near_month_shock_usd_per_mmbtu"]
+                     - stress["far_month_shock_usd_per_mmbtu"])
+    error = bridge.measured_error_stats(model)
+    print(f"Stress: {len(stress)} scenarios built from {model}'s MEASURED error over "
+          f"{error['n_months']} months, replacing "
+          f"{len(state['stress_scenarios_as_supplied'])} fictional rows. Spread shocks "
+          f"{spread_shocks.min():+.4f} to {spread_shocks.max():+.4f} USD/MMBtu, exit-cost "
+          f"multiple up to {stress['exit_cost_multiplier'].max():g}x. The forecast fan is "
+          "NOT used as a stress set: it is one-sided and mostly zero.")
     return state
 
 
