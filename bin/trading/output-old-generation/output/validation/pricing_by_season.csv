@@ -1,6 +1,0 @@
-﻿# *** SYNTHETIC PRACTICE DATA – NOT REAL MARKET PRICES ***
-split,season,n_forecasts,rmse_usd_per_mmbtu,source
-test,winter,9,0.07543724396992361,SYNTHETIC
-training,other,38,0.12123943252918992,SYNTHETIC
-training,winter,54,0.10051994458444183,SYNTHETIC
-validation,winter,12,0.08267809060849599,SYNTHETIC
