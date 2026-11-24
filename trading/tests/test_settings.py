@@ -33,13 +33,15 @@ from src import step01_helpers as H  # noqa: E402
 from src import step05_risk_model as step05  # noqa: E402
 
 
-def _archived_round_trip_cost_usd_per_mmbtu() -> float:
-    """Read the toy round-trip cost out of the ARCHIVED settings, never typed here."""
-    source = (REPO_ROOT / "trading" / "_archive" / "src" / "step00_settings.py").read_text(
-        encoding="utf-8")
-    match = re.search(r"^ROUND_TRIP_COST_USD_PER_MMBTU\s*=\s*([0-9.]+)", source, re.MULTILINE)
-    assert match, "the archived copy no longer declares the toy round-trip cost"
-    return float(match.group(1))
+#: The pre-integration round-trip cost, $/MMBtu -- the toy flat figure the teammate's
+#: model carried before the itemised build-up replaced it with 4 fills x (bid/ask 0.015 +
+#: slippage 0.010 + exchange 0.0005 + brokerage 0.0004) = $0.1036.
+#:
+#: This was previously read out of trading/_archive/src/step00_settings.py so that it was
+#: never typed here. That archive has moved to bin/, which is a recycle bin the owner may
+#: empty, and a live test must not break when they do -- so the value is inlined with its
+#: provenance instead. Recoverable from git history at d96dd39.
+PRE_INTEGRATION_ROUND_TRIP_COST_USD_PER_MMBTU = 0.04
 
 
 def pre_integration_loss_per_unit_usd() -> float:
@@ -50,7 +52,7 @@ def pre_integration_loss_per_unit_usd() -> float:
     Both directions are tried, because a one-sided table is inert for one of them.
     """
     rows = H.read_csv(PACKAGE_ROOT / "data" / "synthetic" / "stress_scenarios.csv")
-    cost_usd_per_mmbtu = _archived_round_trip_cost_usd_per_mmbtu()
+    cost_usd_per_mmbtu = PRE_INTEGRATION_ROUND_TRIP_COST_USD_PER_MMBTU
     losses = []
     for row in rows.to_dict("records"):
         for direction in (-1, 1):
@@ -127,13 +129,16 @@ def test_prepending_trading_to_sys_path_cannot_shadow_the_live_package():
 
 
 def test_no_stale_src_package_sits_beside_the_live_one():
-    """`git mv`, not `git rm`: the copies still exist under trading/_archive/, which
-    is not on any import path, so nothing is lost and nothing shadows."""
+    """The hazard is a stale package being importable as `src`, not where the copies
+    sit. They were moved rather than deleted -- first to trading/_archive/, then to
+    bin/ in the repo cleanup -- and this asserts only what matters: that no stale
+    package shadows the live one. The subprocess check below is the real guard; it
+    resolves `from src import step00_settings` and fails if it lands anywhere but the
+    live package."""
     assert not (REPO_ROOT / "trading" / "src").exists()
     assert not (REPO_ROOT / "trading" / "src_manual_backup").exists()
-    archive = REPO_ROOT / "trading" / "_archive"
-    assert (archive / "src" / "step00_settings.py").exists(), "the archive must keep the copy"
-    assert (archive / "src_manual_backup").is_dir()
+    assert not (REPO_ROOT / "trading" / "_archive").exists(), (
+        "the archive is back beside the live package; it belongs in bin/")
 
 
 def test_the_tests_read_the_live_package():
