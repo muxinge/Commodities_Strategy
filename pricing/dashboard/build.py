@@ -78,6 +78,15 @@ RISK_FILES = {
 }
 OUT = HERE / "index.html"
 
+#: The notional the page opens on when there is NO risk run to derive a
+#: permitted size from, MMBtu/d on each leg. It is not a risk-checked size and
+#: cannot be: with `output/` absent the page knows no budget, no contract size
+#: and no per-unit loss, and the risk panel says so in place of a number. It is
+#: deliberately an order of magnitude below the old 10,000 default, which was
+#: about 124 spread units and over every loss limit, so a pricing-only clone
+#: still draws a payoff line without opening on a size nothing has checked.
+UNRISKED_FALLBACK_NOTIONAL_MMBTU_PER_DAY = 1_000
+
 #: The egress grid baked into the page, in Bcf/d. Wide enough to straddle
 #: every published scenario and both capacity boundaries above them.
 EGRESS_LO, EGRESS_HI, EGRESS_STEP = 16.0, 30.0, 0.1
@@ -460,6 +469,41 @@ def load_risk() -> dict:
     }
 
 
+def default_notional_mmbtu_per_day(
+    risk: dict, days: dict[str, int], months: list[str]
+) -> int:
+    """Return the notional the page opens on, MMBtu/d on EACH leg.
+
+    THE DEFAULT HAS TO BE INSIDE THE LIMITS. It used to be 10,000 MMBtu/d, which
+    over leg A's delivery days is about 124 spread units: roughly 310% of the
+    per-trade stress budget and 103% of the whole book's. The panel reported that
+    breach correctly, and an over-limit default is still wrong -- it is the number
+    a reader sees before they have decided anything.
+
+    So it is the size the risk run itself published as permitted,
+    `risk_permitted_units`, converted into this page's units. Everything it needs
+    is read from a GENERATED artefact: the permitted size from `risk_summary.csv`
+    and the contract size from the ledger's `positions.csv`, both already loaded
+    by `load_risk`. This module does not import `step00_settings` -- see
+    `tests/test_build.py::test_the_dashboard_never_imports_the_risk_components_
+    settings` -- so rewriting a loss budget in `trading/` moves this default on
+    the next build with no edit here, exactly as it moves the limits on the page.
+
+    Leg A defaults to the first published month, so that month's day count is the
+    one the conversion uses: `units = notional * days / MMBtu-per-contract`. The
+    division FLOORS, because rounding up would put the default a fraction of a
+    unit over the permitted size and open the page on a breach.
+    """
+    if not risk.get("available"):
+        return UNRISKED_FALLBACK_NOTIONAL_MMBTU_PER_DAY
+    permitted = int(risk["sizing"]["risk_permitted_units"])
+    multiplier = float(risk["unit"]["multiplier_mmbtu"])
+    leg_a_days = int(days[months[0]])
+    if permitted <= 0 or multiplier <= 0 or leg_a_days <= 0:
+        return UNRISKED_FALLBACK_NOTIONAL_MMBTU_PER_DAY
+    return int(permitted * multiplier // leg_a_days)
+
+
 def _scenario_order(found: list[str]) -> list[str]:
     preferred = [
         "base",
@@ -794,6 +838,8 @@ def collect() -> dict:
         )
 
     history = load_realised_history(before=min(months))
+    days = {m: calendar.monthrange(int(m[:4]), int(m[5:7]))[1] for m in months}
+    risk = load_risk()
 
     return {
         "generated_at": pd.Timestamp.now("UTC").strftime("%Y-%m-%d %H:%M UTC"),
@@ -801,7 +847,12 @@ def collect() -> dict:
         "source_vintage": str(netback["source_vintage"].iloc[0]),
         "months": months,
         "scenarios": scenarios,
-        "days": {m: calendar.monthrange(int(m[:4]), int(m[5:7]))[1] for m in months},
+        "days": days,
+        # The size the page opens on, derived from the risk run's own permitted
+        # size. See default_notional_mmbtu_per_day: an over-limit default is wrong
+        # even when the panel reports the breach.
+        "default_notional_mmbtu_per_day": default_notional_mmbtu_per_day(
+            risk, days, months),
         "netback_basis": _pivot(netback, "WahaNetbackBasis"),
         "netback_outright": _pivot(netback, "WahaNetback"),
         "price_basis": _pivot(price_month, "WahaBasis"),
@@ -815,7 +866,7 @@ def collect() -> dict:
             if k != "months"
         },
         "market_basis": load_market_basis(),
-        "risk": load_risk(),
+        "risk": risk,
         "history": history,
         "backtest": load_backtest(history),
         "egress": build_egress_grid(months),
@@ -921,7 +972,8 @@ TEMPLATE = """<!DOCTYPE html>
     <button id="dBs" data-leg="B" data-dir="-1">SHORT</button></span>
   </div>
   <div><label for="notional">Notional (MMBtu/d, each leg)</label>
-       <input id="notional" type="number" value="10000" step="1000" min="0"></div>
+       <input id="notional" type="number" value="__DEFAULT_NOTIONAL__"
+              step="1000" min="0"></div>
   <div><label for="model">Model</label><select id="model">
        <option value="netback">waha_netback (LP dual)</option>
        <option value="price">waha_price (Monte Carlo)</option>
@@ -2023,10 +2075,16 @@ render();
 
 
 def build() -> Path:
-    payload = json.dumps(collect(), separators=(",", ":"))
+    data = collect()
+    payload = json.dumps(data, separators=(",", ":"))
     # Nothing may close the host <script> tag early.
     payload = payload.replace("</", "<\\/")
     html = TEMPLATE.replace("__PAYLOAD__", payload)
+    # The notional box's own `value` attribute, so the page is inside the risk
+    # limits before a single line of script has run.
+    html = html.replace(
+        "__DEFAULT_NOTIONAL__", str(int(data["default_notional_mmbtu_per_day"]))
+    )
     OUT.write_text(html, encoding="utf-8")
     return OUT
 

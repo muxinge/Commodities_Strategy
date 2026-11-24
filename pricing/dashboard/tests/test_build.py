@@ -558,3 +558,114 @@ def test_the_risk_panel_does_not_imply_more_confidence_than_section_9_allows(htm
     assert "the same bad forecast, read as a shock" in html
     # And the figures it compares itself against are the generated ones.
     assert "section 9" in html
+
+
+def test_the_default_notional_is_the_risk_permitted_size(payload, html):
+    """The default used to be 10,000 MMBtu/d on each leg, which over leg A's
+    delivery days is about 124 spread units -- roughly 310% of the per-trade
+    stress budget and 103% of the whole book's. The panel reported that breach
+    correctly, and a default that is over-limit is still wrong.
+
+    It is now the size the risk run published as permitted, converted into this
+    page's own units. Derived from the same generated artefacts the panel reads,
+    so a rebuild after a budget change moves the default with it.
+    """
+    risk = payload["risk"]
+    assert risk["available"] is True, risk.get("unavailable")
+    match = re.search(r'id="notional"[^>]*value="(\d+)"', html)
+    assert match, "the notional input no longer carries a default value"
+    default = int(match.group(1))
+    assert default == payload["default_notional_mmbtu_per_day"]
+
+    # Leg A defaults to the first published month, so that is the day count the
+    # page converts with.
+    month = payload["months"][0]
+    assert f'new Option(m, m, i===0, i===0)' in html
+    days = payload["days"][month]
+    multiplier = risk["unit"]["multiplier_mmbtu"]
+    units = default * days / multiplier
+    permitted = risk["sizing"]["risk_permitted_units"]
+
+    # It IS the permitted size, floored into whole MMBtu/d: inside it, and within
+    # one spread unit of it, so it is not merely some small safe number.
+    assert units <= permitted
+    assert units > permitted - 1
+
+    # And every dollar limit the run recorded passes at that default.
+    limits = {limit["name"]: limit["limit_usd"] for limit in risk["limits"]}
+    worst = units * risk["per_unit"]["published"]
+    assert worst <= limits["per_trade_stress_loss"]
+    assert worst <= limits["portfolio_stress_loss"]
+    assert units * risk["per_unit"]["margin_usd"] <= limits["assumed_margin"]
+
+    # The old default really was over the per-trade limit, which is why it moved.
+    assert 10_000 * days / multiplier > permitted
+
+
+def test_the_default_notional_is_not_typed_and_follows_the_artefacts(
+    monkeypatch, tmp_path, payload
+):
+    """Halve the permitted size in the artefact and the default halves with it."""
+    import shutil
+
+    import pandas as pd
+
+    for key, path in build.RISK_FILES.items():
+        copy = tmp_path / path.name
+        shutil.copy(path, copy)
+        monkeypatch.setitem(build.RISK_FILES, key, copy)
+
+    summary_path = build.RISK_FILES["summary"]
+    banner = summary_path.read_text(encoding="utf-8-sig").splitlines()[0]
+    summary = pd.read_csv(
+        summary_path, comment="#", encoding="utf-8-sig", keep_default_na=False,
+        na_values=[""],
+    )
+    halved = int(payload["risk"]["sizing"]["risk_permitted_units"] // 2)
+    summary["risk_permitted_units"] = halved
+    summary_path.write_text(
+        banner + "\n" + summary.to_csv(index=False), encoding="utf-8"
+    )
+
+    moved = build.load_risk()
+    assert moved["sizing"]["risk_permitted_units"] == halved
+    before = build.default_notional_mmbtu_per_day(payload["risk"], payload["days"],
+                                                  payload["months"])
+    after = build.default_notional_mmbtu_per_day(moved, payload["days"],
+                                                 payload["months"])
+    assert after < before
+    assert after == pytest.approx(before // 2, abs=1)
+    # No permitted size at all means no suggested position size.
+    assert build.default_notional_mmbtu_per_day(
+        {"available": False}, payload["days"], payload["months"]
+    ) == build.UNRISKED_FALLBACK_NOTIONAL_MMBTU_PER_DAY
+
+
+def test_the_dashboard_never_imports_the_risk_components_settings(payload):
+    """The panel reads only GENERATED artefacts, never `step00_settings`.
+
+    That is what lets the loss budgets be rewritten in `trading/` and picked up
+    by the next build of this page with no edit on this side -- and it keeps a
+    pricing page from depending on a trading module's import-time file I/O. The
+    default notional is derived the same way, from `risk_summary.csv`, not by
+    importing TARGET_LEG_MMBTU.
+    """
+    source = (HERE.parent / "build.py").read_text(encoding="utf-8")
+    # Naming the module in a comment is fine and useful; importing it is not.
+    for line in source.splitlines():
+        stripped = line.strip()
+        if stripped.startswith(("import ", "from ")):
+            for forbidden in ("step00_settings", "waha_spread_system", "src",
+                              "pricing_bridge"):
+                assert forbidden not in stripped, stripped
+    # Nor may it reach the risk component's constants by any other route. It does
+    # put its OWN pricing source folders on sys.path; none of them is in trading/.
+    for forbidden in ("TARGET_LEG_MMBTU", "PER_TRADE_LOSS_BUDGET_FRACTION"):
+        assert forbidden not in source, forbidden
+    for line in source.splitlines():
+        if "sys.path" in line:
+            assert "TRADING" not in line and "trading" not in line, line
+    assert not [name for name in sys.modules if "step00_settings" in name]
+    # Only the generated artefacts are named as inputs.
+    for path in build.RISK_FILES.values():
+        assert "output" in path.parts, path
