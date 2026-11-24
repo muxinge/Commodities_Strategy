@@ -1105,10 +1105,10 @@ li.push('<b>This is a disposal LP\\'s dual, not a price forecast.</b> waha_netba
   'has to leave the basin, which makes it a STEP function of egress &mdash; flat over ' +
   'wide ranges, then a cliff when a capacity boundary is crossed. Section 5 draws that ' +
   'step function and section 7 shows what the nine capacity cases do to the spread. ' +
-  'Nothing in it is a fitted distribution: no Beta, no bootstrap, no chosen shift, so ' +
-  'the envelope is capacity uncertainty and carries none of the model\\'s own error. ' +
-  'Its own reasons for refusing to call itself validated are printed verbatim in ' +
-  'section 9. <span class="src">' + esc(D.egress.source) + '</span>');
+  'The nine scenarios are capacity cases and nothing else, so the envelope is not an ' +
+  'error bar on the forecast &mdash; the band-coverage line above is the measurement ' +
+  'that matters. Its own reasons for refusing to call itself validated are printed ' +
+  'verbatim in section 9. <span class="src">' + esc(D.egress.source) + '</span>');
 document.getElementById('honesty').innerHTML = li.map(x=>'<li>'+x+'</li>').join('');
 
 /* ---------- data accessors ---------- */
@@ -1803,13 +1803,13 @@ function render() {
 
   /* strip table */
   let stx = '<tr><th class="l">Delivery month</th><th>netback basis</th>' +
-    '<th>netback 9-scenario low</th><th>high</th><th>waha_price basis</th>' +
+    '<th>netback 9-scenario low</th><th>high</th>' +
     '<th>market basis</th><th>netback &minus; market</th><th>days</th>' +
     '<th class="l">marginal route</th></tr>';
   D.months.forEach(m => {
     const v = D.scenarios.map(s=>nbB(m,s)).filter(x=>x!==undefined);
     stx += '<tr><td class="l">'+m+'</td><td>'+f3(nbB(m,'base'))+'</td><td>'+
-      f3(Math.min(...v))+'</td><td>'+f3(Math.max(...v))+'</td><td>'+f3(prB(m,'base'))+
+      f3(Math.min(...v))+'</td><td>'+f3(Math.max(...v))+
       '</td><td>'+f3(mkt(m))+'</td><td class="'+sgn(nbB(m,'base')-mkt(m))+'">'+
       f3(nbB(m,'base')-mkt(m))+'</td><td>'+D.days[m]+'</td><td class="l">'+
       ((D.marginal_route||{})[m]||'--')+'</td></tr>';
@@ -2037,13 +2037,13 @@ function drawRisk(am, bm, notional){
 
 /* limits, verbatim from the published summaries */
 document.getElementById('limits').innerHTML =
+  '<p class="src">Everything in this section is quoted verbatim from the run\\'s own ' +
+  'summary.json and is not rewritten here. ' +
+  'Where that text names waha_price it means the superseded pricing component this page no longer shows.' +
+  ' That component was retired, and the model kept the sentences it wrote while it ' +
+  'was still being scored against it.</p>' +
   '<p><b>waha_netback, <code>validated_reason</code>:</b> ' + H.netback.validated_reason +
-  '</p><p><b>waha_price, <code>validated_reason</code>:</b> ' +
-  H.price.validated_reason + '</p>' +
-  '<p><b>waha_price band coverage:</b> ' +
-  (H.price.coverage===null||H.price.coverage===undefined?'--':(100*H.price.coverage).toFixed(1)+'%') +
-  ' over ' + H.price.coverage_months + ' months, and it is IN SAMPLE (' +
-  H.price.coverage_in_sample + ') &mdash; the months the model was fitted on.</p>' +
+  '</p>' +
   '<p><b>waha_netback published limits (verbatim, summary.json/limits):</b></p><ol>' +
   H.netback.limits.map(x=>'<li>'+x+'</li>').join('') + '</ol>' +
   '<p><b>Why the band is what it is (summary.json/band_diagnosis):</b></p><ul>' +

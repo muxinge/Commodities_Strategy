@@ -38,7 +38,7 @@ def test_build_writes_a_non_empty_self_contained_file(html):
     assert "fetch(" not in html
 
 
-def test_the_months_and_both_components_are_there(payload, html):
+def test_the_months_and_the_model_and_the_market_are_there(payload, html):
     assert payload["months"] == [
         "2026-12",
         "2027-01",
@@ -51,9 +51,29 @@ def test_the_months_and_both_components_are_there(payload, html):
         assert month in html
         assert month in payload["netback_basis"]
         assert month in payload["netback_outright"]  # WahaNetback, the outright
-        assert month in payload["price_basis"]
         assert month in payload["market_basis"]
     assert len(payload["scenarios"]) == 9
+    # `pricing/waha_price/` was retired, so the page carries ONE pricing model.
+    # No superseded series may come back as a second curve, a second column or a
+    # model selector with nothing to select.
+    assert "price_basis" not in payload
+    assert "price_outright" not in payload
+    assert 'id="model"' not in html
+    # Nothing is read from the retired component, and nothing is read from the
+    # recycle bin it was moved to -- the owner may empty that at any time.
+    # Naming it in prose is fine and useful; depending on it is not.
+    source = (HERE.parent / "build.py").read_text(encoding="utf-8")
+    assert not hasattr(build, "PRICE")
+    assert "waha_price.csv" not in source
+    assert '"waha_price"' not in source
+    assert '"bin"' not in source
+    # The name does still reach the page, but only inside text quoted verbatim
+    # from the surviving run's summary.json, and section 9 says what it refers to.
+    # One JS string literal, or the `+` would hide the sentence from this check.
+    assert (
+        "Where that text names waha_price it means the superseded pricing "
+        "component this page no longer shows." in html
+    )
     for month, by_scenario in payload["netback_basis"].items():
         assert set(by_scenario) == set(payload["scenarios"]), month
 
@@ -78,9 +98,9 @@ def test_the_spread_arithmetic_is_right_for_one_worked_pair(payload):
 
 
 def test_the_honesty_panel_strings_are_on_the_page(html, payload):
-    assert "NEITHER MODEL IS VALIDATED" in html
+    assert "THIS MODEL IS NOT VALIDATED" in html
     assert payload["honesty"]["netback"]["validated"] is False
-    assert payload["honesty"]["price"]["validated"] is False
+    assert "price" not in payload["honesty"]
     bt = payload["honesty"]["netback"]["backtest_metrics"]
     assert bt["n"] == 39
     assert bt["mae"] == pytest.approx(1.09, abs=0.02)
