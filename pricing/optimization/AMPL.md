@@ -90,9 +90,24 @@ With only the first two set, 28 of the 29 pass and `AMPLParity.
 test_joint_ampl_matches_independent_formulation` fails with
 `AMPL did not return an optimal joint solution. FAILED: failure; Cannot find "highs"`.
 
+## The licence, and the one thing it will not do
+
 The bundled licence is AMPL's free Demo tier, no registration, with maintenance through
 2027-01-31. An earlier version of this note said a renewable licence was required; that was
 wrong, and it contradicted `pricing/net-storage`'s own correct statement that the free tier
 suffices.
+
+It suffices for all eighteen demos and all 29 tests. **It does not suffice for the archived
+ERCOT replay.** `run.py --component power --case base --dataset archived` exits `BLOCKED`,
+and driving the `.run` file by hand gives the reason:
+
+```
+a demo license for AMPL is limited to 2000 variables ... You have 6792 variables
+```
+
+`--engine reference` has no such limit and reproduces the documented objective of
+`3,115,486.403470` MMBtu. So the honest statement is: the free tier runs everything in this
+folder except the one replay big enough to exceed it, and that replay has a working path
+through the reference engine.
 
 See [the optimization guide](README.md) for units, limitations and validation.
