@@ -21,14 +21,14 @@ def test_net_exports_is_clipped_at_capacity_not_a_free_residual():
     """The whole point. An unbounded residual sets constrained_volume to
     zero by construction, which is why the balance has never produced a
     price signal."""
-    d = dispatch(supply_dry=28.0, local_demand=1.8, net_storage=0.0, capacity=25.0)
+    d = dispatch(pipeline_supply=28.0, local_demand=1.8, net_storage=0.0, capacity=25.0)
     assert d["net_exports"] == pytest.approx(25.0)
     assert d["constrained_volume"] == pytest.approx(1.2)
     assert d["binding"]
 
 
 def test_slack_capacity_leaves_no_constrained_volume():
-    d = dispatch(supply_dry=22.0, local_demand=1.8, net_storage=0.0, capacity=25.0)
+    d = dispatch(pipeline_supply=22.0, local_demand=1.8, net_storage=0.0, capacity=25.0)
     assert d["constrained_volume"] == 0.0
     assert not d["binding"]
     assert d["net_exports"] == pytest.approx(20.2)
@@ -37,8 +37,10 @@ def test_slack_capacity_leaves_no_constrained_volume():
 def test_what_wants_to_leave_is_supply_less_local_demand_and_storage():
     """Injection absorbs gas that would otherwise have to leave; withdrawal
     adds to what must."""
-    inject = dispatch(supply_dry=24.0, local_demand=2.0, net_storage=1.0, capacity=25.0)
-    withdraw = dispatch(supply_dry=24.0, local_demand=2.0, net_storage=-1.0, capacity=25.0)
+    inject = dispatch(pipeline_supply=24.0, local_demand=2.0,
+                      net_storage=1.0, capacity=25.0)
+    withdraw = dispatch(pipeline_supply=24.0, local_demand=2.0,
+                        net_storage=-1.0, capacity=25.0)
     assert inject["wants_to_leave"] == pytest.approx(21.0)
     assert withdraw["wants_to_leave"] == pytest.approx(23.0)
 
@@ -48,7 +50,8 @@ def test_curtailment_is_a_tail_term_not_the_first_response():
     the mechanism that avoids it. Curtailment only populates past the point
     where even a deeply negative basis cannot clear the gas."""
     # 28.0 - 1.8 = 26.2 wants to leave against 25.0 of capacity
-    mild = dispatch(supply_dry=28.0, local_demand=1.8, net_storage=0.0, capacity=25.0)
+    mild = dispatch(pipeline_supply=28.0, local_demand=1.8,
+                    net_storage=0.0, capacity=25.0)
     assert mild["constrained_volume"] == pytest.approx(1.2)
     assert mild["curtailed_supply"] == 0.0
 
@@ -59,7 +62,8 @@ def test_curtailment_appears_only_past_the_shut_in_threshold():
     from forecast import CURTAILMENT_THRESHOLD_BCF_D as T
 
     extreme = dispatch(
-        supply_dry=25.0 + 1.8 + T + 0.5, local_demand=1.8, net_storage=0.0, capacity=25.0
+        pipeline_supply=25.0 + 1.8 + T + 0.5, local_demand=1.8,
+        net_storage=0.0, capacity=25.0
     )
     assert extreme["curtailed_supply"] == pytest.approx(0.5)
 
@@ -67,7 +71,7 @@ def test_curtailment_appears_only_past_the_shut_in_threshold():
 def test_exports_never_go_negative():
     """A basin consuming more than it produces imports; it does not export
     a negative quantity."""
-    d = dispatch(supply_dry=1.0, local_demand=2.0, net_storage=0.0, capacity=25.0)
+    d = dispatch(pipeline_supply=1.0, local_demand=2.0, net_storage=0.0, capacity=25.0)
     assert d["net_exports"] == 0.0
 
 
@@ -82,7 +86,7 @@ def _frame():
     is the shape `sidecar` consumes -- `to_contract` needs `_scenario_frame`."""
     periods = pd.period_range("2026-12", periods=6, freq="M")
     rows = [
-        dispatch(supply_dry=s, local_demand=1.8, net_storage=0.0, capacity=25.0)
+        dispatch(pipeline_supply=s, local_demand=1.8, net_storage=0.0, capacity=25.0)
         for s in _SUPPLY
     ]
     return pd.DataFrame(rows, index=periods)
@@ -374,7 +378,16 @@ def test_the_dispatch_is_built_from_component_contract_csvs():
     """The gate's `passes` was asserted from a hand-typed 21.836, which
     proves two numbers are within 8% of each other -- arithmetic, not a
     property of the component. This builds the dispatch the way a run does:
-    dry supply, summed local demand and storage off the contract CSVs."""
+    pipeline supply, summed local demand and storage off the contract CSVs.
+
+    The number moved from 21.96 when field use stopped being a demand term.
+    It is now a deduction from marketed production taken BEFORE the
+    marketed-to-dry shrink, because lease and plant fuel burns at the
+    wellhead and in the plant and never reaches a pipeline, so what comes
+    off the dry series is `FieldUse x DRY_FACTOR` rather than `FieldUse`.
+    The difference is `1.19 x (1 - 0.763) = 0.282`, and that is the whole of
+    it -- see `pricing/tests/test_balance.py`.
+    """
     from forecast import build
 
     frame = build(
@@ -382,8 +395,9 @@ def test_the_dispatch_is_built_from_component_contract_csvs():
         today=datetime.date(2026, 11, 21),
     )
     month = pd.Period("2026-12", freq="M")
-    # 23.8 dry - (0.03+0.02+0.26+1.19+0.44) local demand - (-0.1) storage
-    assert frame.loc[(month, "base"), "net_exports"] == pytest.approx(21.96, abs=0.01)
+    # (23.8 dry - 1.19 field use x 0.763) pipeline supply
+    #   - (0.03+0.02+0.26+0.44) local demand - (-0.1) storage
+    assert frame.loc[(month, "base"), "net_exports"] == pytest.approx(22.24, abs=0.01)
     assert frame.loc[(month, "base"), "capacity"] == pytest.approx(25.254, abs=0.001)
     assert not frame.loc[(month, "base"), "binding"]
 

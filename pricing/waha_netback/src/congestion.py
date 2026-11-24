@@ -293,19 +293,27 @@ def panel_inputs(
     end: str = BALANCE_END,
     as_of: datetime.date | None = None,
 ) -> dict[str, pd.Series]:
-    """`local_demand` and `net_storage`, Bcf/d, as published.
+    """`local_demand`, `field_use` and `net_storage`, Bcf/d, as published.
 
     A named loader rather than a default argument. The difference matters:
     a default hides which number went in, and the number that went in for
     the whole of this module's life was 1.8 flat. A call site now reads
     `monthly_panel(**panel_inputs())`, which says where the series came
     from, and anyone wanting a different vintage passes `as_of`.
+
+    `local_demand` is PIPELINE deliveries only -- R/C/I plus power burn.
+    `field_use` is the lease and plant fuel, measured wet at the wellhead
+    and in the plant, which never reaches a pipeline: `monthly_panel` takes
+    it off marketed production rather than counting it as demand.
     """
     balance = history.monthly_balance(start, end, as_of=as_of)
     months = pd.PeriodIndex(balance["month"], freq="M")
     return {
         "local_demand": pd.Series(
             balance["local_demand"].to_numpy(), index=months, name="local_demand"
+        ),
+        "field_use": pd.Series(
+            balance["field_use"].to_numpy(), index=months, name="field_use"
         ),
         "net_storage": pd.Series(
             balance["net_storage"].to_numpy(), index=months, name="net_storage"
@@ -319,6 +327,7 @@ def monthly_panel(
     today: datetime.date = CAPACITY_SURVEY_DATE,
     *,
     local_demand: pd.Series,
+    field_use: pd.Series,
     net_storage: pd.Series,
 ) -> pd.DataFrame:
     """One row per month: utilisation, the binding share, and the day count.
@@ -326,20 +335,31 @@ def monthly_panel(
     `share` is the fraction of that month's prints strictly below zero —
     strictly, because a $0.00 print is a market that cleared, not one that
     paid someone to take gas. `util` is the gas balance's own quantity,
-    `(dry production - local demand - net storage) / takeaway capacity`,
-    rebuilt here from the same components the balance uses rather than from a
-    saved number, so the denominator of this regression and the denominator
-    of the forecast cannot drift apart.
+    `(pipeline production - local demand - net storage) / takeaway
+    capacity`, rebuilt here from the same components the balance uses rather
+    than from a saved number, so the denominator of this regression and the
+    denominator of the forecast cannot drift apart.
 
-    `local_demand` and `net_storage` are required, in Bcf/d, on a monthly
-    index. They have NO default: a default is how this module came to carry
-    a flat 1.8 Bcf/d for its whole life while the demand component published
-    the real series, seasonal swing and all, every month. `panel_inputs()`
-    returns both from `pricing/balance_history.py` if that is what the caller wants.
+    `pipeline` production is `(marketed - field use) x DRY_FACTOR`: the
+    lease and plant fuel burns at the wellhead and inside the processing
+    plant, so it never reaches a pipeline and is not demand either. It comes
+    off the marketed series BEFORE the shrink, which is the one ordering
+    that keeps both terms on one basis -- subtracting the wet volume from
+    the dry series would overstate the deduction by
+    `field_use x (1 - DRY_FACTOR)`, and leaving it out altogether would
+    understate it by `field_use x DRY_FACTOR`. `balance.py` derives the
+    same arithmetic for the forward months.
+
+    `local_demand`, `field_use` and `net_storage` are required, in Bcf/d, on
+    a monthly index. They have NO default: a default is how this module came
+    to carry a flat 1.8 Bcf/d for its whole life while the demand component
+    published the real series, seasonal swing and all, every month.
+    `panel_inputs()` returns all three from `pricing/balance_history.py` if
+    that is what the caller wants.
 
     Columns: `month, util, share, price, days, summer, local_demand,
-    net_storage`. `price` is carried for the layers above, which regress the
-    level on this share; it plays no part in the fit here.
+    field_use, net_storage`. `price` is carried for the layers above, which
+    regress the level on this share; it plays no part in the fit here.
     """
     path = Path(WAHA_SPOT_XLSX if csv is None else csv)
     spot = read_daily_prints(path)
@@ -360,12 +380,17 @@ def monthly_panel(
     # silently shorter regression is a different regression than the one
     # this curve is documented on.
     local_demand = _as_monthly(local_demand, "local_demand")
+    field_use = _as_monthly(field_use, "field_use")
     net_storage = _as_monthly(net_storage, "net_storage")
-    covered = local_demand.dropna().index.intersection(net_storage.dropna().index)
+    covered = (
+        local_demand.dropna().index
+        .intersection(field_use.dropna().index)
+        .intersection(net_storage.dropna().index)
+    )
     if len(covered) == 0:
         raise ValueError(
-            "local_demand and net_storage share no month with a value, so "
-            "there is no utilisation to take."
+            "local_demand, field_use and net_storage share no month with a "
+            "value, so there is no utilisation to take."
         )
     trimmed = [str(m) for m in panel.index if m < covered.min() or m > covered.max()]
     panel = panel[(panel.index >= covered.min()) & (panel.index <= covered.max())]
@@ -379,14 +404,20 @@ def monthly_panel(
     takeaway = capacity.monthly(
         panel.index.min(), panel.index.max(), today=today
     )
-    dry = marketed.reindex(panel.index) * supply_fetch.DRY_FACTOR
     panel["local_demand"] = local_demand.reindex(panel.index)
+    panel["field_use"] = field_use.reindex(panel.index)
     panel["net_storage"] = net_storage.reindex(panel.index)
+    # The lease and plant fuel comes off MARKETED, before the shrink, so
+    # both terms of the subtraction are on the basis they were measured on.
+    pipeline = (
+        marketed.reindex(panel.index) - panel["field_use"]
+    ) * supply_fetch.DRY_FACTOR
     # The balance identity's own arithmetic: what has to leave the basin is
-    # production less what is burned in it less what goes into the ground.
-    # `balance.py` calls the same quantity `implied_exports`.
+    # the gas that reaches a pipeline, less what is taken off it inside the
+    # basin, less what goes into the ground. `balance.py` calls the same
+    # quantity `implied_exports`.
     panel["util"] = (
-        dry - panel["local_demand"] - panel["net_storage"]
+        pipeline - panel["local_demand"] - panel["net_storage"]
     ) / takeaway.reindex(panel.index)
 
     missing = panel.index[panel["util"].isna()]
@@ -410,6 +441,7 @@ def monthly_panel(
             "days",
             "summer",
             "local_demand",
+            "field_use",
             "net_storage",
         ]
     ]

@@ -150,3 +150,52 @@ def test_an_origin_before_the_calibration_year_says_so_rather_than_guessing():
     declared = " ".join(contaminated_inputs()).lower()
     assert "raw anchoring" in declared
     assert "calibration_year" in declared
+
+
+# --------------------------------------------------------------------------
+# Field use: a deduction from supply, on the basis it was measured on
+# --------------------------------------------------------------------------
+
+
+def test_the_observed_panel_deducts_field_use_from_supply_before_the_shrink():
+    """`balance_history` reimplements `balance.py`'s arithmetic on the
+    observed months, so it is a second place the deduction could go wrong.
+
+    Field use is measured WET -- RRC disposition-code-1 lease fuel, RRC
+    county gas times `PLANT_FUEL_RATE`, OCD Eddy+Lea produced gas -- while
+    `supply_dry` is already `marketed x DRY_FACTOR`. So the deduction is the
+    SHRUNK volume:
+
+        pipeline_supply = (marketed - field_use) x DRY_FACTOR
+                        = supply_dry - field_use x DRY_FACTOR
+    """
+    from balance_history import _supply_fetch, monthly_balance
+
+    factor = _supply_fetch().DRY_FACTOR
+    b = monthly_balance("2022-01", "2026-08")
+
+    assert (
+        (b.field_use_dry - b.field_use * factor).abs() < 1e-12
+    ).all()
+    assert (
+        (b.pipeline_supply - (b.supply_dry - b.field_use_dry)).abs() < 1e-12
+    ).all()
+    # The WET volume is never what comes off: that would overstate the
+    # deduction by field_use x (1 - DRY_FACTOR).
+    assert (b.pipeline_supply - (b.supply_dry - b.field_use)).abs().min() > 0.1
+
+
+def test_the_observed_panel_s_local_demand_is_pipeline_deliveries_only():
+    """R/C/I plus power burn. Field use is published beside them and is NOT
+    summed in: lease and plant fuel never reaches a pipeline, so counting it
+    as demand and subtracting a wet volume from a dry supply mixes bases.
+    Dropping it from demand without shrinking supply is the other error, and
+    `pipeline_supply` is what stops it."""
+    b = monthly_balance("2022-01", "2026-08")
+
+    assert ((b.local_demand - (b.rci + b.power_burn)).abs() < 1e-12).all()
+    # Field use is the larger term, so a panel that had quietly summed it in
+    # would be obvious -- and this says so rather than trusting the columns.
+    assert (b.field_use > b.local_demand).all()
+    assert b.attrs["provenance"]["field_use"] == "observed"
+    assert b.attrs["provenance"]["rci"] == "observed"

@@ -6,7 +6,7 @@ forecast exogenously — demand, and transmission *ratings* — and terms that
 fall out of dispatch: flows, and the prices that are the duals on the binding
 constraints. Mapped onto gas, the rating is takeaway capacity and the flow is
 
-    net_exports = min(capacity, supply_dry - local_demand - net_storage)
+    net_exports = min(capacity, pipeline_supply - local_demand - net_storage)
 
 and the dual on that constraint is the Waha basis.
 
@@ -76,7 +76,7 @@ import reconcile  # noqa: E402
 #: so the threshold is deliberately high.
 CURTAILMENT_THRESHOLD_BCF_D = 2.0
 
-def dispatch(supply_dry, local_demand, net_storage, capacity) -> dict:
+def dispatch(pipeline_supply, local_demand, net_storage, capacity) -> dict:
     """One period's dispatch, Bcf/d.
 
     Returns ``wants_to_leave``, ``capacity``, ``net_exports``,
@@ -87,7 +87,7 @@ def dispatch(supply_dry, local_demand, net_storage, capacity) -> dict:
     basin consuming more than it produces imports, it does not export a
     negative quantity.
     """
-    wants = supply_dry - local_demand - net_storage
+    wants = pipeline_supply - local_demand - net_storage
     flow = max(min(wants, capacity), 0.0)
     excess = max(wants - capacity, 0.0)
     return {
@@ -100,23 +100,24 @@ def dispatch(supply_dry, local_demand, net_storage, capacity) -> dict:
     }
 
 
-def dispatch_frame(supply_dry, local_demand, net_storage, capacity) -> pd.DataFrame:
+def dispatch_frame(pipeline_supply, local_demand, net_storage,
+                   capacity) -> pd.DataFrame:
     """`dispatch` over aligned monthly Series, one row per period."""
-    index = supply_dry.index
+    index = pipeline_supply.index
     rows = [
         dispatch(
-            supply_dry[p], local_demand[p], net_storage[p], capacity[p]
+            pipeline_supply[p], local_demand[p], net_storage[p], capacity[p]
         )
         for p in index
     ]
     return pd.DataFrame(rows, index=index)
 
 
-def dispatch_scenarios(supply_dry, local_demand, net_storage,
+def dispatch_scenarios(pipeline_supply, local_demand, net_storage,
                        capacity) -> pd.DataFrame:
     """Dispatch every contract scenario, indexed by ``(period, scenario)``.
 
-    `supply_dry`, `local_demand` and `net_storage` are period-indexed frames
+    `pipeline_supply`, `local_demand` and `net_storage` are period-indexed frames
     with one column per scenario, as the component CSVs supply them; capacity
     is a Series, because a pipeline's rating is exogenous and does not vary
     by weather or production case.
@@ -129,19 +130,19 @@ def dispatch_scenarios(supply_dry, local_demand, net_storage,
     `net_exports_discrepancy` stays honest instead of reporting a gap that is
     an artifact of the repeat.
     """
-    scenarios = [s for s in contract.SCENARIOS if s in supply_dry.columns]
-    missing = [s for s in contract.SCENARIOS if s not in supply_dry.columns]
+    scenarios = [s for s in contract.SCENARIOS if s in pipeline_supply.columns]
+    missing = [s for s in contract.SCENARIOS if s not in pipeline_supply.columns]
     if missing:
         raise ValueError(
-            "dispatch_scenarios: supply_dry is missing scenario(s) "
+            "dispatch_scenarios: pipeline_supply is missing scenario(s) "
             f"{missing}; the dispatch has no view of its own and cannot "
             "invent one -- supply it from the component's contract rows"
         )
     rows, index = [], []
-    for period in supply_dry.index:
+    for period in pipeline_supply.index:
         for scenario in scenarios:
             rows.append(dispatch(
-                supply_dry.at[period, scenario],
+                pipeline_supply.at[period, scenario],
                 local_demand.at[period, scenario],
                 net_storage.at[period, scenario],
                 capacity[period],
@@ -219,7 +220,8 @@ def to_contract(frame: pd.DataFrame, today, source_vintage) -> pd.DataFrame:
                 "issued_at": issued,
                 "source_vintage": vintage,
                 "method": (
-                    f"min(capacity, supply_dry - local_demand - net_storage); {note}"
+                    f"min(capacity, pipeline_supply - local_demand - "
+                    f"net_storage); {note}"
                     + f"; dispatched at the {scenario} case of supply, local "
                       "demand and storage -- capacity is exogenous and does "
                       "not vary by scenario"
@@ -274,11 +276,13 @@ def sidecar(frame: pd.DataFrame, daily_capacity: pd.Series) -> pd.DataFrame:
 def build(paths, today, capacity_series=None) -> pd.DataFrame:
     """The dispatch, built from the other components' contract CSVs.
 
-    `paths` are the component files `balance.assemble` reads. Supply arrives
-    **dry** — `pricing/supply` emits `Supply` as dry gas and `SupplyMarketed`
-    beside it — which is what the balance identity needs, since marketed
-    production still carries the NGLs extracted before the gas reaches a
-    pipeline.
+    `paths` are the component files `balance.assemble` reads, and the supply
+    term is its `pipeline_supply` column — **not** `Supply`. `pricing/supply`
+    emits `Supply` as dry gas and `SupplyMarketed` beside it, which gets the
+    NGLs right; `pipeline_supply` goes one step further and takes off the
+    lease and plant fuel, which is burned at the wellhead and in the plant
+    and so never reaches a pipeline at all. Dispatching `Supply` instead
+    would offer the stack 0.900 Bcf/d of gas that does not exist.
 
     Capacity comes from `capacity.monthly`, pinned to `today` so the survey's
     staleness guard applies to the one path the forecast actually takes.
@@ -293,15 +297,17 @@ def build(paths, today, capacity_series=None) -> pd.DataFrame:
     def pivot(column):
         return rows.pivot(index="month", columns="scenario", values=column)
 
-    supply_dry = pivot("Supply")
+    pipeline_supply = pivot("pipeline_supply")
     local_demand = pivot("local_demand")
     net_storage = pivot("NetStorage")
-    months = supply_dry.index
+    months = pipeline_supply.index
     if capacity_series is None:
         capacity_series = capacity_mod.monthly(
             str(months.min()), str(months.max()), today=today
         )
-    return dispatch_scenarios(supply_dry, local_demand, net_storage, capacity_series)
+    return dispatch_scenarios(
+        pipeline_supply, local_demand, net_storage, capacity_series
+    )
 
 
 def run(paths, out, today, source_vintage, nagf=None, basis=None,
@@ -389,8 +395,9 @@ def _main() -> None:
     )
     parser.add_argument(
         "--inputs", required=True,
-        help="directory of the other components' contract CSVs (Supply, the "
-             "five demand components, NetStorage)",
+        help="directory of the other components' contract CSVs (Supply, "
+             "Residential, Commercial, Industrial, PowerBurn, FieldUse, "
+             "NetStorage); resolved by component, not by filename",
     )
     parser.add_argument("--out", required=True, help="output directory")
     parser.add_argument(

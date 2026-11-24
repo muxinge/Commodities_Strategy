@@ -338,7 +338,9 @@ def netback_price(month: str, *, wti_midland: float = 66.0) -> dict:
     if month not in balance.index:
         raise ValueError(f"{month} is not in the observed balance.")
     row = balance.loc[month]
-    must_leave = float(row["supply_dry"] - row["local_demand"] - row["net_storage"])
+    must_leave = float(
+        row["pipeline_supply"] - row["local_demand"] - row["net_storage"]
+    )
 
     prices = {"gulf_coast": gulf[month]}
     if month in dsw:

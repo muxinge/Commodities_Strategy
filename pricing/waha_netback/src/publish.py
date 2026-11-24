@@ -159,8 +159,8 @@ def must_leave_by_scenario(
 ) -> pd.DataFrame:
     """Bcf/d that has to leave the basin, per scenario and month.
 
-    `dry supply - local demand - net storage`, the balance identity's own
-    arithmetic.
+    `pipeline supply - local demand - net storage`, the balance identity's
+    own arithmetic.
 
     **No dry conversion here.** `runs/supply.csv` used to publish STEO MARKETED
     gas under the contract's `Supply` name -- 31.201 Bcf/d for 2026-12 where dry
@@ -169,11 +169,18 @@ def must_leave_by_scenario(
     converting a second time would compound to 0.763^2 = 0.582 and drop
     `must_leave` from 22 to 17 Bcf/d. Everything in a pipeline is processed gas,
     and every term of this identity is now on that basis.
+
+    **`pipeline_supply`, not `Supply`.** `balance.assemble` takes the lease
+    and plant fuel off supply before the shrink, because that gas burns at
+    the wellhead and in the plant and never reaches a pipeline. It is
+    therefore not demand either, and `local_demand` here is R/C/I plus power
+    burn only. Reading `Supply` and dropping `FieldUse` from demand would
+    hand the LP 0.900 Bcf/d of gas that does not exist.
     """
     frame = assembled(component_dir).reset_index()
     frame = frame[frame["period_type"].isin(("bom", "month"))].copy()
     frame["must_leave"] = (
-        frame["Supply"].astype(float)
+        frame["pipeline_supply"].astype(float)
         - frame["local_demand"].astype(float)
         - frame["NetStorage"].astype(float)
     )
@@ -556,7 +563,7 @@ def implied_available_capacity(
             )
         row = observed.loc[month]
         must_leave = float(
-            row["supply_dry"] - row["local_demand"] - row["net_storage"]
+            row["pipeline_supply"] - row["local_demand"] - row["net_storage"]
         )
         source = "observed balance"
 

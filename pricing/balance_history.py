@@ -16,10 +16,11 @@ removes the excuse.
 
 Two things here are deliberately awkward rather than hidden.
 
-**Provenance.** Three of the four columns are observed. Power burn is
-reconstructed -- there is no meter on Permian gas-fired generation, so it
-is inferred from Far West zone load through a conversion calibrated on one
-year. The frame says so in `.attrs["provenance"]`, because a panel that
+**Provenance.** Every column but power burn and `local_demand` is observed.
+Power burn is reconstructed -- there is no meter on Permian gas-fired
+generation, so it is inferred from Far West zone load through a conversion
+calibrated on one year -- and `local_demand` contains it, so it inherits
+that. The frame says so in `.attrs["provenance"]`, because a panel that
 does not say which columns are measured invites the reader to trust all of
 them equally.
 
@@ -32,6 +33,14 @@ same way. The other two components cannot do it: R/C/I and field use are a
 transformation of the latest EIA vintage with no archive behind them, and
 the power conversion carries one scalar fitted on 2025 and applied to every
 period. `contaminated_inputs()` names both rather than letting them pass.
+
+**Field use is not demand here.** Lease fuel burns at the wellhead and plant
+fuel inside the processing plant, so neither is ever pipeline gas. `rci` is
+R/C/I only, `local_demand` is `rci + power_burn`, and field use is deducted
+from supply -- on the marketed basis it was measured on, so the deduction is
+`field_use x DRY_FACTOR` and the column consumers close the identity against
+is `pipeline_supply`. `balance.py` does the same thing to the forward
+components and its docstring derives the arithmetic.
 """
 
 from __future__ import annotations
@@ -50,7 +59,10 @@ PRICING_DIR = Path(__file__).resolve().parent
 PROVENANCE: dict[str, str] = {
     "supply_dry": "observed",
     "net_storage": "observed",
-    "rci_fielduse": "observed",
+    "rci": "observed",
+    "field_use": "observed",
+    "field_use_dry": "observed",
+    "pipeline_supply": "observed",
     "power_burn": "reconstructed",
     "local_demand": "reconstructed",
 }
@@ -206,22 +218,64 @@ def net_storage(months: pd.PeriodIndex, as_of: date) -> pd.Series:
 # --------------------------------------------------------------------------
 
 
-def rci_fielduse(months: pd.PeriodIndex) -> pd.Series:
-    """Residential + commercial + industrial + field use, Bcf/d.
+#: How the component names field use in its own `history()` keys. R/C/I keep
+#: their contract names; this one does not.
+_FIELD_USE_KEY = "Field Use"
+
+
+def _rci_parts(wanted: set[str], name: str) -> pd.Series:
+    """Sum the component's `(component, state)` series whose component is wanted."""
+    parts = _rci_history().history()
+    available = {component for component, _ in parts}
+    unknown = wanted - available
+    if unknown:
+        raise ValueError(
+            f"the demand component published no series for "
+            f"{', '.join(sorted(unknown))}; it published "
+            f"{', '.join(sorted(available))}"
+        )
+    total: pd.Series | None = None
+    for (component, _state), series in parts.items():
+        if component not in wanted:
+            continue
+        on_periods = series.copy()
+        on_periods.index = pd.PeriodIndex(on_periods.index, freq="M")
+        total = on_periods if total is None else total.add(on_periods, fill_value=0.0)
+    if total is None:
+        raise ValueError(f"the demand component returned no series for {name}")
+    return total.rename(name)
+
+
+def rci(months: pd.PeriodIndex) -> pd.Series:
+    """Residential + commercial + industrial, Bcf/d.
+
+    Pipeline deliveries, which is what the balance identity means by local
+    demand. Field use is NOT in here and is not demand at all -- it is
+    burned before the gas is pipeline gas, so it comes off supply. See
+    `field_use`.
 
     No `as_of`: this component is a transformation of the latest EIA
     vintage with no archive behind it, so every call sees today's revisions.
     `contaminated_inputs` says so.
     """
-    parts = _rci_history().history()
-    total: pd.Series | None = None
-    for series in parts.values():
-        on_periods = series.copy()
-        on_periods.index = pd.PeriodIndex(on_periods.index, freq="M")
-        total = on_periods if total is None else total.add(on_periods, fill_value=0.0)
-    if total is None:
-        raise ValueError("the demand component returned no series")
-    return total.reindex(months).rename("rci_fielduse")
+    parts = _rci_parts({"Residential", "Commercial", "Industrial"}, "rci")
+    return parts.reindex(months).rename("rci")
+
+
+def field_use(months: pd.PeriodIndex) -> pd.Series:
+    """Lease fuel + plant fuel, Bcf/d, measured WET at the wellhead.
+
+    Every input is a wellhead or plant measurement with no marketed-to-dry
+    conversion anywhere: RRC disposition-code-1 lease fuel, RRC county gas
+    production times `PLANT_FUEL_RATE`, and OCD Eddy+Lea produced gas times
+    the borrowed Texas rates. So it is on the MARKETED basis, not the dry
+    basis `supply_dry` is on, and `field_use_dry` is what the balance
+    actually subtracts.
+
+    It is reported because it is worth reading, not because it is demand.
+    """
+    parts = _rci_parts({_FIELD_USE_KEY}, "field_use")
+    return parts.reindex(months).rename("field_use")
 
 
 # --------------------------------------------------------------------------
@@ -310,10 +364,13 @@ def contaminated_inputs() -> list[str]:
         f"falls back to the RAW anchoring, which is a different conversion "
         f"under the same column name -- the series' attrs say which was "
         f"used",
-        "rci_fielduse: a transformation of the latest EIA vintage, with no "
-        "archive to replay, so every backtest origin sees today's revisions",
-        f"supply_dry: DRY_FACTOR={_supply_fetch().DRY_FACTOR} is a fixed "
-        f"marketed-to-dry scalar, not a per-month measurement",
+        "rci and field_use: a transformation of the latest EIA vintage, "
+        "with no archive to replay, so every backtest origin sees today's "
+        "revisions",
+        f"supply_dry and field_use_dry: DRY_FACTOR="
+        f"{_supply_fetch().DRY_FACTOR} is a fixed marketed-to-dry scalar, "
+        f"not a per-month measurement, and pipeline_supply applies it to "
+        f"both terms",
     ]
 
 
@@ -331,12 +388,23 @@ def _monthly_balance_cached(start: str, end: str, as_of: date) -> pd.DataFrame:
         {
             "supply_dry": supply_dry(months, as_of),
             "net_storage": net_storage(months, as_of),
-            "rci_fielduse": rci_fielduse(months),
+            "rci": rci(months),
+            "field_use": field_use(months),
             "power_burn": power_burn(months, as_of),
         },
         index=months,
     )
-    frame["local_demand"] = frame["rci_fielduse"] + frame["power_burn"]
+    # Field use is burned before the gas is pipeline gas, so it comes off
+    # SUPPLY, and it comes off the marketed basis it was measured on -- which
+    # means the dry-basis deduction is `field_use x DRY_FACTOR`:
+    #
+    #     pipeline_supply = (marketed - field_use) x DRY_FACTOR
+    #                     = supply_dry - field_use x DRY_FACTOR
+    #
+    # `balance.py` does the identical arithmetic on the forward components.
+    frame["field_use_dry"] = frame["field_use"] * _supply_fetch().DRY_FACTOR
+    frame["pipeline_supply"] = frame["supply_dry"] - frame["field_use_dry"]
+    frame["local_demand"] = frame["rci"] + frame["power_burn"]
     frame.insert(0, "month", [str(p) for p in months])
     frame = frame.reset_index(drop=True)
     frame.attrs["provenance"] = dict(PROVENANCE)
@@ -353,9 +421,16 @@ def monthly_balance(
 
     Months are `"YYYY-MM"` strings, matching the contract's convention so
     this frame joins to component output without a cast. Every quantity is
-    Bcf/d. `local_demand` is the five demand components summed, which is
-    what the balance identity means by it -- it is derived, so it inherits
-    power burn's provenance rather than claiming to be observed.
+    Bcf/d. `local_demand` is PIPELINE deliveries -- R/C/I plus power burn --
+    which is what the balance identity means by it; it is derived, so it
+    inherits power burn's provenance rather than claiming to be observed.
+
+    The identity closes on `pipeline_supply`, not `supply_dry`:
+    `pipeline_supply = local_demand + net_exports + net_storage`. Field use
+    is lease and plant fuel burned before the gas reaches a pipeline, so it
+    is deducted from supply rather than counted as demand, and because it is
+    measured WET the deduction is the shrunk `field_use_dry`. `field_use`
+    itself is carried beside it to be read, not to be summed into demand.
     """
     cached = _monthly_balance_cached(start, end, as_of or date.today())
     frame = cached.copy()
