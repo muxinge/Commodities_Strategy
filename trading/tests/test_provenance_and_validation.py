@@ -202,16 +202,100 @@ def _splits() -> dict:
 
 
 def _comparison_without_a_test_split() -> pd.DataFrame:
+    """The measured table: 324 training rows are 4 distinct forecast values and
+    9 validation rows are 2, because one constant is published per delivery month."""
     return pd.DataFrame([
-        {"split": "training", "model_name": S.BASELINE_MODEL_NAME,
-         "n_forecasts": 324, "rmse_usd_per_mmbtu": 0.291303},
-        {"split": "training", "model_name": S.PRICING_MODEL_NAME,
-         "n_forecasts": 324, "rmse_usd_per_mmbtu": 1.217303},
-        {"split": "validation", "model_name": S.BASELINE_MODEL_NAME,
-         "n_forecasts": 9, "rmse_usd_per_mmbtu": 0.356605},
-        {"split": "validation", "model_name": S.PRICING_MODEL_NAME,
-         "n_forecasts": 9, "rmse_usd_per_mmbtu": 0.299363},
+        {"split": "training", "model_name": S.BASELINE_MODEL_NAME, "n_forecasts": 324,
+         "n_distinct_forecasts": 324, "rmse_usd_per_mmbtu": 0.291303},
+        {"split": "training", "model_name": S.PRICING_MODEL_NAME, "n_forecasts": 324,
+         "n_distinct_forecasts": 4, "rmse_usd_per_mmbtu": 1.217303},
+        {"split": "validation", "model_name": S.BASELINE_MODEL_NAME, "n_forecasts": 9,
+         "n_distinct_forecasts": 9, "rmse_usd_per_mmbtu": 0.356605},
+        {"split": "validation", "model_name": S.PRICING_MODEL_NAME, "n_forecasts": 9,
+         "n_distinct_forecasts": 2, "rmse_usd_per_mmbtu": 0.299363},
     ])
+
+
+def _forecasts_frame() -> pd.DataFrame:
+    """Two decision dates against one published nowcast, issued after both."""
+    rows = []
+    for decision, current in (("2023-01-02", 1.0), ("2024-10-28", 2.4)):
+        for model, price in ((S.BASELINE_MODEL_NAME, current), (S.PRICING_MODEL_NAME, -0.691212)):
+            rows.append({"forecast_date": pd.Timestamp(decision),
+                         "decision_time": pd.Timestamp(decision) + pd.Timedelta(hours=23),
+                         "delivery_month": "2024-12", "pricing_kind": "nowcast",
+                         "pricing_issued_at": pd.Timestamp("2026-11-23"),
+                         "forecast_issued_after_decision": True, "model_name": model,
+                         "current_price_usd_per_mmbtu": current,
+                         "forecast_price_usd_per_mmbtu": price,
+                         "selected_model": model == S.PRICING_MODEL_NAME})
+    return pd.DataFrame(rows)
+
+
+# ---- Finding I: a row count is not an observation count ----
+def test_a_row_count_is_printed_as_a_row_count_beside_the_distinct_values():
+    """324 training rows are 324 repetitions of 4 distinct forecast values, and 9
+    validation rows are 2. The old per-date OLS refit made a row count a fair
+    proxy for independent evidence; one published constant per delivery month does
+    not, and a reader must not be able to read 324 rows as 324 observations."""
+    pricing = _comparison_without_a_test_split()
+    text = "\n".join(step08.split_coverage_lines(_splits(), pricing))
+    text += "\n" + "\n".join(step08.model_versus_baseline_lines(pricing))
+    text += "\n" + "\n".join(step08.out_of_sample_lines(pricing))
+    assert "rows" in text, "the row count must be labelled as a row count"
+    for distinct in ("4 distinct", "2 distinct"):
+        assert distinct in text, distinct
+    # and the counts must not be printed bare as though they were observations
+    assert "n=324 forecasts evaluated" not in text
+
+
+# ---- Finding B: the lookahead and the nowcast, at the comparison ----
+def test_the_comparison_states_the_lookahead_and_the_nowcast():
+    """682 of 682 forecast rows are issued after their own decision, and every
+    priced month is a nowcast of a month that had already settled. A reader who
+    sees 'validation (n=9): lower RMSE is pricing_waha_netback' beside a
+    small-sample caveat concludes more data might confirm an edge. It could not:
+    the comparison is structurally unachievable with this data."""
+    lines = step08.model_versus_baseline_lines(_comparison_without_a_test_split(),
+                                               _forecasts_frame())
+    text = "\n".join(lines)
+    assert "LOOKAHEAD" in text.upper()
+    assert "4 of 4" in text, "the affected row count is counted, not asserted"
+    assert "2026-11-23" in text, "the forecast issue date"
+    assert "2023-01-02" in text and "2024-10-28" in text, "the decision dates it precedes"
+    assert "NOWCAST" in text.upper()
+    assert "2024-12" in text, "the priced months"
+
+
+def test_the_comparison_says_nothing_extra_when_it_is_given_no_forecasts():
+    """The per-split comparison keeps working on the comparison table alone."""
+    plain = step08.model_versus_baseline_lines(_comparison_without_a_test_split())
+    assert not any("LOOKAHEAD" in line.upper() for line in plain)
+
+
+# ---- Finding E: the signal is an undisclosed cross-series offset ----
+def test_the_summary_says_the_forecast_and_the_traded_price_are_different_series():
+    """The forecast is a real nowcast of a real delivery month, differenced
+    against a fabricated price for a fictional contract that shares only a month
+    label. That offset IS the signal, and the RMSE comparison therefore measures
+    the offset between two series rather than forecast skill."""
+    text = "\n".join(step08.forecast_construction_lines(_forecasts_frame()))
+    assert "different series" in text.lower()
+    assert "skill" in text.lower()
+    # The measured |delta| figures, computed from the frame rather than typed:
+    # |1.0 - -0.691212| and |2.4 - -0.691212| mean 2.3912, max 3.0912.
+    assert "2.3912" in text and "3.0912" in text, text
+
+
+# ---- Finding L: nothing in this pipeline is fitted ----
+def test_the_comparison_header_does_not_call_the_pricing_model_fitted():
+    """step03's own regression was deleted; the pricing model's level is READ, not
+    fitted here. The adjacent `sample` column was fixed from settings in the same
+    commit and this header line was missed."""
+    text = "\n".join(step08.pricing_comparison_lines(_comparison_without_a_test_split()))
+    assert "fitted-model" not in text.lower(), "nothing in this pipeline is fitted"
+    assert "nothing here is fitted" in text.lower()
+    assert S.PRICING_MODEL_NAME in text and S.BASELINE_MODEL_NAME in text
 
 
 def test_a_split_with_no_rows_is_named_not_evaluated():

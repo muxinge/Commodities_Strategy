@@ -139,6 +139,29 @@ def pricing_coverage(state: dict) -> pd.DataFrame:
 
 
 # ---- Step 3: Attach the published forecast to each dated contract ----
+def cross_series_caveat(state: dict, contract_row: pd.Series) -> str:
+    """Say, on the row, that the forecast and the traded price are different series.
+
+    THE SIGNAL IS AN OFFSET BETWEEN TWO SERIES. `forecast_price_usd_per_mmbtu` is
+    the pricing component's basis for a REAL delivery month. The price it is
+    compared against -- `current_price_usd_per_mmbtu`, and the settlement step08
+    scores it on -- is this run's own contract, whose ticker and provenance are
+    read off the contract table below. In synthetic mode that is a fabricated price
+    for a fictional contract that shares nothing with the model's series except a
+    month label. Nothing in the code or the outputs said so, and that offset is the
+    entire signal: every candidate in this book is short at the same forecast
+    spread. The arithmetic is unchanged; what changes is that it is now stated.
+    """
+    ticker = str(contract_row.get("provider_ticker", "unnamed"))
+    price_source = str(contract_row.get("source", _source_name(state)))
+    return (f"CROSS-SERIES: the forecast level is {S.PRICING_FORECAST_MODEL}'s published "
+            f"basis for {contract_row['delivery_month']}; the price it is differenced "
+            f"against is contract {contract_row['contract_id']} (provider_ticker "
+            f"{ticker}, source {price_source}), a different series that shares only a "
+            f"month label with it. A forecast-versus-settlement error therefore measures "
+            f"the offset between the two series, not this model's forecast skill.")
+
+
 def _contract_forecast_rows(state: dict, contract_row: pd.Series,
                             decision_date: pd.Timestamp) -> list[dict]:
     """Return the baseline and the pricing-model forecast for one contract/date.
@@ -183,6 +206,7 @@ def _contract_forecast_rows(state: dict, contract_row: pd.Series,
         # `forecast_source` are set per model below, because the two rows of a pair
         # do not come from the same place.
         "market_input_source": _source_name(state),
+        "cross_series_caveat": cross_series_caveat(state, contract_row),
     }
     pricing_label = bridge.forecast_source_label(S.PRICING_FORECAST_MODEL, kind)
     baseline_label = _source_name(state)
@@ -294,6 +318,23 @@ def main(state: dict | None = None) -> dict:
     stale = int(forecasts["forecast_issued_after_decision"].sum()) if not forecasts.empty else 0
     print(f"LOOKAHEAD: {stale} of {len(forecasts)} forecast rows were issued AFTER their own "
           "decision date, and a nowcast also knows its own month's realised balance.")
+    if not forecasts.empty:
+        # THE SIGNAL IS A CROSS-SERIES OFFSET, and until now nothing said so. The
+        # magnitudes are computed from this run's own rows, never typed.
+        selected = forecasts[forecasts["selected_model"] == True]
+        offsets = (selected["forecast_price_usd_per_mmbtu"]
+                   - selected["current_price_usd_per_mmbtu"]).abs()
+        all_contracts = state["contracts"]
+        traded = all_contracts.loc[all_contracts["delivery_month"].isin(selected["delivery_month"])]
+        tickers = ", ".join(sorted(traded["provider_ticker"].astype(str).unique()))
+        print(f"CROSS-SERIES: the forecast level is {model}'s published basis for a real "
+              f"delivery month; the price it is differenced against is this run's own "
+              f"contract settlement ({tickers}; source "
+              f"{', '.join(sorted(traded['source'].astype(str).unique()))}, seed "
+              f"{S.SYNTHETIC_SEED}). The two share only a month label, so the gap between "
+              f"them IS the signal: |forecast - traded price| averages {offsets.mean():.4f} "
+              f"and reaches {offsets.max():.4f} USD/MMBtu over {len(offsets)} rows. A "
+              "forecast-versus-settlement error measures that offset, not forecast skill.")
     stress = state["stress_scenarios"]
     spread_shocks = (stress["near_month_shock_usd_per_mmbtu"]
                      - stress["far_month_shock_usd_per_mmbtu"])

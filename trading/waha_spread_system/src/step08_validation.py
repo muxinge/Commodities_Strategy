@@ -149,7 +149,14 @@ def pricing_comparison(evaluation: pd.DataFrame) -> pd.DataFrame:
     for (name, model_name), group in paired.groupby(["split", "model_name"], sort=True):
         rows.append({"split": name, "model_name": model_name,
             "sample": f"identical valid {S.PRICING_MODEL_NAME}/{S.BASELINE_MODEL_NAME} observations",
-            "n_forecasts": len(group), "rmse_usd_per_mmbtu": root_mean_square(group["forecast_error_usd_per_mmbtu"]),
+            "n_forecasts": len(group),
+            # A ROW COUNT IS NOT AN OBSERVATION COUNT. The pricing model publishes
+            # ONE constant per delivery month, so its rows are repetitions of a
+            # handful of values: the 324-row training split holds 4 of them. The
+            # deleted per-date OLS refit produced a fresh number every date, which
+            # made a row count a fair proxy for independent evidence; this does not.
+            "n_distinct_forecasts": int(group["forecast_price_usd_per_mmbtu"].round(10).nunique()),
+            "rmse_usd_per_mmbtu": root_mean_square(group["forecast_error_usd_per_mmbtu"]),
             "mean_error_usd_per_mmbtu": float(group["forecast_error_usd_per_mmbtu"].mean())})
     return pd.DataFrame(rows)
 
@@ -450,6 +457,120 @@ def split_row_count(split_name_value: str, pricing: pd.DataFrame) -> int:
     return int(rows.max()) if len(rows) else 0
 
 
+def split_distinct_count(split_name_value: str, pricing: pd.DataFrame) -> int:
+    """Return how many DISTINCT forecast values a split's selected model evaluated.
+    The smaller of the two numbers beside every row count, and the honest one.
+    """
+    if pricing.empty or "split" not in pricing.columns or "n_distinct_forecasts" not in pricing.columns:
+        return 0
+    rows = pricing.loc[(pricing["split"] == split_name_value)
+                       & (pricing["model_name"] == S.PRICING_MODEL_NAME), "n_distinct_forecasts"]
+    return int(rows.max()) if len(rows) else 0
+
+
+def evidence_phrase(split_name_value: str, pricing: pd.DataFrame) -> str:
+    """Return "N rows, M distinct forecast values" for one split, or just the rows.
+    One formatter, so no printed count can describe the evidence differently.
+    """
+    rows = split_row_count(split_name_value, pricing)
+    distinct = split_distinct_count(split_name_value, pricing)
+    if distinct == 0:
+        return f"n={rows} forecast rows"
+    return f"n={rows} forecast rows, {distinct} distinct forecast values"
+
+
+def forecast_construction_lines(forecasts: pd.DataFrame) -> list[str]:
+    """State how the forecast and the price it is scored against are built.
+
+    WHY THIS BELONGS BESIDE THE COMPARISON, NOT IN A FOOTNOTE. Two facts decide
+    how every RMSE below can be read, and neither was anywhere in this file:
+
+    1. LOOKAHEAD. One published pricing run has one issue date, and it is after
+       every decision date in this system, so every forecast row is issued after
+       the decision it is attached to. Every priced month is also a NOWCAST, priced
+       from that month's own realised quantities and realised Gulf Coast settle.
+       The comparison is not a small sample of a fair test; it is structurally
+       unachievable with this data, and no amount of extra data fixes it.
+
+    2. TWO DIFFERENT SERIES. The forecast is the pricing model's real basis level
+       for a real delivery month. The price it is differenced against is this run's
+       own contract settlement, which in synthetic mode is a fabricated price for a
+       fictional contract (provider_ticker FICTIONAL_<month>, seed
+       SYNTHETIC_SEED) that shares nothing with the model's series but a month
+       label. That offset is the whole signal, and it means the RMSE below measures
+       the gap between two series rather than the pricing model's forecast skill.
+
+    Every number printed here is computed from the frame, not typed.
+    """
+    lines: list[str] = []
+    if forecasts is None or len(forecasts) == 0:
+        return lines
+    frame = forecasts
+    issued = pd.to_datetime(frame.get("pricing_issued_at"), errors="coerce").dropna()
+    decisions = pd.to_datetime(frame["forecast_date"], errors="coerce").dropna()
+    stale = int(pd.Series(frame.get("forecast_issued_after_decision", False)).fillna(False).astype(bool).sum())
+    kinds = sorted({str(value) for value in frame.get("pricing_kind", pd.Series(dtype=str)).dropna().unique()})
+    months = sorted({str(value) for value in frame.get("delivery_month", pd.Series(dtype=str)).dropna().unique()})
+    lines.append("")
+    lines.append("HOW THESE FORECASTS WERE BUILT - read before any RMSE below:")
+    if len(issued):
+        lines.append(f"  LOOKAHEAD: the pricing run was issued {issued.max().date()}, after every "
+                     f"decision date here, which run from {decisions.min().date()} to "
+                     f"{decisions.max().date()}.")
+    lines.append(f"  {stale} of {len(frame)} forecast rows were issued AFTER their own decision "
+                 "date. Not some: every one of them.")
+    if kinds == ["nowcast"]:
+        lines.append(f"  EVERY priced month is a NOWCAST, not a forward forecast: "
+                     f"{', '.join(months)}. A nowcast is priced from that month's own REALISED "
+                     "quantities and realised Gulf Coast settle, so it knows things no "
+                     "forecaster at the decision date could have known.")
+    elif kinds:
+        lines.append(f"  Pricing kinds in play: {', '.join(kinds)}. A nowcast is priced from its "
+                     "own month's realised quantities and realised Gulf Coast settle.")
+    lines.append("  So the comparison below is NOT a small sample of a fair test. It is "
+                 "structurally unachievable with this data, and more data would not confirm "
+                 "an edge.")
+    selected = frame.loc[frame.get("selected_model", False) == True] if "selected_model" in frame else frame
+    if len(selected) and {"forecast_price_usd_per_mmbtu", "current_price_usd_per_mmbtu"} <= set(selected.columns):
+        offsets = (pd.to_numeric(selected["forecast_price_usd_per_mmbtu"], errors="coerce")
+                   - pd.to_numeric(selected["current_price_usd_per_mmbtu"], errors="coerce")).abs().dropna()
+        if len(offsets):
+            lines.append("  TWO DIFFERENT SERIES. The forecast level is the pricing model's basis "
+                         "for the delivery month; the price it is differenced against is this "
+                         "run's own contract settlement, a different series that shares only a "
+                         "month label with it. In synthetic mode that settlement is a fabricated "
+                         "price for a fictional contract.")
+            lines.append(f"  The gap between the two is the entire signal: |forecast level - "
+                         f"traded price| averages {format_number(float(offsets.mean()), 4)} and "
+                         f"reaches {format_number(float(offsets.max()), 4)} USD/MMBtu over "
+                         f"{len(offsets)} selected rows. The RMSE below therefore measures that "
+                         "series offset, NOT the pricing model's forecast skill.")
+    return lines
+
+
+def pricing_comparison_lines(pricing: pd.DataFrame) -> list[str]:
+    """Print each split/model row count beside its distinct-forecast count.
+
+    The header used to say "identical valid FITTED-MODEL/baseline observations".
+    Nothing here is fitted: step03's own regression was deleted and the pricing
+    model's published level is read. The adjacent `sample` column was corrected
+    from settings in the same commit and this line was missed.
+    """
+    lines = ["", f"Pricing comparisons use identical valid {S.PRICING_MODEL_NAME}/"
+                 f"{S.BASELINE_MODEL_NAME} observations. Nothing here is fitted: the "
+                 f"{S.PRICING_MODEL_NAME} level is READ from the pricing component's "
+                 "published run. Each split reports forecast ROWS and, beside it, how many "
+                 "DISTINCT forecast values those rows contain:"]
+    for row in pricing.to_dict("records"):
+        distinct = row.get("n_distinct_forecasts")
+        distinct_text = ("" if distinct is None or pd.isna(distinct)
+                         else f", {int(distinct)} distinct forecast values")
+        lines.append(f"  {row['split']} / {row['model_name']}: n={row['n_forecasts']} rows"
+                     f"{distinct_text}, RMSE="
+                     f"{format_number(row['rmse_usd_per_mmbtu'], 5)} USD/MMBtu")
+    return lines
+
+
 def split_coverage_lines(splits: dict, pricing: pd.DataFrame) -> list[str]:
     """State every split's evaluated row count, and name the empty ones as empty.
 
@@ -471,7 +592,9 @@ def split_coverage_lines(splits: dict, pricing: pd.DataFrame) -> list[str]:
                          "observations fall in this window. No statistic below "
                          "describes this split.")
         else:
-            lines.append(f"  {name}: n={count} forecasts evaluated")
+            # ROWS, and the distinct values inside them. One published constant per
+            # delivery month means a row count overstates the evidence badly.
+            lines.append(f"  {name}: {evidence_phrase(name, pricing)} evaluated")
     lines.append("  Cause of an empty window: splits are cut on daily price dates, but a "
                  "forecast matures only when its delivery month settles; the two clocks "
                  "are offset by the forecast horizon.")
@@ -512,12 +635,21 @@ def threshold_lines(threshold: float, splits: dict, pricing: pd.DataFrame,
     return lines
 
 
-def model_versus_baseline_lines(pricing: pd.DataFrame) -> list[str]:
+def model_versus_baseline_lines(pricing: pd.DataFrame,
+                                 forecasts: pd.DataFrame | None = None) -> list[str]:
     """Name the better model in each split SEPARATELY, from the numbers.
     One sentence spanning the splits would be false: the two splits disagree.
+
+    `forecasts` supplies the construction block that must be read with these
+    numbers -- the lookahead, the nowcast, and the cross-series offset. It is
+    printed HERE, immediately above the comparison, rather than in the
+    limitations footer, because a reader who sees "lower RMSE is
+    pricing_waha_netback" beside only a small-sample caveat concludes that more
+    data might confirm an edge, and it could not.
     """
-    lines = ["", "Pricing model against the no-change baseline, stated per split because "
-                 "the splits DISAGREE and no sentence covers both:"]
+    lines = forecast_construction_lines(forecasts) if forecasts is not None else []
+    lines.extend(["", "Pricing model against the no-change baseline, stated per split because "
+                      "the splits DISAGREE and no sentence covers both:"])
     if pricing.empty or "split" not in pricing.columns:
         lines.append("  No split evaluated any forecast; there is nothing to compare.")
         return lines
@@ -528,9 +660,8 @@ def model_versus_baseline_lines(pricing: pd.DataFrame) -> list[str]:
             continue
         model_rmse = float(rows.at[S.PRICING_MODEL_NAME, "rmse_usd_per_mmbtu"])
         baseline_rmse = float(rows.at[S.BASELINE_MODEL_NAME, "rmse_usd_per_mmbtu"])
-        count = int(rows["n_forecasts"].max())
         better = S.PRICING_MODEL_NAME if model_rmse < baseline_rmse else S.BASELINE_MODEL_NAME
-        lines.append(f"  {name} (n={count}): lower RMSE is {better}. "
+        lines.append(f"  {name} ({evidence_phrase(name, pricing)}): lower RMSE is {better}. "
                      f"{S.PRICING_MODEL_NAME} {format_number(model_rmse, 4)} vs "
                      f"{S.BASELINE_MODEL_NAME} {format_number(baseline_rmse, 4)} USD/MMBtu.")
     return lines
@@ -547,10 +678,8 @@ def summary_text(state: dict, splits: dict, threshold: float,
         lines.append(f"  {name}: {first_date.date()} through {last_date.date()}")
     lines.extend(split_coverage_lines(splits, pricing))
     lines.extend(threshold_lines(threshold, splits, pricing, state.get("_threshold_tuning")))
-    lines.extend(["", "Pricing comparisons use identical valid fitted-model/baseline observations:"])
-    for row in pricing.to_dict("records"):
-        lines.append(f"  {row['split']} / {row['model_name']}: n={row['n_forecasts']}, RMSE={format_number(row['rmse_usd_per_mmbtu'], 5)} USD/MMBtu")
-    lines.extend(model_versus_baseline_lines(pricing))
+    lines.extend(pricing_comparison_lines(pricing))
+    lines.extend(model_versus_baseline_lines(pricing, state.get("forecasts")))
     lines.extend(["", "Trading buckets are in signal_buckets.csv. Scaled scores are not win "
                   "probabilities, and a bucket below the stated sample floor reports its "
                   "correlation as unavailable rather than as a number.", ""])
@@ -571,11 +700,18 @@ def out_of_sample_lines(pricing: pd.DataFrame) -> list[str]:
     test = split_row_count("test", pricing)
     out_of_sample = validation + test
     return [f"- THE SYSTEMATIC MODEL HAS NEVER BEEN EVALUATED OUT OF SAMPLE. The only "
-            f"non-trivial sample is the {training} IN-SAMPLE training forecasts. The "
+            f"non-trivial sample is the {training} IN-SAMPLE training forecast ROWS. The "
             f"validation window evaluated {validation} and the test window {test}, "
-            f"{out_of_sample} out-of-sample forecasts in total. Neither a win nor a loss "
+            f"{out_of_sample} out-of-sample forecast rows in total. Neither a win nor a loss "
             "on a sample that size is evidence of anything, and no claim here should be "
-            "read as one."]
+            "read as one.",
+            f"- AND THOSE ROW COUNTS OVERSTATE THE EVIDENCE. The pricing model publishes ONE "
+            f"constant per delivery month, so the {training} training rows contain "
+            f"{split_distinct_count('training', pricing)} distinct forecast values and the "
+            f"{validation} validation rows contain "
+            f"{split_distinct_count('validation', pricing)}. The deleted per-date OLS refit "
+            "produced a new number at every decision date, which made a row count a fair "
+            "proxy for independent evidence. This does not."]
 
 
 def limitation_lines(state: dict, pricing: pd.DataFrame | None = None) -> list[str]:
