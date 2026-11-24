@@ -38,9 +38,18 @@ pricing/net_exports/reference_capacity_balance/output/
 */ampl/inputs/demo_*
 */ampl/inputs/archived_*
 */ampl/results/
-# Exception, force-added: pricing/waha_netback/runs/forecast/ is committed because
-# pricing/dashboard/build.py reads it to rebuild index.html, so without it a fresh clone
-# cannot regenerate the dashboard.
+# Two exceptions, both force-added past the `runs/` rule above:
+#
+# pricing/waha_netback/runs/forecast/ -- pricing/dashboard/build.py reads it to rebuild
+# index.html, so without it a fresh clone cannot regenerate the dashboard.
+#
+# pricing/runs/ -- the hand-off directory between the pricing components and their three
+# consumers (net_exports, waha_netback, balance.py). No script populates it and for two of
+# the seven series no command can, so an unversioned copy meant a fresh clone could not run
+# the second half of the pricing model at all. Note that the committed supply.csv carries
+# MARKETED gas where a fresh run emits dry; see the strict xfail in
+# pricing/tests/test_balance_history.py, which explains why regenerating it alone would
+# double-count.
 
 # ---- Archive extractions whose .zip is committed beside them ----
 pricing/demand/power/downloads/x860/

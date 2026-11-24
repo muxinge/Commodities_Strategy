@@ -410,16 +410,24 @@ def _main() -> None:
         datetime.date.fromisoformat(args.today) if args.today else datetime.date.today()
     )
     inputs = Path(args.inputs)
-    wanted = ("Supply", "Residential", "Commercial", "Industrial", "FieldUse",
-              "PowerBurn", "NetStorage")
-    paths = [inputs / f"{name}.csv" for name in wanted]
-    missing = [p.name for p in paths if not p.exists()]
-    if missing:
-        raise SystemExit(
-            f"missing component file(s) in {inputs}: {', '.join(missing)}. "
-            f"Run those components first; net exports dispatches their output "
-            f"and has no view of its own."
-        )
+    # Resolve by COMPONENT, not by filename. This used to build one path per
+    # component -- Supply.csv, Residential.csv, FieldUse.csv and four more --
+    # and those names have never existed in pricing/runs/, which packs the four
+    # non-power demand components into demand.csv. The documented command
+    # therefore failed on a directory holding every component it needs. Every
+    # contract row states its own component, so balance.resolve_components asks
+    # which file CARRIES one instead of guessing what it is called.
+    #
+    # `prefer` states the PowerBurn calibration: pricing/runs/ holds power.csv,
+    # power_observed.csv and power_raw.csv, all carrying PowerBurn. power.csv is
+    # what this component's own publish.py reads, so the two stay consistent.
+    import balance
+
+    try:
+        resolved = balance.resolve_components(inputs, prefer=("power.csv",))
+    except Exception as error:
+        raise SystemExit(str(error))
+    paths = sorted(set(resolved.values()))
     body = run(
         paths,
         out=Path(args.out),

@@ -4,7 +4,12 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from balance import assemble, cross_check
+from balance import (
+    REQUIRED_COMPONENTS,
+    assemble,
+    cross_check,
+    resolve_components,
+)
 from contract import ContractError
 
 _DEMAND = ("Residential", "Commercial", "Industrial", "FieldUse", "PowerBurn")
@@ -147,3 +152,104 @@ def test_a_nan_in_one_component_does_not_silently_zero_the_balance(tmp_path):
 
     with pytest.raises(ContractError, match="NaN|not a number"):
         assemble(paths)
+
+
+# --------------------------------------------------------------------------
+# Resolving components to files: read the contract, not the filename
+# --------------------------------------------------------------------------
+
+
+def _write_grouped(tmp_path: Path, filename: str, components, periods=_NOV) -> Path:
+    """Write several components into ONE file, as pricing/runs/demand.csv does."""
+    path = tmp_path / filename
+    frames = [_contract_frame(name, periods) for name in components]
+    pd.concat(frames, ignore_index=True).to_csv(path, index=False)
+    return path
+
+
+def test_resolve_finds_components_grouped_into_one_file(tmp_path):
+    """The real pricing/runs/ packs four demand components into demand.csv.
+
+    `net_exports/src/forecast.py` demanded one file NAMED per component --
+    Supply.csv, Residential.csv and five more -- and those names have never
+    existed in that directory, so its documented command failed immediately
+    on a layout that holds every component it needs. Every row carries its
+    own `component`, so the file names are redundant information and the
+    only robust question is which file CARRIES a component."""
+    _write_grouped(tmp_path, "demand.csv", _DEMAND[:4])
+    _write_grouped(tmp_path, "supply.csv", ["Supply"])
+    _write_grouped(tmp_path, "power_observed.csv", ["PowerBurn"])
+    _write_grouped(tmp_path, "net_storage.csv", ["NetStorage"])
+
+    found = resolve_components(tmp_path)
+
+    assert set(found) == set(REQUIRED_COMPONENTS)
+    assert found["Residential"].name == "demand.csv"
+    assert found["FieldUse"].name == "demand.csv"
+    assert found["Supply"].name == "supply.csv"
+    assert found["PowerBurn"].name == "power_observed.csv"
+    # One path per component, so balance.assemble's double-count guard holds.
+    assert len(set(found.values())) == 4
+
+
+def test_resolve_ignores_files_that_are_not_contract_output(tmp_path):
+    """pricing/runs/ also holds balance.csv, which is assemble's OUTPUT: it has
+    a column per component and no `component` column at all. Globbing *.csv
+    without checking the schema would feed the balance its own output."""
+    _write_grouped(tmp_path, "demand.csv", _DEMAND)
+    _write_grouped(tmp_path, "supply.csv", ["Supply"])
+    _write_grouped(tmp_path, "net_storage.csv", ["NetStorage"])
+    pd.DataFrame({"period": ["2026-11"], "scenario": ["base"],
+                  "Supply": [28.0], "local_demand": [5.45]}).to_csv(
+        tmp_path / "balance.csv", index=False)
+
+    found = resolve_components(tmp_path)
+
+    assert set(found) == set(REQUIRED_COMPONENTS)
+    assert "balance.csv" not in {p.name for p in found.values()}
+
+
+def test_resolve_refuses_an_ambiguous_component_and_names_the_candidates(tmp_path):
+    """pricing/runs/ holds power.csv, power_observed.csv AND power_raw.csv, all
+    carrying PowerBurn. The choice between them is a real modelling decision --
+    waha_netback wants the EIA-923-anchored observed calibration because that is
+    what balance_history.py replays -- so guessing is worse than refusing."""
+    _write_grouped(tmp_path, "demand.csv", _DEMAND[:4])
+    _write_grouped(tmp_path, "supply.csv", ["Supply"])
+    _write_grouped(tmp_path, "net_storage.csv", ["NetStorage"])
+    _write_grouped(tmp_path, "power.csv", ["PowerBurn"])
+    _write_grouped(tmp_path, "power_observed.csv", ["PowerBurn"])
+
+    with pytest.raises(ContractError) as excinfo:
+        resolve_components(tmp_path)
+
+    message = str(excinfo.value)
+    assert "PowerBurn" in message
+    assert "power.csv" in message and "power_observed.csv" in message
+
+
+def test_resolve_takes_an_explicit_preference_for_an_ambiguous_component(tmp_path):
+    """A caller that knows which calibration it wants says so by filename."""
+    _write_grouped(tmp_path, "demand.csv", _DEMAND[:4])
+    _write_grouped(tmp_path, "supply.csv", ["Supply"])
+    _write_grouped(tmp_path, "net_storage.csv", ["NetStorage"])
+    _write_grouped(tmp_path, "power.csv", ["PowerBurn"])
+    _write_grouped(tmp_path, "power_observed.csv", ["PowerBurn"])
+
+    found = resolve_components(tmp_path, prefer=("power_observed.csv",))
+
+    assert found["PowerBurn"].name == "power_observed.csv"
+
+
+def test_resolve_names_what_is_missing_rather_than_a_filename_it_invented(tmp_path):
+    """The old error named seven files the directory was never going to have.
+    The useful error names the COMPONENT that nothing supplies."""
+    _write_grouped(tmp_path, "supply.csv", ["Supply"])
+    _write_grouped(tmp_path, "net_storage.csv", ["NetStorage"])
+
+    with pytest.raises(ContractError) as excinfo:
+        resolve_components(tmp_path)
+
+    message = str(excinfo.value)
+    assert "FieldUse" in message and "PowerBurn" in message
+    assert "FieldUse.csv" not in message

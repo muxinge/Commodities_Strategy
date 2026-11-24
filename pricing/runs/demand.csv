@@ -1,0 +1,757 @@
+component,period,period_type,scenario,value,node,issued_at,source_vintage,method
+Residential,2026-11,bom,base,0.0184,permian,2026-11-13,2026-08-01,native base
+Residential,2026-11,bom,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail
+Residential,2026-11,bom,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Residential,2026-11,bom,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Residential,2026-11,bom,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail
+Residential,2026-11,bom,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario
+Residential,2026-11,bom,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario
+Residential,2026-11,bom,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Residential,2026-11,bom,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Residential,2026-12,month,base,0.0319,permian,2026-11-13,2026-08-01,native base
+Residential,2026-12,month,p05,0.0215,permian,2026-11-13,2026-08-01,native low tail
+Residential,2026-12,month,p25,0.0267,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Residential,2026-12,month,p75,0.03605,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Residential,2026-12,month,p95,0.0402,permian,2026-11-13,2026-08-01,native high tail
+Residential,2026-12,month,warm,0.0259,permian,2026-11-13,2026-08-01,native warm scenario
+Residential,2026-12,month,cold,0.0378,permian,2026-11-13,2026-08-01,native cold scenario
+Residential,2026-12,month,high_production,0.0319,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Residential,2026-12,month,low_production,0.0319,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Residential,2027-01,month,base,0.0428,permian,2026-11-13,2026-08-01,native base
+Residential,2027-01,month,p05,0.0289,permian,2026-11-13,2026-08-01,native low tail
+Residential,2027-01,month,p25,0.03585,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Residential,2027-01,month,p75,0.0484,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Residential,2027-01,month,p95,0.054,permian,2026-11-13,2026-08-01,native high tail
+Residential,2027-01,month,warm,0.0368,permian,2026-11-13,2026-08-01,native warm scenario
+Residential,2027-01,month,cold,0.0486,permian,2026-11-13,2026-08-01,native cold scenario
+Residential,2027-01,month,high_production,0.0428,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Residential,2027-01,month,low_production,0.0428,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Residential,2027-02,month,base,0.0378,permian,2026-11-13,2026-08-01,native base
+Residential,2027-02,month,p05,0.0255,permian,2026-11-13,2026-08-01,native low tail
+Residential,2027-02,month,p25,0.03165,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Residential,2027-02,month,p75,0.04275,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Residential,2027-02,month,p95,0.0477,permian,2026-11-13,2026-08-01,native high tail
+Residential,2027-02,month,warm,0.0298,permian,2026-11-13,2026-08-01,native warm scenario
+Residential,2027-02,month,cold,0.0468,permian,2026-11-13,2026-08-01,native cold scenario
+Residential,2027-02,month,high_production,0.0378,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Residential,2027-02,month,low_production,0.0378,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Residential,2027-03,month,base,0.0212,permian,2026-11-13,2026-08-01,native base
+Residential,2027-03,month,p05,0.0143,permian,2026-11-13,2026-08-01,native low tail
+Residential,2027-03,month,p25,0.01775,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Residential,2027-03,month,p75,0.02395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Residential,2027-03,month,p95,0.0267,permian,2026-11-13,2026-08-01,native high tail
+Residential,2027-03,month,warm,0.0187,permian,2026-11-13,2026-08-01,native warm scenario
+Residential,2027-03,month,cold,0.0245,permian,2026-11-13,2026-08-01,native cold scenario
+Residential,2027-03,month,high_production,0.0212,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Residential,2027-03,month,low_production,0.0212,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Residential,2027-04,month,base,0.0124,permian,2026-11-13,2026-08-01,native base
+Residential,2027-04,month,p05,0.0083,permian,2026-11-13,2026-08-01,native low tail
+Residential,2027-04,month,p25,0.01035,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Residential,2027-04,month,p75,0.014,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Residential,2027-04,month,p95,0.0156,permian,2026-11-13,2026-08-01,native high tail
+Residential,2027-04,month,warm,0.0117,permian,2026-11-13,2026-08-01,native warm scenario
+Residential,2027-04,month,cold,0.0129,permian,2026-11-13,2026-08-01,native cold scenario
+Residential,2027-04,month,high_production,0.0124,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Residential,2027-04,month,low_production,0.0124,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Residential,2027-05,month,base,0.0124,permian,2026-11-13,2026-08-01,native base; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Residential,2027-05,month,p05,0.0083,permian,2026-11-13,2026-08-01,native low tail; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Residential,2027-05,month,p25,0.01035,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Residential,2027-05,month,p75,0.014,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Residential,2027-05,month,p95,0.0156,permian,2026-11-13,2026-08-01,native high tail; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Residential,2027-05,month,warm,0.0117,permian,2026-11-13,2026-08-01,native warm scenario; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Residential,2027-05,month,cold,0.0129,permian,2026-11-13,2026-08-01,native cold scenario; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Residential,2027-05,month,high_production,0.0124,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Residential,2027-05,month,low_production,0.0124,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Residential,2026-11-14,day,base,0.0184,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-14,day,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-14,day,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-14,day,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-14,day,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-14,day,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-14,day,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-14,day,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-14,day,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-15,day,base,0.0184,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-15,day,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-15,day,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-15,day,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-15,day,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-15,day,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-15,day,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-15,day,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-15,day,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-16,day,base,0.0184,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-16,day,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-16,day,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-16,day,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-16,day,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-16,day,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-16,day,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-16,day,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-16,day,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-17,day,base,0.0184,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-17,day,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-17,day,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-17,day,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-17,day,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-17,day,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-17,day,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-17,day,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-17,day,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-18,day,base,0.0184,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-18,day,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-18,day,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-18,day,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-18,day,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-18,day,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-18,day,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-18,day,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-18,day,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-19,day,base,0.0184,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-19,day,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-19,day,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-19,day,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-19,day,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-19,day,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-19,day,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-19,day,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-19,day,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-20,day,base,0.0184,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-20,day,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-20,day,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-20,day,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-20,day,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-20,day,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-20,day,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-20,day,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-20,day,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-21,day,base,0.0184,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-21,day,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-21,day,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-21,day,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-21,day,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-21,day,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-21,day,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-21,day,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-21,day,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-22,day,base,0.0184,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-22,day,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-22,day,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-22,day,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-22,day,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-22,day,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-22,day,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-22,day,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-22,day,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-23,day,base,0.0184,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-23,day,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-23,day,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-23,day,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-23,day,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-23,day,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-23,day,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-23,day,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-23,day,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-24,day,base,0.0184,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-24,day,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-24,day,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-24,day,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-24,day,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-24,day,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-24,day,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-24,day,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-24,day,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-25,day,base,0.0184,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-25,day,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-25,day,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-25,day,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-25,day,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-25,day,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-25,day,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-25,day,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-25,day,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-26,day,base,0.0184,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-26,day,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-26,day,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-26,day,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-26,day,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-26,day,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-26,day,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-26,day,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-26,day,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-27,day,base,0.0184,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-27,day,p05,0.0124,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-27,day,p25,0.0154,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-27,day,p75,0.0208,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-27,day,p95,0.0232,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-27,day,warm,0.0159,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-27,day,cold,0.022,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-27,day,high_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Residential,2026-11-27,day,low_production,0.0184,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11,bom,base,0.0157,permian,2026-11-13,2026-08-01,native base
+Commercial,2026-11,bom,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail
+Commercial,2026-11,bom,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Commercial,2026-11,bom,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Commercial,2026-11,bom,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail
+Commercial,2026-11,bom,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario
+Commercial,2026-11,bom,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario
+Commercial,2026-11,bom,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Commercial,2026-11,bom,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Commercial,2026-12,month,base,0.0205,permian,2026-11-13,2026-08-01,native base
+Commercial,2026-12,month,p05,0.016,permian,2026-11-13,2026-08-01,native low tail
+Commercial,2026-12,month,p25,0.01825,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Commercial,2026-12,month,p75,0.02235,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Commercial,2026-12,month,p95,0.0242,permian,2026-11-13,2026-08-01,native high tail
+Commercial,2026-12,month,warm,0.0185,permian,2026-11-13,2026-08-01,native warm scenario
+Commercial,2026-12,month,cold,0.0223,permian,2026-11-13,2026-08-01,native cold scenario
+Commercial,2026-12,month,high_production,0.0205,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Commercial,2026-12,month,low_production,0.0205,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Commercial,2027-01,month,base,0.0252,permian,2026-11-13,2026-08-01,native base
+Commercial,2027-01,month,p05,0.0196,permian,2026-11-13,2026-08-01,native low tail
+Commercial,2027-01,month,p25,0.0224,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Commercial,2027-01,month,p75,0.02745,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Commercial,2027-01,month,p95,0.0297,permian,2026-11-13,2026-08-01,native high tail
+Commercial,2027-01,month,warm,0.0241,permian,2026-11-13,2026-08-01,native warm scenario
+Commercial,2027-01,month,cold,0.0265,permian,2026-11-13,2026-08-01,native cold scenario
+Commercial,2027-01,month,high_production,0.0252,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Commercial,2027-01,month,low_production,0.0252,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Commercial,2027-02,month,base,0.0223,permian,2026-11-13,2026-08-01,native base
+Commercial,2027-02,month,p05,0.0174,permian,2026-11-13,2026-08-01,native low tail
+Commercial,2027-02,month,p25,0.01985,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Commercial,2027-02,month,p75,0.0243,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Commercial,2027-02,month,p95,0.0263,permian,2026-11-13,2026-08-01,native high tail
+Commercial,2027-02,month,warm,0.0207,permian,2026-11-13,2026-08-01,native warm scenario
+Commercial,2027-02,month,cold,0.0243,permian,2026-11-13,2026-08-01,native cold scenario
+Commercial,2027-02,month,high_production,0.0223,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Commercial,2027-02,month,low_production,0.0223,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Commercial,2027-03,month,base,0.017,permian,2026-11-13,2026-08-01,native base
+Commercial,2027-03,month,p05,0.0133,permian,2026-11-13,2026-08-01,native low tail
+Commercial,2027-03,month,p25,0.01515,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Commercial,2027-03,month,p75,0.0185,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Commercial,2027-03,month,p95,0.02,permian,2026-11-13,2026-08-01,native high tail
+Commercial,2027-03,month,warm,0.0152,permian,2026-11-13,2026-08-01,native warm scenario
+Commercial,2027-03,month,cold,0.0192,permian,2026-11-13,2026-08-01,native cold scenario
+Commercial,2027-03,month,high_production,0.017,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Commercial,2027-03,month,low_production,0.017,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Commercial,2027-04,month,base,0.0125,permian,2026-11-13,2026-08-01,native base
+Commercial,2027-04,month,p05,0.0098,permian,2026-11-13,2026-08-01,native low tail
+Commercial,2027-04,month,p25,0.01115,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Commercial,2027-04,month,p75,0.01365,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Commercial,2027-04,month,p95,0.0148,permian,2026-11-13,2026-08-01,native high tail
+Commercial,2027-04,month,warm,0.0115,permian,2026-11-13,2026-08-01,native warm scenario
+Commercial,2027-04,month,cold,0.0137,permian,2026-11-13,2026-08-01,native cold scenario
+Commercial,2027-04,month,high_production,0.0125,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Commercial,2027-04,month,low_production,0.0125,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Commercial,2027-05,month,base,0.0125,permian,2026-11-13,2026-08-01,native base; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Commercial,2027-05,month,p05,0.0098,permian,2026-11-13,2026-08-01,native low tail; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Commercial,2027-05,month,p25,0.01115,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Commercial,2027-05,month,p75,0.01365,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Commercial,2027-05,month,p95,0.0148,permian,2026-11-13,2026-08-01,native high tail; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Commercial,2027-05,month,warm,0.0115,permian,2026-11-13,2026-08-01,native warm scenario; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Commercial,2027-05,month,cold,0.0137,permian,2026-11-13,2026-08-01,native cold scenario; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Commercial,2027-05,month,high_production,0.0125,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Commercial,2027-05,month,low_production,0.0125,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Commercial,2026-11-14,day,base,0.0157,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-14,day,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-14,day,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-14,day,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-14,day,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-14,day,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-14,day,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-14,day,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-14,day,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-15,day,base,0.0157,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-15,day,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-15,day,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-15,day,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-15,day,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-15,day,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-15,day,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-15,day,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-15,day,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-16,day,base,0.0157,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-16,day,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-16,day,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-16,day,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-16,day,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-16,day,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-16,day,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-16,day,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-16,day,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-17,day,base,0.0157,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-17,day,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-17,day,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-17,day,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-17,day,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-17,day,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-17,day,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-17,day,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-17,day,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-18,day,base,0.0157,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-18,day,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-18,day,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-18,day,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-18,day,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-18,day,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-18,day,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-18,day,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-18,day,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-19,day,base,0.0157,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-19,day,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-19,day,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-19,day,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-19,day,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-19,day,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-19,day,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-19,day,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-19,day,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-20,day,base,0.0157,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-20,day,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-20,day,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-20,day,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-20,day,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-20,day,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-20,day,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-20,day,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-20,day,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-21,day,base,0.0157,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-21,day,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-21,day,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-21,day,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-21,day,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-21,day,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-21,day,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-21,day,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-21,day,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-22,day,base,0.0157,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-22,day,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-22,day,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-22,day,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-22,day,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-22,day,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-22,day,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-22,day,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-22,day,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-23,day,base,0.0157,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-23,day,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-23,day,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-23,day,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-23,day,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-23,day,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-23,day,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-23,day,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-23,day,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-24,day,base,0.0157,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-24,day,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-24,day,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-24,day,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-24,day,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-24,day,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-24,day,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-24,day,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-24,day,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-25,day,base,0.0157,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-25,day,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-25,day,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-25,day,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-25,day,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-25,day,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-25,day,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-25,day,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-25,day,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-26,day,base,0.0157,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-26,day,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-26,day,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-26,day,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-26,day,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-26,day,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-26,day,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-26,day,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-26,day,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-27,day,base,0.0157,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-27,day,p05,0.0122,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-27,day,p25,0.01395,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-27,day,p75,0.0171,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-27,day,p95,0.0185,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-27,day,warm,0.0144,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-27,day,cold,0.0172,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-27,day,high_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Commercial,2026-11-27,day,low_production,0.0157,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11,bom,base,0.2668,permian,2026-11-13,2026-08-01,native base
+Industrial,2026-11,bom,p05,0.257,permian,2026-11-13,2026-08-01,native low tail
+Industrial,2026-11,bom,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Industrial,2026-11,bom,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Industrial,2026-11,bom,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail
+Industrial,2026-11,bom,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario
+Industrial,2026-11,bom,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario
+Industrial,2026-11,bom,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Industrial,2026-11,bom,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Industrial,2026-12,month,base,0.2691,permian,2026-11-13,2026-08-01,native base
+Industrial,2026-12,month,p05,0.2592,permian,2026-11-13,2026-08-01,native low tail
+Industrial,2026-12,month,p25,0.26415,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Industrial,2026-12,month,p75,0.2804,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Industrial,2026-12,month,p95,0.2917,permian,2026-11-13,2026-08-01,native high tail
+Industrial,2026-12,month,warm,0.2666,permian,2026-11-13,2026-08-01,native warm scenario
+Industrial,2026-12,month,cold,0.2718,permian,2026-11-13,2026-08-01,native cold scenario
+Industrial,2026-12,month,high_production,0.2691,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Industrial,2026-12,month,low_production,0.2691,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Industrial,2027-01,month,base,0.2642,permian,2026-11-13,2026-08-01,native base
+Industrial,2027-01,month,p05,0.2545,permian,2026-11-13,2026-08-01,native low tail
+Industrial,2027-01,month,p25,0.25935,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Industrial,2027-01,month,p75,0.2753,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Industrial,2027-01,month,p95,0.2864,permian,2026-11-13,2026-08-01,native high tail
+Industrial,2027-01,month,warm,0.2624,permian,2026-11-13,2026-08-01,native warm scenario
+Industrial,2027-01,month,cold,0.2658,permian,2026-11-13,2026-08-01,native cold scenario
+Industrial,2027-01,month,high_production,0.2642,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Industrial,2027-01,month,low_production,0.2642,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Industrial,2027-02,month,base,0.2551,permian,2026-11-13,2026-08-01,native base
+Industrial,2027-02,month,p05,0.2457,permian,2026-11-13,2026-08-01,native low tail
+Industrial,2027-02,month,p25,0.2504,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Industrial,2027-02,month,p75,0.2658,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Industrial,2027-02,month,p95,0.2765,permian,2026-11-13,2026-08-01,native high tail
+Industrial,2027-02,month,warm,0.2531,permian,2026-11-13,2026-08-01,native warm scenario
+Industrial,2027-02,month,cold,0.257,permian,2026-11-13,2026-08-01,native cold scenario
+Industrial,2027-02,month,high_production,0.2551,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Industrial,2027-02,month,low_production,0.2551,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Industrial,2027-03,month,base,0.2562,permian,2026-11-13,2026-08-01,native base
+Industrial,2027-03,month,p05,0.2468,permian,2026-11-13,2026-08-01,native low tail
+Industrial,2027-03,month,p25,0.2515,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Industrial,2027-03,month,p75,0.26695,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Industrial,2027-03,month,p95,0.2777,permian,2026-11-13,2026-08-01,native high tail
+Industrial,2027-03,month,warm,0.2547,permian,2026-11-13,2026-08-01,native warm scenario
+Industrial,2027-03,month,cold,0.2587,permian,2026-11-13,2026-08-01,native cold scenario
+Industrial,2027-03,month,high_production,0.2562,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Industrial,2027-03,month,low_production,0.2562,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Industrial,2027-04,month,base,0.256,permian,2026-11-13,2026-08-01,native base
+Industrial,2027-04,month,p05,0.2466,permian,2026-11-13,2026-08-01,native low tail
+Industrial,2027-04,month,p25,0.2513,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+Industrial,2027-04,month,p75,0.26675,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+Industrial,2027-04,month,p95,0.2775,permian,2026-11-13,2026-08-01,native high tail
+Industrial,2027-04,month,warm,0.2553,permian,2026-11-13,2026-08-01,native warm scenario
+Industrial,2027-04,month,cold,0.2567,permian,2026-11-13,2026-08-01,native cold scenario
+Industrial,2027-04,month,high_production,0.256,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Industrial,2027-04,month,low_production,0.256,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+Industrial,2027-05,month,base,0.256,permian,2026-11-13,2026-08-01,native base; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Industrial,2027-05,month,p05,0.2466,permian,2026-11-13,2026-08-01,native low tail; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Industrial,2027-05,month,p25,0.2513,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Industrial,2027-05,month,p75,0.26675,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Industrial,2027-05,month,p95,0.2775,permian,2026-11-13,2026-08-01,native high tail; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Industrial,2027-05,month,warm,0.2553,permian,2026-11-13,2026-08-01,native warm scenario; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Industrial,2027-05,month,cold,0.2567,permian,2026-11-13,2026-08-01,native cold scenario; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Industrial,2027-05,month,high_production,0.256,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Industrial,2027-05,month,low_production,0.256,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+Industrial,2026-11-14,day,base,0.2668,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-14,day,p05,0.257,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-14,day,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-14,day,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-14,day,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-14,day,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-14,day,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-14,day,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-14,day,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-15,day,base,0.2668,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-15,day,p05,0.257,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-15,day,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-15,day,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-15,day,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-15,day,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-15,day,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-15,day,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-15,day,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-16,day,base,0.2668,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-16,day,p05,0.257,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-16,day,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-16,day,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-16,day,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-16,day,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-16,day,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-16,day,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-16,day,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-17,day,base,0.2668,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-17,day,p05,0.257,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-17,day,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-17,day,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-17,day,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-17,day,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-17,day,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-17,day,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-17,day,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-18,day,base,0.2668,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-18,day,p05,0.257,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-18,day,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-18,day,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-18,day,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-18,day,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-18,day,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-18,day,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-18,day,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-19,day,base,0.2668,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-19,day,p05,0.257,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-19,day,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-19,day,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-19,day,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-19,day,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-19,day,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-19,day,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-19,day,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-20,day,base,0.2668,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-20,day,p05,0.257,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-20,day,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-20,day,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-20,day,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-20,day,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-20,day,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-20,day,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-20,day,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-21,day,base,0.2668,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-21,day,p05,0.257,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-21,day,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-21,day,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-21,day,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-21,day,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-21,day,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-21,day,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-21,day,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-22,day,base,0.2668,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-22,day,p05,0.257,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-22,day,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-22,day,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-22,day,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-22,day,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-22,day,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-22,day,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-22,day,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-23,day,base,0.2668,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-23,day,p05,0.257,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-23,day,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-23,day,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-23,day,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-23,day,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-23,day,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-23,day,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-23,day,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-24,day,base,0.2668,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-24,day,p05,0.257,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-24,day,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-24,day,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-24,day,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-24,day,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-24,day,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-24,day,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-24,day,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-25,day,base,0.2668,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-25,day,p05,0.257,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-25,day,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-25,day,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-25,day,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-25,day,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-25,day,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-25,day,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-25,day,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-26,day,base,0.2668,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-26,day,p05,0.257,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-26,day,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-26,day,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-26,day,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-26,day,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-26,day,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-26,day,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-26,day,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-27,day,base,0.2668,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-27,day,p05,0.257,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-27,day,p25,0.2619,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-27,day,p75,0.278,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-27,day,p95,0.2892,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-27,day,warm,0.2643,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-27,day,cold,0.2688,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-27,day,high_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+Industrial,2026-11-27,day,low_production,0.2668,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11,bom,base,1.1781,permian,2026-11-13,2026-08-01,native base
+FieldUse,2026-11,bom,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail
+FieldUse,2026-11,bom,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+FieldUse,2026-11,bom,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+FieldUse,2026-11,bom,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail
+FieldUse,2026-11,bom,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario
+FieldUse,2026-11,bom,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario
+FieldUse,2026-11,bom,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+FieldUse,2026-11,bom,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+FieldUse,2026-12,month,base,1.1788,permian,2026-11-13,2026-08-01,native base
+FieldUse,2026-12,month,p05,1.1472,permian,2026-11-13,2026-08-01,native low tail
+FieldUse,2026-12,month,p25,1.163,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+FieldUse,2026-12,month,p75,1.2159,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+FieldUse,2026-12,month,p95,1.253,permian,2026-11-13,2026-08-01,native high tail
+FieldUse,2026-12,month,warm,1.1592,permian,2026-11-13,2026-08-01,native warm scenario
+FieldUse,2026-12,month,cold,1.1958,permian,2026-11-13,2026-08-01,native cold scenario
+FieldUse,2026-12,month,high_production,1.1788,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+FieldUse,2026-12,month,low_production,1.1788,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+FieldUse,2027-01,month,base,1.1792,permian,2026-11-13,2026-08-01,native base
+FieldUse,2027-01,month,p05,1.1475,permian,2026-11-13,2026-08-01,native low tail
+FieldUse,2027-01,month,p25,1.16335,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+FieldUse,2027-01,month,p75,1.2163,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+FieldUse,2027-01,month,p95,1.2534,permian,2026-11-13,2026-08-01,native high tail
+FieldUse,2027-01,month,warm,1.1633,permian,2026-11-13,2026-08-01,native warm scenario
+FieldUse,2027-01,month,cold,1.1953,permian,2026-11-13,2026-08-01,native cold scenario
+FieldUse,2027-01,month,high_production,1.1792,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+FieldUse,2027-01,month,low_production,1.1792,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+FieldUse,2027-02,month,base,1.1925,permian,2026-11-13,2026-08-01,native base
+FieldUse,2027-02,month,p05,1.1605,permian,2026-11-13,2026-08-01,native low tail
+FieldUse,2027-02,month,p25,1.1765,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+FieldUse,2027-02,month,p75,1.23005,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+FieldUse,2027-02,month,p95,1.2676,permian,2026-11-13,2026-08-01,native high tail
+FieldUse,2027-02,month,warm,1.1706,permian,2026-11-13,2026-08-01,native warm scenario
+FieldUse,2027-02,month,cold,1.2132,permian,2026-11-13,2026-08-01,native cold scenario
+FieldUse,2027-02,month,high_production,1.1925,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+FieldUse,2027-02,month,low_production,1.1925,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+FieldUse,2027-03,month,base,1.2004,permian,2026-11-13,2026-08-01,native base
+FieldUse,2027-03,month,p05,1.1682,permian,2026-11-13,2026-08-01,native low tail
+FieldUse,2027-03,month,p25,1.1843,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+FieldUse,2027-03,month,p75,1.2382,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+FieldUse,2027-03,month,p95,1.276,permian,2026-11-13,2026-08-01,native high tail
+FieldUse,2027-03,month,warm,1.1911,permian,2026-11-13,2026-08-01,native warm scenario
+FieldUse,2027-03,month,cold,1.2083,permian,2026-11-13,2026-08-01,native cold scenario
+FieldUse,2027-03,month,high_production,1.2004,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+FieldUse,2027-03,month,low_production,1.2004,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+FieldUse,2027-04,month,base,1.2005,permian,2026-11-13,2026-08-01,native base
+FieldUse,2027-04,month,p05,1.1682,permian,2026-11-13,2026-08-01,native low tail
+FieldUse,2027-04,month,p25,1.18435,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05
+FieldUse,2027-04,month,p75,1.2383,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95
+FieldUse,2027-04,month,p95,1.2761,permian,2026-11-13,2026-08-01,native high tail
+FieldUse,2027-04,month,warm,1.1972,permian,2026-11-13,2026-08-01,native warm scenario
+FieldUse,2027-04,month,cold,1.2036,permian,2026-11-13,2026-08-01,native cold scenario
+FieldUse,2027-04,month,high_production,1.2005,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+FieldUse,2027-04,month,low_production,1.2005,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base
+FieldUse,2027-05,month,base,1.2005,permian,2026-11-13,2026-08-01,native base; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+FieldUse,2027-05,month,p05,1.1682,permian,2026-11-13,2026-08-01,native low tail; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+FieldUse,2027-05,month,p25,1.18435,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+FieldUse,2027-05,month,p75,1.2383,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+FieldUse,2027-05,month,p95,1.2761,permian,2026-11-13,2026-08-01,native high tail; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+FieldUse,2027-05,month,warm,1.1972,permian,2026-11-13,2026-08-01,native warm scenario; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+FieldUse,2027-05,month,cold,1.2036,permian,2026-11-13,2026-08-01,native cold scenario; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+FieldUse,2027-05,month,high_production,1.2005,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+FieldUse,2027-05,month,low_production,1.2005,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; filled from nearest available native month 2027-04 (no native forecast for 2027-05)
+FieldUse,2026-11-14,day,base,1.1781,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-14,day,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-14,day,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-14,day,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-14,day,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-14,day,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-14,day,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-14,day,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-14,day,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-15,day,base,1.1781,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-15,day,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-15,day,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-15,day,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-15,day,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-15,day,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-15,day,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-15,day,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-15,day,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-16,day,base,1.1781,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-16,day,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-16,day,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-16,day,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-16,day,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-16,day,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-16,day,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-16,day,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-16,day,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-17,day,base,1.1781,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-17,day,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-17,day,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-17,day,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-17,day,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-17,day,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-17,day,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-17,day,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-17,day,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-18,day,base,1.1781,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-18,day,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-18,day,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-18,day,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-18,day,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-18,day,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-18,day,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-18,day,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-18,day,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-19,day,base,1.1781,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-19,day,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-19,day,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-19,day,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-19,day,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-19,day,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-19,day,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-19,day,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-19,day,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-20,day,base,1.1781,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-20,day,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-20,day,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-20,day,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-20,day,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-20,day,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-20,day,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-20,day,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-20,day,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-21,day,base,1.1781,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-21,day,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-21,day,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-21,day,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-21,day,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-21,day,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-21,day,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-21,day,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-21,day,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-22,day,base,1.1781,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-22,day,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-22,day,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-22,day,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-22,day,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-22,day,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-22,day,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-22,day,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-22,day,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-23,day,base,1.1781,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-23,day,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-23,day,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-23,day,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-23,day,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-23,day,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-23,day,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-23,day,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-23,day,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-24,day,base,1.1781,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-24,day,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-24,day,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-24,day,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-24,day,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-24,day,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-24,day,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-24,day,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-24,day,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-25,day,base,1.1781,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-25,day,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-25,day,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-25,day,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-25,day,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-25,day,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-25,day,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-25,day,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-25,day,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-26,day,base,1.1781,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-26,day,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-26,day,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-26,day,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-26,day,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-26,day,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-26,day,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-26,day,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-26,day,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-27,day,base,1.1781,permian,2026-11-13,2026-08-01,native base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-27,day,p05,1.1465,permian,2026-11-13,2026-08-01,native low tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-27,day,p25,1.1623,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p05; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-27,day,p75,1.2152,permian,2026-11-13,2026-08-01,interpolated midpoint between base and p95; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-27,day,p95,1.2523,permian,2026-11-13,2026-08-01,native high tail; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-27,day,warm,1.1628,permian,2026-11-13,2026-08-01,native warm scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-27,day,cold,1.1876,permian,2026-11-13,2026-08-01,native cold scenario; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-27,day,high_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)
+FieldUse,2026-11-27,day,low_production,1.1781,permian,2026-11-13,2026-08-01,demand has no production scenario; repeats base; repeats owning month 2026-11 (no daily resolution)

@@ -43,6 +43,88 @@ REQUIRED_COMPONENTS: tuple[str, ...] = ("Supply", *DEMAND_COMPONENTS, "NetStorag
 CROSS_CHECK_TOLERANCE = 0.25
 
 
+def resolve_components(
+    directory: Path | str,
+    *,
+    wanted: tuple[str, ...] = REQUIRED_COMPONENTS,
+    prefer: tuple[str, ...] = (),
+) -> dict[str, Path]:
+    """Map each wanted component to the one contract file in `directory` that carries it.
+
+    Read the contract, not the filename. Every contract row states its own
+    ``component``, so which file a component sits in is an implementation
+    detail of whoever wrote the directory -- and consumers that hard-coded a
+    filename per component broke on a layout that held everything they needed.
+    ``pricing/runs/`` packs four demand components into ``demand.csv``, and
+    ``net_exports/src/forecast.py`` demanded ``Residential.csv``,
+    ``FieldUse.csv`` and five more siblings that have never existed there.
+
+    Files without a ``component`` column are skipped rather than read: the same
+    directory holds ``balance.csv``, which is this module's OUTPUT and has a
+    column per component instead. Globbing ``*.csv`` without that check feeds
+    the balance its own output.
+
+    A component carried by more than one file raises instead of guessing.
+    ``pricing/runs/`` holds ``power.csv``, ``power_observed.csv`` and
+    ``power_raw.csv``, all three carrying ``PowerBurn``, and the choice between
+    them is a modelling decision: ``waha_netback`` wants the observed
+    calibration because it is anchored on EIA-923's measured burn, which is
+    what ``balance_history.py`` replays. Pass `prefer` -- filenames, in
+    priority order -- to state that choice.
+
+    Returns ``{component: path}`` with exactly one path per component, so
+    ``assemble``'s double-count guard still has one file per component to hold.
+    """
+    directory = Path(directory)
+    if not directory.is_dir():
+        raise ContractError(f"{directory} is not a directory")
+
+    carriers: dict[str, list[Path]] = {}
+    for path in sorted(directory.glob("*.csv")):
+        try:
+            columns = pd.read_csv(path, nrows=0).columns
+        except Exception:
+            continue
+        if "component" not in columns:
+            continue
+        for name in pd.read_csv(path, usecols=["component"])["component"].unique():
+            carriers.setdefault(str(name), []).append(path)
+
+    resolved: dict[str, Path] = {}
+    ambiguous: list[str] = []
+    for name in wanted:
+        candidates = carriers.get(name, [])
+        if len(candidates) == 1:
+            resolved[name] = candidates[0]
+        elif len(candidates) > 1:
+            chosen = [p for stem in prefer for p in candidates if p.name == stem]
+            if chosen:
+                resolved[name] = chosen[0]
+            else:
+                ambiguous.append(
+                    f"{name} is carried by "
+                    + " and ".join(p.name for p in candidates)
+                )
+
+    missing = [name for name in wanted if name not in resolved
+               and name not in {a.split(" is carried")[0] for a in ambiguous}]
+    if missing:
+        raise ContractError(
+            f"no file in {directory} carries component(s) {', '.join(missing)}. "
+            f"Run those components first; this reads their published contract "
+            f"output and has no view of its own. Files present: "
+            f"{', '.join(sorted(p.name for p in directory.glob('*.csv'))) or 'none'}."
+        )
+    if ambiguous:
+        raise ContractError(
+            "; ".join(ambiguous)
+            + ". The balance sums its pivot, so choosing for you could "
+            "double-count or silently swap a calibration. Pass `prefer` with "
+            "the filename you mean."
+        )
+    return resolved
+
+
 def assemble(paths: list[Path]) -> pd.DataFrame:
     """Read component contract CSVs into one balance frame.
 
