@@ -187,14 +187,33 @@ real data was invented. The artefacts the bridge writes now carry
 authority on where that row came from. A file is only stamped with the plain
 `SYNTHETIC_BANNER` when every one of its rows is genuinely fabricated.
 
-## A rough edge: two stale copies of this package still exist
+## FIXED: the stale copies of this package no longer shadow the live one
 
-`trading/src` and `trading/src_manual_backup` are old copies of the same
-modules that live at `trading/waha_spread_system/src`. Nothing in this
-integration deleted them, and depending on `sys.path` order a script can
-silently import the stale copy instead of the live one. A reviewer on this
-integration computed the wrong stress numbers on a first pass for exactly
-this reason. If you are scripting an ad-hoc check against this system rather
-than running the test suite, run it from the repo root and import against
-`trading/waha_spread_system/src` explicitly — do not rely on `sys.path`
-finding the right copy on its own.
+`trading/src` and `trading/src_manual_backup` were old copies of the modules
+that live at `trading/waha_spread_system/src`, and they sat where `sys.path`
+would find them first. `sys.path.insert(0, "<repo>/trading")` is the entry you
+have to add in order to import `pricing_bridge`, and adding it made
+`from src import step00_settings` resolve to `trading/src` — which returns the
+pre-integration toy constants: `PER_TRADE_LOSS_BUDGET_USD = 2000.0`,
+`ROUND_TRIP_COST_USD_PER_MMBTU = 0.04`, and both removed limits. On a $10M book
+that sizes about 66 units instead of 13, a 5x over-size, from the most natural
+import line in the repo. Two agents on this integration computed wrong numbers
+that way.
+
+Both copies are **moved, not deleted** — `git mv` to `trading/_archive/src` and
+`trading/_archive/src_manual_backup`. Nothing is lost, the move is reversible,
+and the name `src` no longer resolves to either of them because
+`trading/_archive` is not on any import path.
+`trading/tests/test_settings.py::test_prepending_trading_to_sys_path_cannot_shadow_the_live_package`
+reproduces the dangerous import order in a subprocess and fails if a stale copy
+ever becomes importable as `src` again.
+
+**One consequence, stated.** `trading/signal_model.py` and
+`trading/signal_model_backup.py` are the teammate's single-file copies of the
+same pre-integration pipeline. They are not imported by anything and they are
+not touched here beyond a header comment, but their top-level
+`from src import step00_settings as S` used to resolve to `trading/src`, so they
+no longer run standalone from `trading/`: they raise
+`ModuleNotFoundError: No module named 'src'`. The header comment on each says so,
+names the toy budgets and both removed limits they still define, and points at
+the live settings. Whether to delete them is their owner's call.

@@ -1,9 +1,10 @@
 """The pricing bridge: the risk model's forecast now comes from pricing/.
 
-These tests bind the LIVE package, trading/waha_spread_system/src. Stale parallel
-copies of the same modules exist at trading/src and trading/src_manual_backup, so
-the path order below plus test_the_tests_read_the_live_package keep this file
-pointed at the live one instead of silently passing against a backup.
+These tests bind the LIVE package, trading/waha_spread_system/src. The stale
+parallel copies that used to sit at trading/src and trading/src_manual_backup are
+archived under trading/_archive/, so `src` no longer resolves to one of them; the
+path order below plus test_the_tests_read_the_live_package keep this file pointed
+at the live one instead of silently passing against a backup.
 """
 
 import inspect
@@ -16,8 +17,9 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_ROOT = REPO_ROOT / "trading" / "waha_spread_system"
-# trading/ is APPENDED, never inserted: trading/ contains a stale src/ package and
-# prepending it would let `from src import ...` resolve to the stale copy.
+# trading/ is APPENDED, never inserted. It used to contain a stale src/ package that
+# prepending would have let `from src import ...` resolve to; that copy is archived
+# under trading/_archive/ now, so this is defence in depth.
 for entry in (str(REPO_ROOT), str(REPO_ROOT / "trading")):
     if entry not in sys.path:
         sys.path.append(entry)

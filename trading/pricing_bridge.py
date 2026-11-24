@@ -105,8 +105,14 @@ import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PRICING_DIR = REPO_ROOT / "pricing"
-# APPENDED, not inserted: trading/ carries a stale src/ package and prepending the
-# repo root must never change which `src` the trading package itself resolves to.
+# APPENDED, not inserted. The stale duplicate `src` packages that used to sit at
+# trading/src and trading/src_manual_backup are archived under trading/_archive/, so
+# neither the repo root nor trading/ holds a package named `src` any more and the
+# shadowing this guarded against cannot happen today. The append stays because it is
+# still the correct order: prepending a directory to sys.path from inside a library
+# can only change which module an importer already on the path resolves to, never
+# usefully. test_settings.py::test_prepending_trading_to_sys_path_cannot_shadow_the_
+# live_package fails if a stale copy becomes importable as `src` again.
 if str(REPO_ROOT) not in sys.path:
     sys.path.append(str(REPO_ROOT))
 

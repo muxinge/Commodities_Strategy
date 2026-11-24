@@ -1,3 +1,26 @@
+# SUPERSEDED STANDALONE COPY. NOT IMPORTED BY ANYTHING, AND NOT THE LIVE SETTINGS.
+#
+# This file is a single-file concatenation of the whole waha_spread_system pipeline
+# as it stood BEFORE the risk/pricing integration (see trading/INTEGRATION.md). It
+# still defines the pre-integration toy book and both of the limits that integration
+# removed -- `PER_TRADE_LOSS_BUDGET_USD = 2000.0`,
+# `PORTFOLIO_STRESS_BUDGET_USD = 5000.0`, `ROUND_TRIP_COST_USD_PER_MMBTU = 0.04`,
+# `MAX_CONTRACTS_PER_DELIVERY_MONTH = 4` and `MAX_CONCURRENT_POSITIONS = 3` -- so any
+# number computed from it is a number from a $2,000 toy book, not from the desk's
+# $10,000,000 one.
+#
+# THE LIVE SETTINGS ARE `trading/waha_spread_system/src/step00_settings.py`.
+# Nothing in this repository imports this file: it is kept as a record of the
+# teammate's original work, and whether to delete it is the owner's call, not this
+# integration's.
+#
+# IT NO LONGER RUNS STANDALONE. Its top-level `from src import step00_settings as S`
+# used to resolve to the stale duplicate package at `trading/src`, which has been
+# archived to `trading/_archive/src` to stop it shadowing the live package on
+# `sys.path`. Running this file now raises `ModuleNotFoundError: No module named
+# 'src'` at that import. That is the intended trade: a stale `src` on the import path
+# silently returned the toy constants above to anyone who added `trading/` to
+# `sys.path` in order to import `pricing_bridge`.
 """
 =====================================================================
 step00_settings.py

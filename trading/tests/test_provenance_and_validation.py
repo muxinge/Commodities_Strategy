@@ -1,8 +1,8 @@
 """Provenance on disk, and validation that says when a split was never evaluated.
 
 Round-2 findings 1 and 5. These tests bind the LIVE package,
-trading/waha_spread_system/src; stale copies exist at trading/src and
-trading/src_manual_backup.
+trading/waha_spread_system/src; the stale copies that used to sit at trading/src
+and trading/src_manual_backup are archived under trading/_archive/.
 """
 
 import sys

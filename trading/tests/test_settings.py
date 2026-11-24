@@ -1,18 +1,24 @@
 """The desk's assumptions: book size, loss budgets, removed limits, costs.
 
-These tests bind the LIVE package, trading/waha_spread_system/src. Stale parallel
-copies of the same modules exist at trading/src and trading/src_manual_backup; the
-path insert below plus test_the_tests_read_the_live_package keep this file pointed
-at the live one instead of silently passing against a backup.
+These tests bind the LIVE package, trading/waha_spread_system/src. The stale
+parallel copies that used to sit at trading/src and trading/src_manual_backup are
+archived under trading/_archive/, so the name `src` no longer resolves to one of
+them; the path insert below plus test_the_tests_read_the_live_package keep this
+file pointed at the live package, and
+test_prepending_trading_to_sys_path_cannot_shadow_the_live_package is the guard
+that fails if a stale copy ever becomes importable as `src` again.
 """
 
 import inspect
+import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "waha_spread_system"
 if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
@@ -21,8 +27,49 @@ from src import step00_settings as S  # noqa: E402
 from src import step05_risk_model as step05  # noqa: E402
 
 
+def test_prepending_trading_to_sys_path_cannot_shadow_the_live_package():
+    """THE FOOTGUN THIS CLOSES. `sys.path.insert(0, "<repo>/trading")` is the entry
+    you must add to import pricing_bridge, and trading/ used to hold a stale `src`
+    package. That made `from src import step00_settings` resolve to the stale copy
+    and return the pre-integration toy constants -- a $2,000 per-trade budget
+    instead of $100,000, which sizes ~66 units instead of 13 on a $10M book. Two
+    agents on this work computed wrong numbers from exactly this import line.
+
+    The check is run in a subprocess so the import order is the real one rather
+    than whatever this test session has already cached in sys.modules.
+    """
+    script = textwrap.dedent(f"""
+        import sys
+        sys.path.insert(0, {str(PACKAGE_ROOT)!r})
+        # trading/ PREPENDED, which is the dangerous order, on purpose.
+        sys.path.insert(0, {str(REPO_ROOT / "trading")!r})
+        from src import step00_settings as S
+        print(S.__file__)
+        print(S.PER_TRADE_LOSS_BUDGET_USD)
+        print(hasattr(S, "MAX_CONCURRENT_POSITIONS"))
+    """)
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True,
+                            text=True, cwd=str(REPO_ROOT))
+    assert result.returncode == 0, result.stderr
+    resolved, budget, has_removed_limit = result.stdout.strip().splitlines()
+    assert Path(resolved).resolve() == PACKAGE_ROOT / "src" / "step00_settings.py", (
+        "a stale src/ package is importable as `src` again; archive it")
+    assert float(budget) == S.PER_TRADE_LOSS_BUDGET_USD == 100_000.0
+    assert has_removed_limit == "False", "the stale package's removed limits came back"
+
+
+def test_no_stale_src_package_sits_beside_the_live_one():
+    """`git mv`, not `git rm`: the copies still exist under trading/_archive/, which
+    is not on any import path, so nothing is lost and nothing shadows."""
+    assert not (REPO_ROOT / "trading" / "src").exists()
+    assert not (REPO_ROOT / "trading" / "src_manual_backup").exists()
+    archive = REPO_ROOT / "trading" / "_archive"
+    assert (archive / "src" / "step00_settings.py").exists(), "the archive must keep the copy"
+    assert (archive / "src_manual_backup").is_dir()
+
+
 def test_the_tests_read_the_live_package():
-    """A pass against trading/src or src_manual_backup would prove nothing."""
+    """A pass against an archived copy of the package would prove nothing."""
     assert Path(S.__file__).resolve() == PACKAGE_ROOT / "src" / "step00_settings.py"
     assert Path(step05.__file__).resolve() == PACKAGE_ROOT / "src" / "step05_risk_model.py"
 

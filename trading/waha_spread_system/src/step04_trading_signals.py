@@ -51,8 +51,10 @@ if __package__ in (None, ""):
 from src import step00_settings as S
 from src import step01_helpers as H
 
-# trading/ is APPENDED, never inserted: it holds a stale src/ package, and
-# prepending it would let a later `from src import ...` resolve to the stale copy.
+# trading/ is APPENDED, never inserted. It used to hold a stale duplicate `src`
+# package, which prepending would have let a later `from src import ...` resolve to;
+# that copy is now archived at trading/_archive/src and trading/ holds no `src` at
+# all, so the append is defence in depth rather than a live fix.
 TRADING_DIR = Path(__file__).resolve().parents[2]
 if str(TRADING_DIR) not in sys.path:
     sys.path.append(str(TRADING_DIR))
