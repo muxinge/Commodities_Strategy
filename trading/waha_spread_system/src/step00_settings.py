@@ -68,7 +68,10 @@ EXIT_DAYS_BEFORE_EXPIRY = 3
 #
 # Which pricing component supplies the forecast. The trading WAH contract settles
 # on a Waha-minus-Henry-Hub BASIS, so the bridge reads the component's basis
-# series. waha_price is the competing model and is readable through the same door.
+# series. There is no competing model any more: waha_price was retired in the
+# 2026-11-24 cleanup, and MODELS in pricing_bridge.py now holds one entry. The
+# registry shape is kept because the refusal path -- an unknown name raises rather
+# than silently falling back to a fixture -- is what the bridge's tests pin.
 PRICING_FORECAST_MODEL = "waha_netback"
 # Model labels written into forecasts.csv. DERIVED from the component name, so a
 # different component cannot keep the old label.

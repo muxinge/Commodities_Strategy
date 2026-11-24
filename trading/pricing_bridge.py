@@ -8,7 +8,6 @@ WHAT THIS DOES: Reads the pricing components' published Waha prices and hands
 READS:  pricing/waha_netback/runs/forecast/waha_netback.csv   (the forward fan)
         pricing/waha_netback/runs/forecast/backtest.csv       (the nowcast history)
         pricing/waha_netback/runs/forecast/metrics.json       (its own backtest error)
-        pricing/waha_price/runs/forecast/waha_price.csv
         pricing/market_data/ngz                           (Henry Hub monthly settles)
 WRITES: Nothing. It is a reader; step03 writes the forecast tables.
 KEY FORMULA: a stress shock is a MEASURED forecast error, not a scenario spread.
@@ -110,9 +109,10 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PRICING_DIR = REPO_ROOT / "pricing"
 # APPENDED, not inserted. The stale duplicate `src` packages that used to sit at
-# trading/src and trading/src_manual_backup are archived under trading/_archive/, so
-# neither the repo root nor trading/ holds a package named `src` any more and the
-# shadowing this guarded against cannot happen today. The append stays because it is
+# trading/src and trading/src_manual_backup were archived to trading/_archive/ and
+# then moved again to bin/trading/_archive/ in the repo cleanup, so neither the repo
+# root nor trading/ holds a package named `src` any more and the shadowing this
+# guarded against cannot happen today. The append stays because it is
 # still the correct order: prepending a directory to sys.path from inside a library
 # can only change which module an importer already on the path resolves to, never
 # usefully. test_settings.py::test_prepending_trading_to_sys_path_cannot_shadow_the_

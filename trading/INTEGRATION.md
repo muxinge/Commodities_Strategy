@@ -459,23 +459,30 @@ at HEAD is `POSITION_STOP_BUDGET_USD`, a different limit.)
   anything. 62, not 66, is the number that sentence should have had.
 
 `trading/tests/test_settings.py::test_a_smaller_budget_cannot_size_more_units`
-recomputes all four of those numbers, including the `1,600`, from the archived
-settings and the supplied stress table.
+recomputes all four of those numbers from the supplied stress table and the
+pre-integration round-trip cost. That cost used to be regexed out of the archived
+settings so it was never typed; the 2026-11-24 repo cleanup moved the archive to
+`bin/`, which is a recycle bin the owner may empty, and a live test must not break
+when they do — so `0.04` is now a module constant carrying its provenance.
 
-Both copies are **moved, not deleted** — `git mv` to `trading/_archive/src` and
-`trading/_archive/src_manual_backup`. Nothing is lost, the move is reversible,
-and the name `src` no longer resolves to either of them because
-`trading/_archive` is not on any import path.
+Both copies were **moved, not deleted** — `git mv` to `trading/_archive/`, and then
+to `bin/trading/_archive/` in the cleanup. Nothing is lost, both moves are
+reversible, and the name `src` resolves to neither of them.
+`trading/tests/test_settings.py::test_no_stale_src_package_sits_beside_the_live_one`
+now also asserts the archive is not back beside the live package.
 `trading/tests/test_settings.py::test_prepending_trading_to_sys_path_cannot_shadow_the_live_package`
 reproduces the dangerous import order in a subprocess and fails if a stale copy
 ever becomes importable as `src` again.
 
-**One consequence, stated.** `trading/signal_model.py` and
-`trading/signal_model_backup.py` are the teammate's single-file copies of the
-same pre-integration pipeline. They are not imported by anything and they are
-not touched here beyond a header comment, but their top-level
-`from src import step00_settings as S` used to resolve to `trading/src`, so they
-no longer run standalone from `trading/`: they raise
-`ModuleNotFoundError: No module named 'src'`. The header comment on each says so,
-names the toy budgets and both removed limits they still define, and points at
-the live settings. Whether to delete them is their owner's call.
+**One consequence, since resolved.** `trading/signal_model.py` and
+`trading/signal_model_backup.py` were the teammate's single-file copies of the same
+pre-integration pipeline — 3,692 lines each, differing on one line, imported by
+nothing. Archiving the stale `src` package broke their top-level
+`from src import step00_settings as S`, so they stopped running standalone and
+raised `ModuleNotFoundError: No module named 'src'`. That was recorded here as a
+consequence for the owner to rule on.
+
+They were **deleted** in the 2026-11-24 cleanup, as overlapping trading-model code,
+on the owner's instruction. Each still declared the toy `$2,000` and `$5,000`
+budgets and both removed position limits, so what was lost is a copy of the model
+this integration replaced. Recoverable from git history at `d96dd39`.
