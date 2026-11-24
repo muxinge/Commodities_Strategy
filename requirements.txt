@@ -16,11 +16,19 @@ pandas>=2.2
 numpy>=1.26
 scipy>=1.11
 openpyxl>=3.1,<4
-python-calamine>=0.2      # reads the EIA weekly regional .xls
+# No module imports python-calamine and nothing passes engine="calamine". It is
+# kept because pandas warns on every .xlsx read that its default engine moves from
+# openpyxl to calamine in a future version, and this repo reads several hundred
+# workbooks. Verified rather than asserted: an earlier comment here claimed it
+# "reads the EIA weekly regional .xls", which no code does.
+python-calamine>=0.2
 xlrd>=2.0                 # legacy BIFF .xls: pricing/eia_series.py's dnav workbooks
 matplotlib>=3.8           # charts
 pypdf>=5                  # RRC G-3 and the flaring summary tables
-requests>=2.31            # live tariff, notice and EBB fetches
+# pricing/demand/power only -- native_load.py, weather.py, ercot_client.py.
+# An earlier comment here credited it with "live tariff, notice and EBB fetches";
+# those are pricing/net_exports, which uses stdlib urllib and needs nothing here.
+requests>=2.31
 
 # The non-power demand model. All three are genuinely imported by
 # pricing/demand/res&comm+industrial/model/permian/, and their absence from this
