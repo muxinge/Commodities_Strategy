@@ -442,14 +442,21 @@ sizes *fewer* units:
 `maximum_units(2000, 7,592.61) = 0` against this run's measured per-unit stress
 loss — risk refuses the trade outright — and 1 unit against the pre-integration
 fictional stress table's own figure. The over-size comes from mixing a **live
-dollar budget with a stale per-unit figure**, and the two figures that produce the
-numbers quoted are not stress losses at all:
+dollar budget with a stale per-unit figure**, and **neither of the two figures
+that produce the numbers quoted is this run's measured stress loss per unit.**
+They are not even the same kind of quantity as each other. (The `100,000` below
+is the per-trade budget as it stood then, `0.01 * CAPITAL_USD`. It is not the
+per-trade budget now — that is `$350,000.00` — and the `$100,000` that survives
+at HEAD is `POSITION_STOP_BUDGET_USD`, a different limit.)
 
 - `maximum_units(100,000, 1,500) = 66`, where `1,500` is `MARGIN_PER_SPREAD_USD`,
-  the assumed initial margin per spread unit;
-- `maximum_units(100,000, 1,600) = 62`, where `1,600` is what the supplied
-  fictional stress table and the archived `$0.04` round trip actually produce per
-  unit.
+  the assumed initial margin per spread unit. That is **not a stress loss of any
+  kind** — it is the clearing house's collateral number — so 66 was never a
+  risk-sized figure and nothing should quote it as one;
+- `maximum_units(100,000, 1,600) = 62`, where `1,600` **is** a stress loss, but
+  the one the supplied fictional stress table and the archived `$0.04` round trip
+  produce per unit — a fabricated pre-integration figure, not a measurement of
+  anything. 62, not 66, is the number that sentence should have had.
 
 `trading/tests/test_settings.py::test_a_smaller_budget_cannot_size_more_units`
 recomputes all four of those numbers, including the `1,600`, from the archived

@@ -262,6 +262,16 @@ def test_the_note_states_the_footguns_arithmetic_correctly():
     assert "sizes about 66 units instead of 13" not in text
     assert "a 5x over-size" not in text
     assert "MARGIN_PER_SPREAD_USD" in text
+    # THE TWO FIGURES ARE NOT THE SAME KIND OF THING, and the note's own bullets
+    # say so, so the sentence introducing them must not lump them together. 1,500
+    # is an assumed initial margin and no kind of stress loss; 1,600 IS a stress
+    # loss, from the supplied fictional table, just not this run's measured one.
+    assert "are not stress losses at all" not in text
+    margin_claim = text.split("maximum_units(100,000, 1,500)")[1].split("\n-")[0]
+    assert "MARGIN_PER_SPREAD_USD" in margin_claim
+    assert "not a stress loss" in margin_claim or "margin" in margin_claim
+    table_claim = text.split("maximum_units(100,000, 1,600)")[1].split("\n\n")[0]
+    assert "fictional stress table" in table_claim
 
 
 def test_the_note_does_not_claim_this_system_scores_the_forecast():
