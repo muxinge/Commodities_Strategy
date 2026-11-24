@@ -246,7 +246,7 @@ def _destination_prices(months: list[str]) -> dict[str, dict[str, float]]:
     #: contract has already settled -- so both priced routes dropped for
     #: that month alone, the residual dropped with them (it is a spread to
     #: the Gulf Coast price), and what was left was flaring plus shut-in
-    #: against 22.2 Bcf/d of gas. It printed -$9.96, the shut-in floor, and
+    #: against 22.2 Bcf/d of gas. It printed -$13.05, the shut-in floor, and
     #: read as the tightest month in the strip when it was a missing input.
     blind = [
         month

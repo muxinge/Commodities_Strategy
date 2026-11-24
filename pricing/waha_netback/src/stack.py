@@ -289,7 +289,15 @@ def shut_in_netback(
         if net_revenue_interest is None
         else float(net_revenue_interest)
     )
-    per_mcf = oil_netback(wti_midland) * interest / gas_oil_ratio
+    # Divided by the dry shrink as well as the GOR: the LP's decision variable
+    # is DRY gas disposed, so shutting in to dispose of one dry Mcf means not
+    # producing 1/DRY_FACTOR wet Mcf and forgoing the oil that came with all
+    # of it. The shrink comes from floor.dry_shrink(), which reads
+    # pricing/supply/fetch.py, so this file holds no copy of the constant.
+    per_mcf = (
+        oil_netback(wti_midland) * interest
+        / (gas_oil_ratio * floor.dry_shrink())
+    )
     return -per_mcf / floor.MMBTU_PER_MCF
 
 

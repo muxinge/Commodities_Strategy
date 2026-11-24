@@ -7,11 +7,13 @@ the oil that carries it and shutting the well. Avoiding one marginal Mcf
 means forgoing `oil_netback / GOR` dollars of oil revenue, and that number is
 the most negative price at which producing is still rational:
 
-    floor ($/MMBtu) = -(oil_netback $/bbl / GOR Mcf/bbl) / MMBTU_PER_MCF
+    floor ($/MMBtu) = -(oil_netback $/bbl
+                       / (GOR Mcf_wet/bbl x DRY_FACTOR)) / MMBTU_PER_MCF
 
 Both terms are in the repo already, so this is a measurement rather than a
 calibration: EIA's STEO publishes Permian crude and Permian marketed gas, and
-their ratio is the GOR. At a $60/bbl netback the floor is about -$12.89.
+their ratio is the GOR. At a $60/bbl netback the floor is about -$16.90,
+after the dry-gas shrink that puts the oil loss over the gas actually sold.
 
 **This floor explains the historical record, and it is an UNEXERCISED GUARD
 on the forecast.** Both halves have been measured, and the second is weaker
@@ -30,7 +32,7 @@ clipping. **That figure does not reproduce on this panel.** Regressing the
 monthly price on utilisation and reading it at 94.5% gives **-$1.48** on all
 25 months, **-$1.66** day-weighted, **-$8.64** on the non-summer months and
 **-$8.88** non-summer day-weighted -- the last being the steepest honest
-reading, and the one a winter forecast rides. Not one is below -$12.89, and
+reading, and the one a winter forecast rides. Not one is below -$16.90, and
 at u = 1.00 the deepest of the four is still only -$11.79. (-$18.01 is
 probably a third figure inherited from the 108-row origin-horizon panel, 18
 delivery months duplicated across 6 horizons; two others were caught the same
@@ -57,7 +59,7 @@ millions; 7.3 thousand b/d would be a rounding error). Read the name instead
 of the unit and:
 
     GOR  = 4487 Mcf/bbl   instead of   4.49
-    floor = -$0.01/MMBtu  instead of   -$12.89
+    floor = -$0.01/MMBtu  instead of   -$16.90
 
 A floor of -$0.01 still runs, still looks like a floor, and silently removes
 the only bound this price model has on extrapolation. Nothing downstream
@@ -70,9 +72,31 @@ the arithmetic. It is only visible in the magnitude of the answer.
 """
 from __future__ import annotations
 
+import functools
+import importlib.util
+import sys
 from pathlib import Path
 
 import pandas as pd
+
+_PRICING_DIR = Path(__file__).resolve().parents[2]
+
+
+@functools.lru_cache(maxsize=1)
+def dry_shrink() -> float:
+    """Marketed gas that reaches a pipeline, as a fraction, from its one source.
+
+    Read from `pricing/supply/fetch.py` rather than copied, so there is no
+    second constant to drift. The floor needs it because the GOR is Mcf of
+    MARKETED gas per barrel while Waha settles on DRY pipeline gas.
+    """
+    spec = importlib.util.spec_from_file_location(
+        "floor_supply_fetch", _PRICING_DIR / "supply" / "fetch.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["floor_supply_fetch"] = module
+    spec.loader.exec_module(module)
+    return float(module.DRY_FACTOR)
 
 #: Energy content of a thousand cubic feet of natural gas, MMBtu per Mcf.
 #: The GOR is per Mcf and Waha settles in $/MMBtu, so this conversion is
@@ -83,7 +107,7 @@ MMBTU_PER_MCF = 1.037
 #: realises on a barrel, $/bbl -- WTI less gathering, transport and the
 #: quality/location differential. No source in this repo measures it, so it
 #: is stated here to be argued with, and every caller can override it. The
-#: floor is linear in it: -$8.60 at $40, -$12.89 at $60, -$17.19 at $80.
+#: floor is linear in it: -$11.27 at $40, -$16.90 at $60, -$22.53 at $80.
 OIL_NETBACK_USD_BBL = 60.0
 
 #: EIA Short-Term Energy Outlook, Permian region. This component is layer 2
@@ -169,7 +193,7 @@ def gor(release: str | Path | None = None) -> float:
     one measured in months already settled. Averaging the release's first
     twelve months, which are actuals, would give 3.84 and a floor of -$15.07.
 
-    The consequence to carry downstream: **-$12.89 is not a constant of
+    The consequence to carry downstream: **-$16.90 is not a constant of
     nature.** It is one number read off one STEO vintage, and it moves
     whenever EIA revises its Permian crude or marketed-gas projection.
     """
@@ -203,9 +227,9 @@ def shut_in_floor(
     fetches at the wellhead against the oil revenue forgone, and what it
     fetches is Henry Hub plus the basis, not the basis alone. So callers clip
     `hh_forward + basis` at this number, which is what `price.simulate` does:
-    at a $3.00 forward this -$12.89 floor corresponds to a basis floor of
+    at a $3.00 forward this -$16.90 floor corresponds to a basis floor of
     about -$15.89, and it moves with the forward while the outright floor
-    does not. Clipping the basis at -$12.89 instead would bound the model
+    does not. Clipping the basis at -$16.90 instead would bound the model
     $3 too tight and would make the bound depend on Henry Hub, which plays no
     part in the shut-in decision.
 
@@ -221,4 +245,12 @@ def shut_in_floor(
             f"gas means every barrel carries some gas, and a zero or "
             f"negative ratio would make the floor infinite or positive."
         )
-    return -(oil_netback / ratio) / MMBTU_PER_MCF
+    # `ratio` is Mcf of MARKETED gas per barrel, but Waha is a pipeline
+    # interconnect index: it settles on processed gas in $/MMBtu of DRY gas,
+    # and the NGLs in that wet stream are sold at NGL prices rather than at
+    # the gas index. So the oil loss is spread over the gas that is actually
+    # SOLD at Waha -- `ratio * dry_shrink()` Mcf -- not over every wet Mcf
+    # produced. Without the shrink the floor was 23.7% too shallow, and too
+    # shallow is the failure that matters for a lower bound: it claims
+    # producers shut in sooner than they would.
+    return -(oil_netback / (ratio * dry_shrink())) / MMBTU_PER_MCF

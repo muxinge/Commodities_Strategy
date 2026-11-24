@@ -185,8 +185,8 @@ threshold.** Permian gas is associated, so to avoid flowing a marginal Mcf a
 producer must shut in the oil carrying it, forgoing `oil_netback / GOR` of oil
 revenue. STEO publishes both Permian crude and marketed gas, so GOR is
 observable: **4.49 Mcf/bbl on a trailing year, and rising from 3.84.** At a
-$60/bbl wellhead netback that puts the floor near **−$12.90/MMBtu** (−$8.60 at
-$40, −$17.19 at $80). Two consequences:
+$60/bbl wellhead netback that puts the floor near **−$16.90/MMBtu** (−$11.27 at
+$40, −$22.53 at $80), after the dry-gas shrink. Two consequences:
 
 - It explains why **−$9.52 happened without production stopping** — the market
   was still above the floor, so no producer had reason to curtail.
