@@ -2,9 +2,14 @@
 
 Component forecasts feeding the Waha balance
 
-    supply = local demand + net exports + net storage
+    pipeline supply = local demand + net exports + net storage
 
-with net storage positive for injection, so storage behaves as demand.
+with net storage positive for injection, so storage behaves as demand. Every
+term is pipeline gas: `pipeline supply` is marketed production less lease and
+plant fuel, shrunk to dry, and `local demand` is pipeline deliveries only
+(R/C/I plus power burn). Field use burns at the wellhead and in the plant, so
+it is a deduction from supply rather than a demand component — see **Design
+decisions**.
 
 Every component in this directory is a self-contained folder that can be run
 and tested on its own. Each one carries a README with the same five sections
@@ -19,7 +24,7 @@ dependencies.
 | --- | --- |
 | `contract.py` | The output contract every component writes to: nine scenarios, one horizon, Bcf/d, plus a validator that refuses anything else |
 | `eia_series.py` | EIA state gas series (`n3010`/`n3020`/`n3035`/`n3045`) from the public dnav workbooks — no API key |
-| `balance.py` | Reads the component contract files, refuses to sum mismatched horizons, reports `local_demand`, `implied_exports` and — when a NetExports file is present — `net_exports_discrepancy`, cross-checks PowerBurn against EIA `n3045` |
+| `balance.py` | Reads the component contract files, refuses to sum mismatched horizons, reports `field_use_dry`, `pipeline_supply`, `local_demand`, `implied_exports` and — when a NetExports file is present — `net_exports_discrepancy`, cross-checks PowerBurn against EIA `n3045` |
 | `balance_history.py` | The observed monthly balance, assembled from the components, with per-column provenance and the contaminated inputs named. Called `balance_history` and not `history` because `net-storage` already has a `history.py` |
 | `hardcoded_quantities.py` | Source-text guard: fails on a float constant standing in for a quantity a component publishes, and on a shared module whose name shadows a component's |
 | `market_data/` | The shared home for the Bloomberg drops — see below |
@@ -71,12 +76,15 @@ rather than writing one.
 
 Its `Supply` row used to carry MARKETED gas — 31.201 Bcf/d for 2026-12 where
 dry is 23.806 — so `implied_exports` read near 29.5 Bcf/d and `net_exports`'
-reconciliation gate failed at 20.2%. **Every term is dry now**, the gate passes
-at 4.0%, and `implied_exports` is 22.209 for that month, which matches
-`waha_netback`'s own `must_leave` to three decimals. `waha_netback` had been
-compensating with a second `DRY_FACTOR` multiplication; that was removed in the
-same change, and `must_leave` is unchanged at 21.988 Bcf/d, which is what makes
-the pair of edits a no-op rather than a revision.
+reconciliation gate failed at 20.2%. **Every term is dry now**, and
+`waha_netback` had been compensating with a second `DRY_FACTOR` multiplication,
+removed in the same change.
+
+Since then field use stopped being a demand component and became a deduction
+from supply, so the supply leg of the identity is `pipeline_supply` —
+22.907 Bcf/d for 2026-12 base against a `Supply` of 23.806. `implied_exports`
+is 22.489 for that month and matches `waha_netback`'s own `must_leave` to
+three decimals.
 
 There is still no `net_exports.csv` in it, so `balance.csv` carries
 `implied_exports` and no `net_exports_discrepancy`.
@@ -114,11 +122,11 @@ cd pricing/net-storage && ../../.venv/bin/python src/refresh.py data_cache/repor
 cd pricing/net-storage && ../../.venv/bin/python src/report.py runs/history/facility_history.csv
 cd pricing/net-storage && ../../.venv/bin/python src/forecast.py runs/history/facility_history.csv runs/forecast
 
-# Net exports. --inputs wants one file per contract component name:
-# Supply.csv, Residential.csv, Commercial.csv, Industrial.csv, FieldUse.csv,
-# PowerBurn.csv, NetStorage.csv -- not pricing/runs/'s own file names.
+# Net exports. --inputs is a directory of contract CSVs; it resolves each
+# component by reading the rows' own `component` column, so pricing/runs/'s
+# file names work and no per-component filename is needed.
 cd pricing/net_exports && ../../.venv/bin/python src/forecast.py \
-    --inputs <dir of those seven files> --out ../runs \
+    --inputs ../runs --out ../runs \
     --source-vintage 2026-11-20 --nagf-exports 19.471
 
 # The balance
@@ -232,9 +240,18 @@ client's committed 2025 extract as a plain CSV instead.
   prefers neither. The residual closes the identity by construction and so
   can never disagree with it — which is why the second, independently sourced
   number exists, and how the marketed-versus-dry supply error was caught.
-- **Field Use is ~80% of non-power demand and is built from production**, so
-  treating it as independent demand risks inconsistency with supply. Its
-  production regressor correlates 0.992 with it in levels.
+- **Field Use is not demand at all — it is a deduction from supply.** Lease
+  fuel burns at the wellhead and plant fuel inside the processing plant, so
+  neither is ever pipeline gas. It is also ~80% of what the
+  `res&comm+industrial` component publishes and is mechanically built from
+  production (its production regressor correlates 0.992 with it in levels),
+  which is the second reason not to carry it as independent demand. Because
+  every `FieldUse` input is a WET wellhead measurement while `Supply` is
+  already dry, it comes off marketed production *before* the shrink:
+  `pipeline_supply = Supply − FieldUse × DRY_FACTOR`. Dropping it from demand
+  without shrinking supply is the wrong fix and overstates 2026-12 egress by
+  0.900 Bcf/d; done correctly the effect is `FieldUse × (1 − DRY_FACTOR)` =
+  +0.279 Bcf/d.
 - **No scenario band here is a calibrated interval.** Net storage's measured
   coverage is 70% against a nominal 90%; `waha_netback`'s nine scenarios all
   land inside one LP step and publish the identical price; supply's band sits

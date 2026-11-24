@@ -183,8 +183,8 @@ shorter window with far less level variation the same model scored **R²
 
 #### The one real look-ahead, and why it is inert
 
-The balance inputs — supply, local demand and net storage for the month being
-priced — **are** realised values at the latest vintage, which nobody knows
+The balance inputs — pipeline supply, local demand and net storage for the
+month being priced — **are** realised values at the latest vintage, which nobody knows
 until after the month ends. That is genuine look-ahead and it is declared here
 rather than buried. It changes nothing, for an unflattering reason: the dual
 is the residual rung's netback in every month but one, so moving how much gas
@@ -293,7 +293,9 @@ component.
    applied to every period; `pricing/balance_history.py` names it. R/C/I and
    field use always read the latest EIA vintage.
 9. **`DRY_FACTOR = 0.763` is not a measured wet-to-dry shrink**, and this
-   component's `must_leave` scales directly with it. `pricing/supply/fetch.py`
+   component's `must_leave` scales directly with it — through both of its
+   supply terms, since field use is deducted from marketed production before
+   the shrink. `pricing/supply/fetch.py`
    declares the problem: its numerator is EIA's "shale and tight formations
    within the Permian Basin" while its denominator is the geographic Permian
    region. Checked against the repo's own committed STEO extract, that ratio
@@ -303,10 +305,28 @@ component.
    Permian accounts for 61.6% of the entire US NGL extraction loss while
    producing 23.9% of US marketed gas, an implied intensity 2.57x the national
    average. A defensible factor is nearer 0.82-0.86, which would raise
-   `must_leave` by about 2.4 Bcf/d and take utilisation from 0.865 to ~0.96 —
-   i.e. capacity would start binding, changing this model's central claim.
+   `must_leave` by 1.3-2.3 Bcf/d on the observed panel and take the tightest
+   observed month's utilisation from 0.874 to between 0.94 and 0.99 — i.e.
+   capacity would start binding, changing this model's central claim. On the
+   forward months the ceiling is tighter still: 0.855 puts 2026-12 egress
+   exactly on the 25.254 Bcf/d of measured takeaway capacity.
    `pricing/runs/supply.csv` itself is dry, and this component no longer
    applies any conversion of its own.
+
+10. **Field use is deducted from supply, not counted as demand.** Lease fuel
+    burns at the wellhead and plant fuel inside the processing plant, so
+    neither is ever pipeline gas, and `must_leave` is
+    `pipeline_supply - local_demand - net_storage` where `pipeline_supply` is
+    `(marketed - field use) x DRY_FACTOR`. `local_demand` here is pipeline
+    deliveries only: R/C/I plus power burn. That ordering matters — field use
+    is measured WET at the wellhead and in the plant, so subtracting it from
+    the dry series instead would overstate the deduction by
+    `field use x (1 - DRY_FACTOR)`, and leaving it out of the identity
+    altogether would understate it by `field use x DRY_FACTOR`. The change
+    from the previous construction, which carried wet field use as demand
+    against dry supply, raised 2026-12 base `must_leave` from 22.209 to
+    22.489 Bcf/d and the observed panel's mean utilisation from 0.750 to
+    0.760.
 
 ## Dependencies
 

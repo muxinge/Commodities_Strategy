@@ -1,8 +1,13 @@
 # Permian Basin natural gas demand model
 
 Six-month-ahead forecast of **Residential, Commercial, Industrial and Field
-Use** gas demand for the Permian Basin (24 Texas counties + New Mexico Eddy
+Use** gas volumes for the Permian Basin (24 Texas counties + New Mexico Eddy
 and Lea), in Bcf/d. Power burn is out of scope.
+
+The first three are demand. Field Use is not: lease fuel burns at the wellhead
+and plant fuel inside the processing plant, so neither is ever pipeline gas,
+and `pricing/balance.py` deducts it from marketed production rather than
+counting it as demand. This model forecasts it either way.
 
 This is the model behind
 [`../README.md`](../README.md), which publishes its output to the shared

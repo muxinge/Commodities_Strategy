@@ -8,8 +8,14 @@ Two halves, joined at one file.
 physical identity:
 
 ```
-supply = local demand + net exports + net storage        (net storage positive for injection)
+pipeline supply = local demand + net exports + net storage   (net storage positive for injection)
 ```
+
+Every term is pipeline gas. `pipeline supply` is marketed production less
+lease and plant fuel, shrunk to dry: the fuel burns at the wellhead and inside
+the processing plant, so it never reaches a pipeline and is not demand either.
+`local demand` is pipeline deliveries only — residential, commercial,
+industrial and power burn.
 
 Every component writes the same nine scenarios over the same horizon —
 balance-of-month, six forward months and fourteen days, so 21 periods × 9
@@ -140,13 +146,13 @@ does not have one agreed shape.** What is actually true today:
   that copy is manual too. **And for `power_observed.csv` there is no command
   at any path**: power's `forecast.py` prints to stdout and its `publish.py`
   writes a chart and a `summary.json`, so nothing in the repo emits that file.
-- The two consumers want different filenames for the same data.
-  `waha_netback` requires exactly `supply.csv`, `demand.csv`,
-  `power_observed.csv`, `net_storage.csv`. `net_exports` requires seven files
-  named after components — `Supply.csv`, `Residential.csv`, `Commercial.csv`,
-  `Industrial.csv`, `FieldUse.csv`, `PowerBurn.csv`, `NetStorage.csv` — and
-  exits with `missing component file(s)` when pointed at the four above. To
-  satisfy both, the directory has to hold both namings.
+- `waha_netback` requires exactly `supply.csv`, `demand.csv`,
+  `power_observed.csv`, `net_storage.csv`. `net_exports` used to require seven
+  files named after components — `Supply.csv`, `FieldUse.csv` and five more —
+  which have never existed here, so its documented command failed on a
+  directory holding every component it needed. It now calls
+  `balance.resolve_components`, which reads each row's own `component` column
+  and asks which file CARRIES a component rather than guessing its filename.
 - Every component must have been run **on the same day**, or `balance.assemble`
   raises `components disagree about the period set`: the horizon is anchored on
   `date.today()`.
@@ -156,8 +162,12 @@ does not have one agreed shape.** What is actually true today:
   where dry is 23.806 — which overstated egress by 7.4 Bcf/d and made
   `net_exports`' gate fail at 20.2%. **Fixed:** every term is now dry, and
   `waha_netback`'s compensating second `DRY_FACTOR` multiplication was removed
-  in the same change, so `must_leave` is unchanged at 21.988 Bcf/d. A plain
-  assertion, `test_the_published_supply_component_is_dry_gas`, now guards it.
+  in the same change. A plain assertion,
+  `test_the_published_supply_component_is_dry_gas`, now guards it.
+- `Supply` is still not the balance's supply leg. `balance.csv` publishes
+  `pipeline_supply = Supply − FieldUse × DRY_FACTOR` beside it, and that is
+  the column the identity closes on — 22.907 Bcf/d for 2026-12 base against a
+  `Supply` of 23.806, leaving `implied_exports` at 22.489 Bcf/d.
 
 ## Test it: one suite at a time, because the root collection is broken
 
@@ -217,6 +227,27 @@ production still carries the NGLs extracted before the gas reaches a pipeline,
 and pipelines move dry gas. Switching the balance leg from marketed to dry
 moved the level by about 24% — 31.1 to 23.7 Bcf/d — which is the size of error
 that an unreconciled model will carry indefinitely.
+
+**And field use is not demand — it is a deduction from supply.** Lease fuel
+burns at the wellhead and plant fuel inside the processing plant, so neither is
+ever pipeline gas. EIA's accounting carries field use as a demand component
+against dry production, which is self-consistent but describes a different
+quantity and mixes bases: every `FieldUse` input is a WET wellhead measurement
+and `Supply` is already dry. So the fuel comes off marketed production
+*before* the shrink:
+
+```
+pipeline_supply = (marketed − FieldUse) × DRY_FACTOR = Supply − FieldUse × DRY_FACTOR
+```
+
+The deduction MOVES across the shrink; it does not go away. Deleting `FieldUse`
+from the demand side and leaving `Supply` alone is the tempting wrong
+implementation — it keeps gas burned before the plant ever sees it and
+overstates 2026-12 egress by `FieldUse × DRY_FACTOR` = 0.900 Bcf/d. Done
+correctly the whole effect is `FieldUse × (1 − DRY_FACTOR)` = **+0.279 Bcf/d**,
+taking 2026-12 base egress from 22.209 to 22.489 and utilisation from 87.9% to
+89.1%. `FieldUse` is still published, as a column of `balance.csv` and of the
+demand component; it has simply stopped being a demand term.
 
 **Net exports is both a component and a residual, and `balance.py` publishes
 both.** The component dispatches `min(capacity, supply − demand − storage)`;

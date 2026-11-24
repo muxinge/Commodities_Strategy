@@ -1,13 +1,21 @@
 # Permian demand — Residential, Commercial, Industrial, Field Use
 
-One model produces all four non-power demand sectors, so it lives in one
-folder. Power burn is **not** here — see [`../power/`](../power/README.md).
+One model produces all four of these series, so it lives in one folder. Power
+burn is **not** here — see [`../power/`](../power/README.md).
+
+**Three of the four are demand; Field Use is not.** Residential, Commercial
+and Industrial are pipeline deliveries. Field Use is lease fuel burned at the
+wellhead and plant fuel burned inside the processing plant, so it never
+reaches a pipeline: `pricing/balance.py` deducts it from marketed production
+before the marketed-to-dry shrink rather than subtracting it as demand. This
+component still publishes all four — the balance uses them on opposite sides
+of the identity.
 
 **`validated: false`.** Residential and Commercial do not beat a
 seasonal-naive forecast; Industrial has no regressor that explains it; and
-Field Use, which is ~80% of the component, is mechanically a fraction of
-supply rather than an independent demand driver. Read *Design decisions*
-before using a number.
+Field Use, which is ~80% of what this component publishes, is mechanically a
+fraction of supply rather than an independent demand driver. Read *Design
+decisions* before using a number.
 
 ## What this is
 
@@ -87,15 +95,29 @@ in this cleanup — so the suite read as absent rather than broken. See
 | Residential | 0.02 | 1% |
 | Commercial | 0.02 | 1% |
 
-A live `publish.py` run reports field use at **79.7%** of the component.
+A live `publish.py` run reports field use at **79.7%** of what this component
+publishes. Those shares are of the component, not of basin demand: the
+balance counts only the other three as demand, and the demand side of the
+identity is dominated by power burn, not by anything here.
 
 Field Use is measured RRC lease fuel plus `PLANT_FUEL_RATE × production` — it
-is mechanically a fraction of supply. In the balance
-`supply = demand + net exports + net storage`, consider deriving it from the
-supply forecast rather than carrying it as exogenous demand, or supply and
-Field Use will drift inconsistent with each other. Over the 80 overlapping
-months 2020-01 to 2026-08 the two correlate **0.992 in levels** and 0.795 in
-monthly change.
+is mechanically a fraction of supply. Over the 80 overlapping months 2020-01
+to 2026-08 the two correlate **0.992 in levels** and 0.795 in monthly change.
+
+This README used to recommend deriving it from the supply forecast rather
+than carrying it as exogenous demand. **That has been acted on, from the
+other end:** the balance no longer treats it as demand at all. It is a
+deduction from marketed production, taken before the marketed-to-dry shrink
+because every input here is a WET wellhead or plant measurement while the
+supply component is already dry:
+
+```
+pipeline_supply = (marketed − Field Use) × DRY_FACTOR
+```
+
+It is still forecast here rather than derived from supply, so the 0.992
+correlation remains the thing to watch — but it can no longer drift
+inconsistent with supply by sitting on the wrong side of the identity.
 
 ### The shares are assumptions, and they are labelled as such
 

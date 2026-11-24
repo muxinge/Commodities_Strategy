@@ -3,7 +3,7 @@
 The last term of the Permian gas balance:
 
 ```
-supply = local demand + net exports + net storage
+pipeline supply = local demand + net exports + net storage
 ```
 
 **`validated: false`, permanently, by design.** There are 23 days of measured
@@ -37,8 +37,13 @@ Net exports is neither forecast nor a residual. It is a **dispatch output
 bounded by a forecast constraint**:
 
 ```
-net_exports = min(capacity, supply_dry − local_demand − net_storage)
+net_exports = min(capacity, pipeline_supply − local_demand − net_storage)
 ```
+
+`pipeline_supply` is `balance.py`'s own column: `Supply − FieldUse ×
+DRY_FACTOR`. Lease and plant fuel burns at the wellhead and inside the
+processing plant, so it never reaches a pipeline and is not demand either;
+`local_demand` is pipeline deliveries only (R/C/I plus power burn).
 
 That shape comes from how power markets are modelled. A production-cost model
 forecasts demand and transmission *ratings* exogenously, then lets flows and
@@ -67,30 +72,35 @@ From the repo root, after the root install (see [`../README.md`](../README.md)):
 ```bash
 cd pricing/net_exports
 ../../.venv/bin/python src/forecast.py \
-    --inputs <dir of the seven component CSVs> --out ../runs \
+    --inputs ../runs --out ../runs \
     --source-vintage 2026-11-20 --nagf-exports 19.471
 ```
 
 `--inputs`, `--out` and `--source-vintage` are all required.
 
-**`--inputs` wants one file per contract component name** — `Supply.csv`,
-`Residential.csv`, `Commercial.csv`, `Industrial.csv`, `FieldUse.csv`,
-`PowerBurn.csv`, `NetStorage.csv` — and refuses by name if any is missing.
-**Those are not the names `pricing/runs/` uses.** That directory holds
-`supply.csv`, `demand.csv` (all four demand components in one file),
-`net_storage.csv` and `power_observed.csv`, so `--inputs ../runs` fails
-immediately. Split and rename first. Earlier versions of this file documented
-`--inputs ../runs` as if it worked.
+**`--inputs` is a directory of contract CSVs, resolved by component rather
+than by filename.** It used to want one file per contract component name —
+`Supply.csv`, `FieldUse.csv` and five more — which are not the names
+`pricing/runs/` uses, so the documented command failed on a directory holding
+every component it needed. `balance.resolve_components` now reads each row's
+own `component` column and asks which file CARRIES a component, so
+`pricing/runs/`'s `supply.csv`, `demand.csv` (R/C/I and FieldUse in one
+file), `net_storage.csv` and `power*.csv` work as they are. It refuses by
+COMPONENT name when nothing supplies one, and refuses rather than guessing
+when two files carry the same one — which `pricing/runs/` does for
+`PowerBurn`, so this component passes `prefer=("power.csv",)`.
 
 Two further things a run will teach you the hard way:
 
 - **Every input must carry the same period set.** `balance.assemble` refuses
   to sum mismatched horizons, so all the components have to be run at the same
   `--today`, or their `day` periods will not line up.
-- **`Supply` must be the DRY series.** `pricing/runs/supply.csv` carries
-  MARKETED gas, and fed that, the reconciliation gate **fails at 20.2%**
-  against its 8.0% tolerance. Fed a dry `Supply` from a current
-  `pricing/supply/forecast.py` run, the same command passes at **4.5%**.
+- **`Supply` must be the DRY series.** Fed MARKETED gas, which
+  `pricing/runs/supply.csv` used to carry, the reconciliation gate **fails at
+  20.2%** against its 8.0% tolerance. Fed a dry `Supply` from a current
+  `pricing/supply/forecast.py` run, the same command passes at **4.5%**. The
+  dispatch itself reads `balance.assemble`'s `pipeline_supply`, which takes
+  the lease and plant fuel off that dry series.
 
 `--source-vintage` is the drop's own `as_of`, **not** the run date:
 `contract.require_fresh` reads that field, so a run date there would report a
@@ -205,6 +215,11 @@ overflow that has never occurred.
 The balance closes on **dry** gas, because it is a physical identity and
 marketed production still carries the NGLs extracted before the gas reaches a
 pipeline. EIA, December 2025: Permian dry 22.2 Bcf/d against marketed 29.1.
+
+It closes on `pipeline_supply` rather than `Supply`, which is the same
+argument carried one step further: the lease and plant fuel comes off marketed
+production before the shrink, `(marketed − FieldUse) × DRY_FACTOR`, because it
+is measured wet at the wellhead and in the plant. 0.900 Bcf/d for 2026-12.
 
 `NAGF_COVERAGE` is NAGF's pipeline receipts as a fraction of dry gas. It is an
 artifact of which pipelines report to one vendor, **not a physical quantity**,
