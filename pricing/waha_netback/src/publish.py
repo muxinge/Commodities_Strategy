@@ -160,17 +160,20 @@ def must_leave_by_scenario(
     """Bcf/d that has to leave the basin, per scenario and month.
 
     `dry supply - local demand - net storage`, the balance identity's own
-    arithmetic. The dry conversion is applied because `runs/supply.csv`
-    publishes STEO MARKETED gas under the contract's `Supply` name --
-    31.201 Bcf/d for 2026-12 where dry is 23.806 -- and pipelines move dry
-    gas. `pricing/tests/test_balance_history.py` carries a strict-xfail guard that
-    turns red the day the supply component is corrected, which is the alarm
-    for removing this conversion.
+    arithmetic.
+
+    **No dry conversion here.** `runs/supply.csv` used to publish STEO MARKETED
+    gas under the contract's `Supply` name -- 31.201 Bcf/d for 2026-12 where dry
+    is 23.806 -- so this function multiplied by DRY_FACTOR itself. That file now
+    publishes dry gas, as `pricing/supply/forecast.py` has emitted all along, and
+    converting a second time would compound to 0.763^2 = 0.582 and drop
+    `must_leave` from 22 to 17 Bcf/d. Everything in a pipeline is processed gas,
+    and every term of this identity is now on that basis.
     """
     frame = assembled(component_dir).reset_index()
     frame = frame[frame["period_type"].isin(("bom", "month"))].copy()
     frame["must_leave"] = (
-        frame["Supply"].astype(float) * supply_fetch.DRY_FACTOR
+        frame["Supply"].astype(float)
         - frame["local_demand"].astype(float)
         - frame["NetStorage"].astype(float)
     )
@@ -709,10 +712,10 @@ LIMITS: tuple[str, ...] = (
     "R/C/I and field use always read the latest EIA vintage; there is no "
     "archive to replay, so a backtest origin sees today's revisions of the "
     "months before it.",
-    "runs/supply.csv publishes STEO MARKETED gas under the contract's "
-    "`Supply` name, so this component applies DRY_FACTOR itself. A "
-    "strict-xfail guard in pricing/tests/test_balance_history.py turns red the day "
-    "that is corrected.",
+    "runs/supply.csv publishes DRY gas, as every term of the balance "
+    "identity does; pipelines move processed gas. It carried MARKETED gas "
+    "until 2026-11-24, which overstated egress by 7.4 Bcf/d and pinned the "
+    "net_exports band to zero width against takeaway capacity.",
 )
 
 

@@ -1,190 +1,190 @@
 component,period,period_type,scenario,value,node,issued_at,source_vintage,method
-Supply,2026-11,bom,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11,bom,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11,bom,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11,bom,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11,bom,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11,bom,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11,bom,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11,bom,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11,bom,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-12,month,base,31.2009441,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-12,month,p05,30.326249083072053,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-12,month,p25,31.516969330161952,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-12,month,p75,32.57466080666778,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-12,month,p95,33.30554560278796,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-12,month,high_production,33.30554560278796,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-12,month,low_production,30.326249083072053,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-12,month,warm,31.2009441,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-12,month,cold,31.2009441,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2027-01,month,base,30.40584216,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-01,month,p05,29.728569781564936,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-01,month,p25,30.885078184286073,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-01,month,p75,31.815845585263347,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-01,month,p95,32.49267300001,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-01,month,high_production,32.49267300001,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-01,month,low_production,29.728569781564936,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-01,month,warm,30.40584216,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2027-01,month,cold,30.40584216,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2027-02,month,base,31.20516298,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-02,month,p05,30.744519751577176,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-02,month,p25,31.48867017726145,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-02,month,p75,32.86942525539874,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-02,month,p95,33.42875698278551,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-02,month,high_production,33.42875698278551,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-02,month,low_production,30.744519751577176,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-02,month,warm,31.20516298,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2027-02,month,cold,31.20516298,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2027-03,month,base,31.39949007,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-03,month,p05,31.45699951469361,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-03,month,p25,31.92755573042092,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-03,month,p75,33.03689481841433,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-03,month,p95,34.029070017116815,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-03,month,high_production,34.029070017116815,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); low_production clamped to base (the empirical band lies entirely on one side of it at horizon 5)
-Supply,2027-03,month,low_production,31.39949007,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); low_production clamped to base (the empirical band lies entirely on one side of it at horizon 5)
-Supply,2027-03,month,warm,31.39949007,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2027-03,month,cold,31.39949007,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2027-04,month,base,31.61364726,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-04,month,p05,31.553719625411823,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-04,month,p25,32.376208294555404,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-04,month,p75,33.30331078100257,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-04,month,p95,34.678678084388814,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-04,month,high_production,34.678678084388814,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-04,month,low_production,31.553719625411823,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-04,month,warm,31.61364726,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2027-04,month,cold,31.61364726,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2027-05,month,base,31.85092683,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-05,month,p05,31.7905494022181,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-05,month,p25,32.61921134697709,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-05,month,p75,33.553272299099575,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-05,month,p95,34.93896256711105,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-05,month,high_production,34.93896256711105,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-05,month,low_production,31.7905494022181,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2027-05,month,warm,31.85092683,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2027-05,month,cold,31.85092683,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-14,day,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-14,day,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-14,day,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-14,day,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-14,day,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-14,day,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-14,day,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-14,day,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-14,day,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-15,day,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-15,day,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-15,day,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-15,day,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-15,day,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-15,day,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-15,day,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-15,day,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-15,day,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-16,day,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-16,day,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-16,day,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-16,day,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-16,day,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-16,day,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-16,day,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-16,day,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-16,day,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-17,day,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-17,day,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-17,day,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-17,day,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-17,day,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-17,day,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-17,day,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-17,day,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-17,day,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-18,day,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-18,day,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-18,day,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-18,day,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-18,day,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-18,day,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-18,day,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-18,day,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-18,day,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-19,day,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-19,day,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-19,day,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-19,day,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-19,day,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-19,day,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-19,day,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-19,day,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-19,day,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-20,day,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-20,day,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-20,day,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-20,day,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-20,day,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-20,day,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-20,day,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-20,day,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-20,day,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-21,day,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-21,day,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-21,day,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-21,day,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-21,day,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-21,day,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-21,day,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-21,day,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-21,day,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-22,day,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-22,day,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-22,day,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-22,day,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-22,day,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-22,day,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-22,day,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-22,day,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-22,day,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-23,day,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-23,day,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-23,day,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-23,day,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-23,day,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-23,day,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-23,day,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-23,day,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-23,day,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-24,day,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-24,day,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-24,day,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-24,day,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-24,day,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-24,day,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-24,day,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-24,day,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-24,day,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-25,day,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-25,day,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-25,day,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-25,day,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-25,day,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-25,day,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-25,day,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-25,day,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-25,day,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-26,day,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-26,day,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-26,day,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-26,day,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-26,day,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-26,day,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-26,day,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-26,day,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-26,day,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-27,day,base,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-27,day,p05,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-27,day,p25,31.27097000762564,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-27,day,p75,32.3210724237408,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-27,day,p95,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-27,day,high_production,32.94095704100428,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-27,day,low_production,30.771741054107757,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29)
-Supply,2026-11-27,day,warm,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
-Supply,2026-11-27,day,cold,31.12110234,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity)
+Supply,2026-11,bom,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11,bom,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11,bom,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11,bom,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11,bom,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11,bom,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11,bom,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11,bom,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11,bom,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-12,month,base,23.8063203483,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-12,month,p05,23.138928050383978,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-12,month,p25,24.04744759891357,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-12,month,p75,24.854466195487515,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-12,month,p95,25.412131294927214,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-12,month,high_production,25.412131294927214,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-12,month,low_production,23.138928050383978,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-12,month,warm,23.8063203483,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-12,month,cold,23.8063203483,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-01,month,base,23.19965756808,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-01,month,p05,22.682898743334047,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-01,month,p25,23.565314654610273,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-01,month,p75,24.275490181555934,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-01,month,p95,24.79190949900763,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-01,month,high_production,24.79190949900763,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-01,month,low_production,22.682898743334047,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-01,month,warm,23.19965756808,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-01,month,cold,23.19965756808,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-02,month,base,23.80953935374,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-02,month,p05,23.458068570453385,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-02,month,p25,24.025855345250488,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-02,month,p75,25.079371469869237,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-02,month,p95,25.506141577865343,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-02,month,high_production,25.506141577865343,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-02,month,low_production,23.458068570453385,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-02,month,warm,23.80953935374,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-02,month,cold,23.80953935374,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-03,month,base,23.95781092341,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-03,month,p05,24.001690629711224,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-03,month,p25,24.36072502231116,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-03,month,p75,25.207150746450136,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-03,month,p95,25.96418042306013,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-03,month,high_production,25.96418042306013,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); low_production clamped to base (the empirical band lies entirely on one side of it at horizon 5); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-03,month,low_production,23.95781092341,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); low_production clamped to base (the empirical band lies entirely on one side of it at horizon 5); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-03,month,warm,23.95781092341,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-03,month,cold,23.95781092341,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-04,month,base,24.12121285938,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-04,month,p05,24.07548807418922,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-04,month,p25,24.703046928745774,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-04,month,p75,25.410426125904962,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-04,month,p95,26.459831378388664,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-04,month,high_production,26.459831378388664,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-04,month,low_production,24.07548807418922,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-04,month,warm,24.12121285938,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-04,month,cold,24.12121285938,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-05,month,base,24.302257171289998,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-05,month,p05,24.25618919389241,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-05,month,p25,24.88845825774352,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-05,month,p75,25.601146764212977,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-05,month,p95,26.65842843870573,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-05,month,high_production,26.65842843870573,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-05,month,low_production,24.25618919389241,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-05,month,warm,24.302257171289998,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2027-05,month,cold,24.302257171289998,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-14,day,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-14,day,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-14,day,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-14,day,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-14,day,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-14,day,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-14,day,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-14,day,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-14,day,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-15,day,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-15,day,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-15,day,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-15,day,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-15,day,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-15,day,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-15,day,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-15,day,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-15,day,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-16,day,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-16,day,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-16,day,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-16,day,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-16,day,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-16,day,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-16,day,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-16,day,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-16,day,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-17,day,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-17,day,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-17,day,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-17,day,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-17,day,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-17,day,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-17,day,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-17,day,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-17,day,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-18,day,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-18,day,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-18,day,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-18,day,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-18,day,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-18,day,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-18,day,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-18,day,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-18,day,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-19,day,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-19,day,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-19,day,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-19,day,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-19,day,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-19,day,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-19,day,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-19,day,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-19,day,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-20,day,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-20,day,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-20,day,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-20,day,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-20,day,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-20,day,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-20,day,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-20,day,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-20,day,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-21,day,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-21,day,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-21,day,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-21,day,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-21,day,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-21,day,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-21,day,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-21,day,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-21,day,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-22,day,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-22,day,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-22,day,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-22,day,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-22,day,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-22,day,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-22,day,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-22,day,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-22,day,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-23,day,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-23,day,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-23,day,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-23,day,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-23,day,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-23,day,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-23,day,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-23,day,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-23,day,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-24,day,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-24,day,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-24,day,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-24,day,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-24,day,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-24,day,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-24,day,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-24,day,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-24,day,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-25,day,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-25,day,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-25,day,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-25,day,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-25,day,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-25,day,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-25,day,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-25,day,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-25,day,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-26,day,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-26,day,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-26,day,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-26,day,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-26,day,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-26,day,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-26,day,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-26,day,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-26,day,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-27,day,base,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-27,day,p05,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-27,day,p25,23.85975011581836,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-27,day,p75,24.66097825931423,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-27,day,p95,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-27,day,high_production,25.133950222286266,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-27,day,low_production,23.47883842428422,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+vintage-band(n=29); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-27,day,warm,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas
+Supply,2026-11-27,day,cold,23.74540108542,permian,2026-11-13T04:42:48.039295,2026-11-05,steo-nov26+no-weather-view(supply has no weather sensitivity); x DRY_FACTOR 0.763 -> dry gas

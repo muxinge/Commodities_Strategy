@@ -99,25 +99,6 @@ def test_the_power_replay_matches_what_the_power_component_publishes():
     assert mine.min() >= base.min() * 0.75
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="THE COMMITTED FILE IS STALE, NOT THE COMPONENT -- an earlier "
-    "version of this reason blamed the component and was wrong. "
-    "pricing/supply/forecast.py already emits dry gas under `Supply` and "
-    "a separate `SupplyMarketed` (lines 247-249), but the committed "
-    "pricing/runs/supply.csv predates that: its `Supply` is MARKETED, "
-    "31.201 Bcf/d for 2026-12 where dry is 23.806, issued 2026-11-13.\n\n"
-    "One root cause, two symptoms. balance.py's implied_exports "
-    "overstates egress by a third, and the net_exports component's "
-    "forward sits 7.67 Bcf/d above its own history -- 21.82 observed "
-    "against 29.49 published, which is 21.82 / 0.763. Both go away when "
-    "the file is regenerated.\n\n"
-    "waha_price and waha_netback apply DRY_FACTOR to the published leg "
-    "themselves, so their prices are correct today -- and REGENERATING "
-    "supply.csv WITHOUT REMOVING THOSE TWO MULTIPLICATIONS WOULD "
-    "DOUBLE-COUNT, taking must_leave from 22 Bcf/d to 17. The two "
-    "changes go together.",
-)
 def test_the_published_supply_component_is_dry_gas():
     """`Supply` and `SupplyMarketed` are separate contract components and
     the bands are documented as dry beside wet. A consumer summing the
