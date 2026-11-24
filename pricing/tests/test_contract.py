@@ -92,12 +92,16 @@ def test_validate_rejects_monthly_magnitude_in_a_daily_field():
 
 
 def test_out_of_band_message_does_not_claim_bcf_per_day_for_a_price_component():
-    """WahaPrice and WahaBasis are $/MMBtu, not Bcf/d. The out-of-band
+    """WahaNetback and WahaNetbackBasis are $/MMBtu, not Bcf/d. The out-of-band
     message's "are these Bcf/month instead of Bcf/d?" hint is only sound for
     the nine volume components; sending a price-series consumer off to check
-    a gas-volume unit is wrong for these two of the eleven MAGNITUDE entries."""
+    a gas-volume unit is wrong for these two of the MAGNITUDE entries.
+
+    This used to assert against WahaPrice, which was retired with the Monte
+    Carlo component. The defect it guards against is unchanged: the hint and
+    the band table must agree about which components are prices."""
     with pytest.raises(ContractError) as excinfo:
-        validate(_valid_frame("WahaPrice", value=-25.0), "WahaPrice")
+        validate(_valid_frame("WahaNetback", value=-25.0), "WahaNetback")
     assert "Bcf/d" not in str(excinfo.value)
 
 

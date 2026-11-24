@@ -214,142 +214,14 @@ def test_the_fitted_spread_never_sees_the_month_it_prices(scored):
     assert scored["residual_spread"].nunique() > 1
 
 
-# --------------------------------------------------------------------------
-# The actual head-to-head
-# --------------------------------------------------------------------------
+# The head-to-head against pricing/waha_price/ lived here: a module fixture plus
+# ten tests pinning that the two models were scored on identical months, against
+# identical targets, with the horizon difference stated rather than implied. All
+# of it went when that component was retired. The tests were careful about a
+# comparison that is now undefined, so keeping them would have been keeping
+# scaffolding around an absence.
 
 
-@pytest.fixture(scope="module")
-def duel():
-    return compare.head_to_head()
-
-
-def test_both_models_are_scored_on_identical_months(duel):
-    """The comparison I first reported differed in THREE ways and
-    disclosed one. The horizon difference was stated; the window and the
-    target were not.
-
-    The netback model can price 2022-02..2025-04 (bounded by the Henry Hub
-    gap); waha_price's holdout runs 2024-07..2026-08 (bounded below by the
-    STEO archive). They overlap on ten months, and ten months is what a
-    head-to-head may use."""
-    assert duel["baseline"]["months"] == duel["netback"]["months"]
-    assert duel["months"] == duel["netback"]["months"]
-    assert len(duel["months"]) == 10
-    assert duel["months"][0] == "2024-07"
-    assert duel["months"][-1] == "2025-04"
-
-
-def test_both_models_are_scored_against_the_same_target(duel):
-    """And the second undisclosed difference. waha_price's own backtest
-    scores against the mean of daily prints, which this plan's measured
-    facts identify as the WRONG target -- off by about $0.80 from the
-    settlement index the contract actually settles on. Scoring one model
-    against the index and the other against mean-of-daily is not a
-    comparison."""
-    assert duel["baseline"]["target"] == duel["netback"]["target"]
-    assert duel["baseline"]["target"] == "daily_mean"
-
-
-def test_the_headline_target_is_what_the_models_estimate(duel):
-    """Both models output ONE monthly number standing for the month's
-    average daily rate: `monthly_panel`'s price column is the mean of the
-    month's daily prints and the balance behind both models is in Bcf/d.
-    So the target is that mean.
-
-    An earlier version headlined the settlement index, on the argument
-    that the index is what the basis contract settles against. True, and a
-    different question -- the index validates a TRADEABLE signal, the
-    monthly mean asks whether a model is accurate at the thing it
-    estimates."""
-    assert duel["target"] == "daily_mean"
-    assert "average daily rate" in duel["target_why"]
-
-
-def test_scoring_against_the_index_cost_the_netback_model_its_correlation(duel):
-    """The size of the mistake, measured. On the monthly mean the netback
-    model correlates about +0.84; on the settlement index, which it does
-    not estimate, about +0.63. Twenty points of correlation thrown away by
-    scoring against the wrong quantity."""
-    on_target = duel["netback"]["metrics"]["correlation"]
-    on_index = duel["netback"]["metrics_on_other_targets"]["index_px"]["correlation"]
-    assert on_target > 0.80
-    assert on_target - on_index > 0.15
-
-
-def test_the_calendar_day_weighting_is_reported_as_a_sensitivity(duel):
-    """Gas flows at the weekend at Friday's index, so a monthly average
-    daily RATE arguably wants calendar-day weighting -- 30.4 days against
-    20.3 business-day prints. It moves the target by +$0.034 on average
-    and up to $0.59, so it is shown rather than chosen silently."""
-    alt = duel["netback"]["metrics_on_other_targets"]["calendar_day_mean"]
-    headline = duel["netback"]["metrics"]
-    assert abs(alt["mae"] - headline["mae"]) < 0.30
-    assert alt["correlation"] > 0.80
-
-
-def test_the_horizon_difference_is_stated_not_implied(duel):
-    """One is a nowcast and one is a one-to-six-month forecast. That is a
-    real difference in difficulty and it is the first thing the result
-    says, because the easier question gets the better number."""
-    assert duel["netback"]["horizon"] == "nowcast"
-    assert "1-6" in duel["baseline"]["horizon"]
-    assert duel["netback_is_a_nowcast"] is True
-
-
-def test_no_verdict_is_declared(duel):
-    assert duel["verdict_is_precommitted"] is False
-    assert "verdict" not in duel
-
-
-def test_the_long_window_r2_is_a_window_effect_not_skill(duel, actual, scored):
-    """The number I first reported was +0.812 over 39 months. On the ten
-    months the two models actually share it is NEGATIVE.
-
-    Both are true and the difference is the window, not the model. The
-    39-month window spans 2022's high prices through 2024's collapse, so a
-    model that tracks the level at all scores a high R² on it. The ten
-    shared months have far less level variation, and against that the
-    netback model explains less than the realised mean does.
-
-    A headline R² measured over a window chosen for data availability is a
-    statement about the window. The matched-window figure is the one a
-    comparison may use."""
-    long_window = compare.metrics(scored["predicted"], actual)["r2"]
-    matched = duel["netback"]["metrics"]["r2"]
-    assert long_window == pytest.approx(0.65, abs=0.06)
-    assert matched < 0.0
-    assert duel["netback"]["metrics"]["n"] == 10
-
-
-def test_both_models_are_poor_on_the_matched_window(duel):
-    """The honest summary of the head-to-head. The netback model's MAE is
-    lower ($1.40 against $1.76) and its correlation higher (+0.63 against
-    +0.36), but BOTH have a negative R² -- each explains less than the
-    realised mean would -- and the forecast model barely separates from a
-    flat line at its own mean. A lower MAE between two models that both
-    fail the same basic test is a ranking, not a result."""
-    netback = duel["netback"]["metrics"]
-    baseline = duel["baseline"]["metrics"]
-    assert netback["mae"] < baseline["mae"]
-    assert netback["r2"] < 0.0
-    assert baseline["r2"] < 0.0
-    assert baseline["mae"] >= baseline["flat_line_mae"] * 0.97
-
-
-def test_the_old_models_own_target_was_the_right_one(duel):
-    """A retraction, pinned so it is not quietly re-argued.
-
-    I previously recorded that moving waha_price onto the settlement index
-    cost it fourteen cents of MAE, and concluded its original target "was
-    wrong in the flattering direction". That was backwards. Its original
-    target -- the monthly mean of daily prints -- is the correct one for
-    what it estimates, and the index is the quantity it does NOT estimate.
-    It scores better on its own target because its own target is right,
-    not because the target was chosen to flatter it."""
-    on_target = duel["baseline"]["metrics"]["mae"]
-    on_index = duel["baseline"]["metrics_on_other_targets"]["index_px"]["mae"]
-    assert on_target < on_index
 
 
 # --------------------------------------------------------------------------

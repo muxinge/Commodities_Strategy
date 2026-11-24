@@ -147,15 +147,6 @@ MODELS: dict[str, dict[str, str]] = {
         "outright_component": "WahaNetback",
         "basis_component": "WahaNetbackBasis",
     },
-    "waha_price": {
-        "forecast_csv": "waha_price/runs/forecast/waha_price.csv",
-        # This component publishes no backtest metrics or nowcast history of its own.
-        "metrics_json": "",
-        "backtest_csv": "",
-        "compare_module": "",
-        "outright_component": "WahaPrice",
-        "basis_component": "WahaBasis",
-    },
 }
 
 # Henry Hub monthly settles, so a nowcast OUTRIGHT can be turned into the BASIS the

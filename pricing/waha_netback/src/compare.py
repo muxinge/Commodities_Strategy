@@ -47,6 +47,10 @@ import pandas as pd
 
 _SRC = Path(__file__).resolve().parent
 _PRICING_DIR = Path(__file__).resolve().parents[2]
+#: This component's own src/. floor.py and congestion.py used to live in
+#: pricing/waha_price/src/ and were loaded across the component boundary; they
+#: moved here when that component was retired, since this is their only consumer.
+_SRC_DIR = Path(__file__).resolve().parent
 
 
 def _load(name: str, path: Path):
@@ -60,7 +64,7 @@ def _load(name: str, path: Path):
 
 
 congestion = _load(
-    "compare_congestion", _PRICING_DIR / "waha_price" / "src" / "congestion.py"
+    "compare_congestion", _SRC_DIR / "congestion.py"
 )
 history = _load("compare_history", _PRICING_DIR / "balance_history.py")
 stack = _load("compare_stack", _SRC / "stack.py")
@@ -388,188 +392,16 @@ def scoreable_months() -> list[str]:
 
 
 @functools.lru_cache(maxsize=1)
-def baseline_out_of_sample() -> dict:
-    """`waha_price`'s own point-in-time holdout, run once.
-
-    Imported by path under a private name so the two components stay
-    independent: neither imports the other, and both read the same panel.
-    """
-    import datetime
-
-    import numpy as np
-
-    # backtest.py does a bare `import congestion`, so its own src/ has to
-    # be importable before it loads. Appended rather than prepended: this
-    # component must not shadow anything already on the path.
-    waha_price_src = str(_PRICING_DIR / "waha_price" / "src")
-    if waha_price_src not in sys.path:
-        sys.path.append(waha_price_src)
-    backtest = _load(
-        "compare_backtest", _PRICING_DIR / "waha_price" / "src" / "backtest.py"
-    )
-    return backtest.out_of_sample(
-        _panel(),
-        hh_forward=3.00,
-        rng=np.random.default_rng(42),
-        paths=4000,
-        today=datetime.date(2026, 11, 21),
-    )
+# `baseline_out_of_sample()` and `head_to_head()` were removed when
+# pricing/waha_price/ was retired. They existed only to score this model against
+# that one on the months and target they shared, and a head-to-head against a
+# deleted model measures nothing. Their removal also retires
+# pricing/waha_price/src/backtest.py (2,690 lines), whose single external caller
+# was the first of those two functions. The comparison that still matters -- this
+# model against the Waha forward a trader can read off a screen -- is in the
+# component README: MAE $1.091 against $0.805.
 
 
-def head_to_head(*, target: str = "daily_mean") -> dict:
-    """Both models, on the months they share and the target they share.
-
-    **Three things make a naive comparison of these two numbers wrong, and
-    an earlier version of this function disclosed one of them.**
-
-    The HORIZON differs and always will: the netback model is a nowcast,
-    handed the month's realised supply, demand, storage and Gulf Coast
-    price; `waha_price` forecasts one to six months ahead from the STEO
-    vintage each origin could see. That is a real difference in difficulty
-    and the easier question gets the better number.
-
-    The WINDOW differed and no longer does. The netback model can price
-    2022-02..2025-04, bounded above by the Henry Hub gap; `waha_price`'s
-    holdout runs 2024-07..2026-08, bounded below by the first STEO archive
-    release carrying the Permian breakout. Only the ten months they share
-    are scored here.
-
-    The TARGET differed and no longer does. `waha_price`'s own backtest
-    scores against the mean of the month's daily prints; the contract
-    settles against the Inside FERC monthly index, and the two differ by
-    about $0.80 on average. Both models are scored against the index, and
-    the baseline is scored against mean-of-daily beside it so the size of
-    that choice is visible rather than argued about.
-    """
-    netback_months = set(scoreable_months())
-    oos = baseline_out_of_sample()
-    pairs = [row for row in oos["per_pair"] if row["month"] in netback_months]
-    shared = sorted({row["month"] for row in pairs}, key=lambda m: (m[:4], m[5:]))
-    if not shared:
-        raise ValueError(
-            "the two models share no delivery month. The netback model is "
-            "bounded above by the Henry Hub gap and waha_price below by the "
-            "STEO archive; if those stop overlapping there is no "
-            "head-to-head to report."
-        )
-
-    frame = targets(shared)
-    actual = frame[target]
-    alternatives = {
-        name: frame[name]
-        for name in ("daily_mean", "calendar_day_mean", "index_px")
-        if name != target
-    }
-
-    scored = netback_history(shared).set_index("month")
-    scored.index = pd.PeriodIndex(scored.index, freq="M")
-    netback_metrics = metrics(
-        scored["predicted"], actual, previous=actual.shift(1)
-    )
-
-    #: Every origin-horizon pair whose delivery month is shared, rescored
-    #: against the index. The pairs overlap heavily -- ten months seen from
-    #: up to six origins each -- so the effective sample is ten, not the
-    #: pair count, and that is said rather than left to be inferred.
-    by_month = {str(m): v for m, v in actual.items()}
-    predicted = pd.Series(
-        [row["predicted_price"] for row in pairs],
-        index=range(len(pairs)),
-        dtype=float,
-    )
-    realised = pd.Series(
-        [by_month[row["month"]] for row in pairs], index=predicted.index
-    )
-    baseline_metrics = metrics(predicted, realised)
-    #: The same predictions against every other target, so the size of the
-    #: target choice is measured rather than argued about. It is not small:
-    #: an earlier version headlined the settlement index and that cost the
-    #: netback model 20 points of correlation.
-    baseline_alternatives = {
-        name: metrics(
-            predicted,
-            pd.Series(
-                [series[pd.Period(row["month"], freq="M")] for row in pairs],
-                index=predicted.index,
-            ),
-        )
-        for name, series in alternatives.items()
-    }
-    netback_alternatives = {
-        name: metrics(scored["predicted"], series)
-        for name, series in alternatives.items()
-    }
-
-    gulf = pd.Series(
-        {pd.Period(k, freq="M"): v for k, v in _settled_gulf_prices().items()}
-    ).reindex(scored.index)
-    rung_only = gulf - scored["residual_spread"]
-
-    return {
-        "months": shared,
-        "target": target,
-        "target_why": frame.attrs["headline_why"],
-        "netback": {
-            "months": shared,
-            "target": target,
-            "horizon": "nowcast",
-            "metrics": netback_metrics,
-            "metrics_on_other_targets": netback_alternatives,
-        },
-        "baseline": {
-            "months": shared,
-            "target": target,
-            "horizon": "1-6 months ahead, point in time",
-            "pairs": len(pairs),
-            "effective_sample": len(shared),
-            "metrics": baseline_metrics,
-            "metrics_on_other_targets": baseline_alternatives,
-            "target_note": (
-                "the same predictions scored against every target, so the "
-                "cost of the target choice is measured with the model held "
-                "fixed: "
-                + "; ".join(
-                    f"{name} MAE {block['mae']:.4f} corr "
-                    f"{block['correlation']:+.3f}"
-                    for name, block in
-                    [(target, baseline_metrics)] + list(baseline_alternatives.items())
-                )
-            ),
-        },
-        "netback_is_a_nowcast": True,
-        "comparability_note": (
-            "The netback model is handed the month's realised supply, "
-            "demand, storage and Gulf Coast price. waha_price forecasts one "
-            "to six months ahead from the STEO vintage each origin could "
-            "see. Same months and same target now, but NOT the same "
-            "question, and the easier question gets the better number."
-        ),
-        "lp_adds_nothing": {
-            "identical_months": int(
-                (scored["predicted"] - rung_only).abs().lt(1e-9).sum()
-            ),
-            "of": len(scored),
-            "dual_mae": netback_metrics["mae"],
-            "rung_only_mae": metrics(rung_only, actual)["mae"],
-            "destination_price_alone_corr": metrics(gulf, actual)["correlation"],
-            "what_it_means": (
-                "no route ever fills over this window, so the dual is the "
-                "residual rung's netback and the model is measuring "
-                "Waha = Gulf Coast price minus a fitted constant."
-            ),
-        },
-        "signal_the_structure_cannot_use": {
-            "corr_egress_to_waha_discount": float(
-                scored["must_leave"].corr(actual.reindex(scored.index) - gulf)
-            ),
-            "what_it_means": (
-                "the mechanism is real -- more gas chasing the same pipes "
-                "means a wider discount. The five-route step function "
-                "cannot express it, because egress never leaves one step."
-            ),
-        },
-        "verdict_is_precommitted": False,
-    }
 
 
 def band_backtest(draws: int = 400, seed: int = 42) -> pd.DataFrame:

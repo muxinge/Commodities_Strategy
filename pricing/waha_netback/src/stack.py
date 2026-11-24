@@ -50,6 +50,10 @@ from pathlib import Path
 import pandas as pd
 
 _PRICING_DIR = Path(__file__).resolve().parents[2]
+#: This component's own src/. floor.py and congestion.py used to live in
+#: pricing/waha_price/src/ and were loaded across the component boundary; they
+#: moved here when that component was retired, since this is their only consumer.
+_SRC_DIR = Path(__file__).resolve().parent
 
 
 def _load(name: str, path: Path):
@@ -66,10 +70,10 @@ def _load(name: str, path: Path):
     return module
 
 
-floor = _load("waha_netback_floor", _PRICING_DIR / "waha_price" / "src" / "floor.py")
+floor = _load("waha_netback_floor", _SRC_DIR / "floor.py")
 congestion = _load(
     "waha_netback_congestion",
-    _PRICING_DIR / "waha_price" / "src" / "congestion.py",
+    _SRC_DIR / "congestion.py",
 )
 capacity = _load(
     "waha_netback_capacity", _PRICING_DIR / "net_exports" / "src" / "capacity.py"

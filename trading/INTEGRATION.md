@@ -40,7 +40,7 @@ the regression below was fitted on), `build_spread_errors`,
 `MIN_SPREAD_ERROR_OBSERVATIONS` (was `5`), `MIN_TRAINING_ROWS_PER_PREDICTOR`
 (was `10`), `STORAGE_BASELINE_YEARS` (was `5`).
 
-**What replaced them:** `trading/pricing_bridge.py` (912 lines, new). It reads
+**What replaced them:** `trading/pricing_bridge.py` (903 lines, new). It reads
 the pricing components' published netback output — the forward fan, the
 nowcast history, and the component's own backtest metrics — and hands the
 trading system a forecast, an uncertainty scale, and a stress table built from

@@ -41,7 +41,6 @@ import pandas as pd
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 NETBACK = REPO / "pricing" / "waha_netback" / "runs" / "forecast"
-PRICE = REPO / "pricing" / "waha_price" / "runs" / "forecast"
 NETBACK_SRC = REPO / "pricing" / "waha_netback" / "src"
 CURVE_SRC = REPO / "pricing" / "net-storage" / "src"
 CURVE_DATA = REPO / "pricing" / "net-storage" / "data"
@@ -829,15 +828,9 @@ def collect() -> dict:
     netback = pd.read_csv(NETBACK / "waha_netback.csv")
     scen = pd.read_csv(NETBACK / "waha_netback_scenarios.csv")
     nb_summary = json.loads((NETBACK / "summary.json").read_text())
-    price = pd.read_csv(PRICE / "waha_price.csv")
-    pr_summary = json.loads((PRICE / "summary.json").read_text())
 
     months = sorted(str(m) for m in netback["period"].unique())
     scenarios = _scenario_order([str(s) for s in netback["scenario"].unique()])
-
-    price_month = price[
-        (price["period_type"] == "month") & (price["period"].isin(months))
-    ]
 
     anchor = "2026-11-21"  # stack.py: capacity.ANCHOR_SURVEY_DATE
 
@@ -865,8 +858,6 @@ def collect() -> dict:
             risk, days, months),
         "netback_basis": _pivot(netback, "WahaNetbackBasis"),
         "netback_outright": _pivot(netback, "WahaNetback"),
-        "price_basis": _pivot(price_month, "WahaBasis"),
-        "price_outright": _pivot(price_month, "WahaPrice"),
         "must_leave": must_leave,
         "marginal_route": nb_summary.get("marginal_route", {}),
         "band_diagnosis": nb_summary.get("band_diagnosis", {}).get("months", {}),
@@ -886,13 +877,6 @@ def collect() -> dict:
                 "validated_reason": nb_summary.get("validated_reason"),
                 "backtest_metrics": nb_summary.get("backtest_metrics", {}),
                 "limits": nb_summary.get("limits", []),
-            },
-            "price": {
-                "validated": pr_summary.get("validated"),
-                "validated_reason": pr_summary.get("validated_reason"),
-                "coverage": pr_summary.get("coverage", {}).get("share"),
-                "coverage_months": pr_summary.get("coverage", {}).get("months"),
-                "coverage_in_sample": pr_summary.get("coverage", {}).get("in_sample"),
             },
             "stated": STATED_CONSTANTS,
             "capacity_anchor": {
@@ -965,7 +949,7 @@ TEMPLATE = """<!DOCTYPE html>
 <div class="sub" id="stamp"></div>
 
 <div class="warn">
-<h3>READ THIS FIRST &mdash; NEITHER MODEL IS VALIDATED</h3>
+<h3>READ THIS FIRST &mdash; THIS MODEL IS NOT VALIDATED</h3>
 <ul id="honesty"></ul>
 </div>
 
@@ -984,10 +968,8 @@ TEMPLATE = """<!DOCTYPE html>
   <div><label for="notional">Notional (MMBtu/d, each leg)</label>
        <input id="notional" type="number" value="__DEFAULT_NOTIONAL__"
               step="1000" min="0"></div>
-  <div><label for="model">Model</label><select id="model">
-       <option value="netback">waha_netback (LP dual)</option>
-       <option value="price">waha_price (Monte Carlo)</option>
-       </select></div>
+  <div><label>Model</label><b>waha_netback</b> (LP dual)
+       <div class="src">the only pricing model this page shows</div></div>
 </div>
 <div class="sub" id="position"></div>
 
@@ -1048,7 +1030,7 @@ TEMPLATE = """<!DOCTYPE html>
 <div class="chart" id="chart3"></div>
 <div class="note" id="note3"></div>
 
-<h2>6. The two legs, both models, and the market</h2>
+<h2>6. The two legs, the model, and the market</h2>
 <table id="legs"></table>
 
 <h2>7. The spread across all nine scenarios</h2>
@@ -1084,9 +1066,9 @@ const H = D.honesty, S = H.stated;
 const bt = H.netback.backtest_metrics;
 const fb = S.forward_benchmark, bc = S.band_coverage;
 const li = [];
-li.push('<b>validated: false for BOTH models.</b> waha_netback: <code>validated=' +
-  H.netback.validated + '</code>. waha_price: <code>validated=' + H.price.validated +
-  '</code>. <span class="src">pulled from each run\\'s summary.json</span>');
+li.push('<b>validated: false.</b> waha_netback, the one model on this page: ' +
+  '<code>validated=' + H.netback.validated + '</code>. Nothing here has passed a ' +
+  'pre-committed gate. <span class="src">pulled from the run\\'s summary.json</span>');
 li.push('<b>The netback backtest is a NOWCAST, not a forecast.</b> MAE $' +
   f2(bt.mae) + ', correlation ' + (bt.correlation>=0?'+':'') + f3(bt.correlation) +
   ', R2 ' + (bt.r2>=0?'+':'') + f2(bt.r2) + ' over ' + bt.n + ' months (mean error +$' +
@@ -1118,16 +1100,19 @@ li.push('<b>The risk model computes no VaR, so section 2 shows none.</b> It ' +
   'holding period. ' + S.risk_no_var.note +
   ' <span class="src">STATED CONSTANTS, source: ' + S.risk_no_var.source +
   '</span>');
-li.push('<b>The two models disagree, and section 7 shows by how much.</b> They are ' +
-  'different objects: waha_netback is the dual of a disposal LP (a step function of ' +
-  'how much gas must leave) and waha_price is a 20,000-path Monte Carlo. waha_price\\'s ' +
-  'own verdict on itself: <i>' + (H.price.validated_reason||'').slice(0,320) +
-  '...</i> <span class="src">pulled from waha_price summary.json/validated_reason</span>');
+li.push('<b>This is a disposal LP\\'s dual, not a price forecast.</b> waha_netback ' +
+  'prices the basis as the netback of the marginal disposal route once a given volume ' +
+  'has to leave the basin, which makes it a STEP function of egress &mdash; flat over ' +
+  'wide ranges, then a cliff when a capacity boundary is crossed. Section 5 draws that ' +
+  'step function and section 7 shows what the nine capacity cases do to the spread. ' +
+  'Nothing in it is a fitted distribution: no Beta, no bootstrap, no chosen shift, so ' +
+  'the envelope is capacity uncertainty and carries none of the model\\'s own error. ' +
+  'Its own reasons for refusing to call itself validated are printed verbatim in ' +
+  'section 9. <span class="src">' + esc(D.egress.source) + '</span>');
 document.getElementById('honesty').innerHTML = li.map(x=>'<li>'+x+'</li>').join('');
 
 /* ---------- data accessors ---------- */
 const nbB = (m,s) => (D.netback_basis[m]||{})[s];
-const prB = (m,s) => (D.price_basis[m]||{})[s];
 const mkt = m => (D.market_basis[m]||{}).last;
 const hist = m => (D.history.basis[m]||{}).last;
 const EG = D.egress;
@@ -1154,7 +1139,7 @@ document.querySelectorAll('.dir button').forEach(b => b.addEventListener('click'
   st['dir'+b.dataset.leg] = Number(b.dataset.dir);
   render();
 }));
-['mA','mB','notional','model'].forEach(id =>
+['mA','mB','notional'].forEach(id =>
   document.getElementById(id).addEventListener('input', () => { resetSliders(); render(); }));
 
 const sx = document.getElementById('sx'), sl = document.getElementById('sl');
@@ -1196,8 +1181,7 @@ function resetSliders(){ resetEgress(); resetSpread(); }
 /* ---------- entry: the market forward, falling back to the model ---------- */
 function entryLegs(){
   const a = mkt(mA.value), b = mkt(mB.value);
-  const which = document.getElementById('model').value;
-  const get = which==='netback' ? nbB : prB;
+  const get = nbB;
   return {
     a: a===undefined ? (get(mA.value,'base')===undefined?null:get(mA.value,'base')) : a,
     b: b===undefined ? (get(mB.value,'base')===undefined?null:get(mB.value,'base')) : b,
@@ -1294,8 +1278,7 @@ function swatch(c, label, dash){
 
 /* ================= chart 1: the curve ================= */
 function drawCurve(){
-  const which = document.getElementById('model').value;
-  const get = which==='netback' ? nbB : prB;
+  const get = nbB;
   const window = Number(document.getElementById('hwin').value);
   const histAll = Object.keys(D.history.basis).sort();
   const histMonths = window ? histAll.slice(-window) : [];
@@ -1391,7 +1374,7 @@ function drawCurve(){
     swatch(COL.hist,'realised basis (final BWAHM print, showing '+histMonths.length+
       ' of '+histAll.length+' expired months)') +
     swatch(COL.mkt,'market forward basis (newest BWAHM print)') +
-    swatch(COL.model,(which==='netback'?'waha_netback':'waha_price')+' base prediction',1) +
+    swatch(COL.model,'waha_netback base prediction',1) +
     swatch(COL.band,'nine-scenario envelope') +
     swatch('#0a0','nowcast backtest (predicted square / realised circle)') +
     swatch(COL.legA,'leg A') + swatch(COL.legB,'leg B');
@@ -1408,8 +1391,7 @@ function drawCurve(){
 
 /* ================= chart 2: the payoff ================= */
 function drawPayoff(){
-  const which = document.getElementById('model').value;
-  const get = which==='netback' ? nbB : prB;
+  const get = nbB;
   const e = entryLegs();
   const entry = (e.a===null||e.b===null) ? null : e.a - e.b;
 
@@ -1708,8 +1690,7 @@ function spreads(get, am, bm) {
 function render() {
   const am = mA.value, bm = mB.value;
   const notional = Math.max(0, Number(document.getElementById('notional').value)||0);
-  const which = document.getElementById('model').value;
-  const get = which==='netback' ? nbB : prB;
+  const get = nbB;
 
   document.getElementById('dAl').className = st.dirA>0 ? 'on' : '';
   document.getElementById('dAs').className = st.dirA<0 ? 'on sh' : '';
@@ -1726,8 +1707,8 @@ function render() {
     '</b>' + (am===bm ? ' &mdash; <b>both legs are the same month</b>, so the spread is ' +
       (net===0?'identically zero and the position is nothing at all':'simply double the single month') + '.' : '.');
 
-  const nbS = spreads(nbB, am, bm), prS = spreads(prB, am, bm);
-  const chosen = which==='netback' ? nbS : prS;
+  const nbS = spreads(nbB, am, bm);
+  const chosen = nbS;
   const marketSpread = (mkt(am)===undefined||mkt(bm)===undefined) ? null : mkt(am)-mkt(bm);
   const base = chosen['base'];
   const edge = (base===null||marketSpread===null) ? null : base - marketSpread;
@@ -1742,7 +1723,7 @@ function render() {
   const per = notional * days;
 
   document.getElementById('cards').innerHTML = [
-    ['Model spread (' + which + ')', '$'+f3(base), am+' basis minus '+bm+' basis, base scenario'],
+    ['Model spread (waha_netback)', '$'+f3(base), am+' basis minus '+bm+' basis, base scenario'],
     ['Market forward spread', '$'+f3(marketSpread), 'newest BWAHM prints, as of '+((D.market_basis[am]||{}).as_of||'--')],
     ['EDGE (model &minus; market)', '$'+f3(edge), 'the reason to put the trade on'],
     ['Nine-scenario envelope', '$'+f3(lo)+' to $'+f3(hi), 'width $'+f3(hi-lo)+' -- capacity uncertainty only'],
@@ -1767,40 +1748,34 @@ function render() {
   /* legs table */
   document.getElementById('legs').innerHTML =
     '<tr><th class="l">Leg</th><th>netback basis</th><th>netback outright</th>' +
-    '<th>waha_price basis</th><th>market basis</th><th>market as_of</th>' +
+    '<th>market basis</th><th>market as_of</th>' +
     '<th class="l">netback marginal route</th><th>must leave (Bcf/d)</th></tr>' +
     [[am,'LEG A '+(st.dirA>0?'(long)':'(short)')],[bm,'LEG B '+(st.dirB>0?'(long)':'(short)')]].map(([m,lab]) =>
       '<tr><td class="l">'+lab+' '+m+'</td><td>'+f3(nbB(m,'base'))+'</td><td>'+
-      f3((D.netback_outright[m]||{})['base'])+'</td><td>'+f3(prB(m,'base'))+'</td><td>'+
+      f3((D.netback_outright[m]||{})['base'])+'</td><td>'+
       f3(mkt(m))+'</td><td>'+(((D.market_basis[m]||{}).as_of)||'--')+
       (((D.market_basis[m]||{}).stale)?' <span class="src">(stale print)</span>':'')+
       '</td><td class="l">'+((D.marginal_route||{})[m]||'--')+'</td><td>'+
       f3(((D.must_leave[m]||{})['base']))+'</td></tr>').join('') +
     '<tr class="env"><td class="l">SPREAD (A &minus; B)</td><td>'+f3(nbS['base'])+
-    '</td><td>--</td><td>'+f3(prS['base'])+'</td><td>'+f3(marketSpread)+
+    '</td><td>--</td><td>'+f3(marketSpread)+
     '</td><td colspan="3" class="l">edge vs market: netback $'+
     f3(nbS['base']===null||marketSpread===null?NaN:nbS['base']-marketSpread)+
-    ', waha_price $'+
-    f3(prS['base']===null||marketSpread===null?NaN:prS['base']-marketSpread)+
     '</td></tr>';
 
   /* scenario table */
   let rows = '<tr><th class="l">Scenario</th><th>nb '+am+'</th><th>nb '+bm+
-    '</th><th>nb SPREAD</th><th>nb edge</th><th>price SPREAD</th><th>price edge</th></tr>';
+    '</th><th>nb SPREAD</th><th>nb edge</th></tr>';
   D.scenarios.forEach(s => {
-    const ns = nbS[s], ps = prS[s];
+    const ns = nbS[s];
     rows += '<tr><td class="l">'+s+(s==='base'?' <b>(headline)</b>':'')+'</td><td>'+
       f3(nbB(am,s))+'</td><td>'+f3(nbB(bm,s))+'</td><td>'+f3(ns)+'</td><td class="'+
       sgn(marketSpread===null?NaN:ns-marketSpread)+'">'+
-      f3(ns===null||marketSpread===null?NaN:ns-marketSpread)+'</td><td>'+f3(ps)+
-      '</td><td>'+f3(ps===null||marketSpread===null?NaN:ps-marketSpread)+'</td></tr>';
+      f3(ns===null||marketSpread===null?NaN:ns-marketSpread)+'</td></tr>';
   });
-  const pv = Object.values(prS).filter(v=>v!==null);
   rows += '<tr class="env"><td class="l">MIN / MAX envelope</td><td colspan="2">--</td>'+
-    '<td>'+f3(lo)+' / '+f3(hi)+'</td><td>width $'+f3(hi-lo)+'</td><td>'+
-    (pv.length?f3(Math.min(...pv))+' / '+f3(Math.max(...pv)):'--')+'</td><td>width $'+
-    (pv.length?f3(Math.max(...pv)-Math.min(...pv)):'--')+'</td></tr>' +
-    '<tr><td class="l" colspan="7"><span class="src">The envelope is the nine ' +
+    '<td>'+f3(lo)+' / '+f3(hi)+'</td><td>width $'+f3(hi-lo)+'</td></tr>' +
+    '<tr><td class="l" colspan="5"><span class="src">The envelope is the nine ' +
     'published scenarios only. It is a CAPACITY band: ' +
     (D.band_notes.the_band_it_could_have_is_a_capacity_band||'').slice(0,200) +
     '...</span></td></tr>';

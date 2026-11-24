@@ -39,6 +39,10 @@ import pandas as pd
 
 _SRC = Path(__file__).resolve().parent
 _PRICING_DIR = Path(__file__).resolve().parents[2]
+#: This component's own src/. floor.py and congestion.py used to live in
+#: pricing/waha_price/src/ and were loaded across the component boundary; they
+#: moved here when that component was retired, since this is their only consumer.
+_SRC_DIR = Path(__file__).resolve().parent
 
 
 def _load(name: str, path: Path):
@@ -61,7 +65,7 @@ supply_fetch = _load(
     "waha_netback_supply_fetch", _PRICING_DIR / "supply" / "fetch.py"
 )
 congestion = _load(
-    "waha_netback_congestion", _PRICING_DIR / "waha_price" / "src" / "congestion.py"
+    "waha_netback_congestion", _SRC_DIR / "congestion.py"
 )
 stack = _load("waha_netback_stack", _SRC / "stack.py")
 lp = _load("waha_netback_lp", _SRC / "lp.py")
