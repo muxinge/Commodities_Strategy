@@ -131,55 +131,12 @@ def exact_price(prices: pd.DataFrame, contract_id: str, on_date: pd.Timestamp) -
     return row
 
 
-def eligible_training_rows(features: pd.DataFrame, decision_date: pd.Timestamp) -> pd.DataFrame:
-    """Keep only completed, observed training outcomes at the decision time.
-    The regression target is a price change in USD/MMBtu, never an unobserved label.
-    """
-    if features.empty:
-        return features.copy()
-    outcome_dates = pd.to_datetime(features["outcome_date"])
-    outcome_times = outcome_dates.dt.normalize() + pd.Timedelta(hours=23, minutes=59, seconds=59)
-    # NO-LOOKAHEAD: a label matures only after its outcome settlement is available.
-    known = outcome_times <= decision_timestamp(decision_date)
-    observed = pd.to_numeric(features["realized_change_usd_per_mmbtu"], errors="coerce").notna()
-    return features.loc[known & observed].copy()
-
-
 # ---- Step 2: Keep the model's arithmetic visible ----
-def fit_ols(features: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Fit an intercept and linear slopes using training rows only.
-    Return coefficients and training-only scaling; avoid fitting scales on future rows.
-    """
-    feature_values = np.asarray(features, dtype=float)
-    target_values = np.asarray(target, dtype=float)
-    if feature_values.ndim == 1:
-        feature_values = feature_values.reshape(-1, 1)
-    if not np.isfinite(feature_values).all() or not np.isfinite(target_values).all():
-        raise ValueError("Regression inputs must be finite; do not invent missing features.")
-    # NO-LOOKAHEAD: these means/scales come exclusively from the supplied training sample.
-    means = feature_values.mean(axis=0)
-    scales = feature_values.std(axis=0)
-    scales[scales == 0] = 1.0
-    standardized = (feature_values - means) / scales
-    design = np.column_stack([np.ones(len(standardized)), standardized])
-    # Linear prediction = intercept + standardized features multiplied by slopes.
-    coefficients = np.linalg.lstsq(design, target_values, rcond=None)[0]
-    return coefficients, means, scales
-
-
-def predict_ols(features: np.ndarray, fitted: tuple) -> np.ndarray:
-    """Predict USD/MMBtu changes using fixed training coefficients and scales.
-    New rows cannot change the fitted model's standardization.
-    """
-    coefficients, means, scales = fitted
-    feature_values = np.asarray(features, dtype=float)
-    if feature_values.ndim == 1:
-        feature_values = feature_values.reshape(1, -1)
-    standardized = (feature_values - means) / scales
-    design = np.column_stack([np.ones(len(standardized)), standardized])
-    return design @ coefficients
-
-
+# DELETED: fit_ols, predict_ols and eligible_training_rows. They existed only to
+# fit step03's own OLS price model, which duplicated the forecast pricing/
+# publishes and was deleted on the partner's instruction. An unread regression
+# helper is a forecast somebody re-enables by accident, so it is gone rather than
+# left beside the bridge for a reader to pick.
 def spread_values(near_price_usd_per_mmbtu: float, far_price_usd_per_mmbtu: float,
                   near_forecast_usd_per_mmbtu: float, far_forecast_usd_per_mmbtu: float,
                   spread_rmse_usd_per_mmbtu: float, cost_usd_per_mmbtu: float) -> dict:
@@ -233,6 +190,23 @@ def maximum_units(loss_budget_usd: float, loss_per_unit_usd: float) -> int:
     if not np.isfinite(loss_budget_usd) or loss_budget_usd <= 0:
         return 0
     return int(math.floor(loss_budget_usd / loss_per_unit_usd))
+
+
+def desk_target_units(multiplier_mmbtu: float) -> int:
+    """Return whole spread units at the desk's stated target leg size.
+    TARGET_LEG_MMBTU is MMBtu PER LEG, so the contract's own MMBtu/contract divides it.
+
+    Dividing by the wrong multiplier is a sizing error of the contract size, so the
+    multiplier is passed in from contract metadata rather than assumed. An unusable
+    multiplier returns zero units: an unknown contract size blocks sizing instead of
+    implying an unlimited one.
+    """
+    multiplier = float(multiplier_mmbtu)
+    if not np.isfinite(multiplier) or multiplier <= 0:
+        return 0
+    if not np.isfinite(S.TARGET_LEG_MMBTU) or S.TARGET_LEG_MMBTU <= 0:
+        return 0
+    return int(math.floor(S.TARGET_LEG_MMBTU / multiplier))
 
 
 def pair_pnl_usd(direction: int, units: int, entry_near_usd_per_mmbtu: float,

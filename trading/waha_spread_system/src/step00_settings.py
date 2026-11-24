@@ -34,15 +34,23 @@ CANDIDATE_PAIRS = ((6, 7), (12, 1))
 # GOVERNANCE CHOICE: Closing buffer in exchange sessions, not optimized.
 EXIT_DAYS_BEFORE_EXPIRY = 3
 
-# ---- Step 3: Keep the statistical model deliberately small ----
-# GOVERNANCE CHOICE: Three predictors; freeze before the untouched test period.
-PRICING_FEATURES = ["prod_forecast_bcfd", "production_revision_bcfd", "winter_flag"]
-# GOVERNANCE CHOICE: Rows per predictor before fitting; a floor, not proof of adequacy.
-MIN_TRAINING_ROWS_PER_PREDICTOR = 10
-# GOVERNANCE CHOICE: Minimum matured spread errors; placeholder, not optimized.
-MIN_SPREAD_ERROR_OBSERVATIONS = 5
-# GOVERNANCE CHOICE: Prior years in the seasonal storage benchmark, not optimized.
-STORAGE_BASELINE_YEARS = 5
+# ---- Step 3: The forecast is read from the pricing model, not fitted here ----
+# DELETED: the four settings that configured this system's own least-squares price
+# model -- its predictor list, its rows-per-predictor floor, the seasonal storage
+# baseline window, and the minimum matured spread-error count behind its
+# uncertainty scale. All four duplicated what pricing/ publishes and went with the
+# forecast on the partner's instruction. trading/INTEGRATION.md names each one.
+# Do not reintroduce them: a second forecast beside the pricing model's is exactly
+# the overlap this integration removed.
+#
+# Which pricing component supplies the forecast. The trading WAH contract settles
+# on a Waha-minus-Henry-Hub BASIS, so the bridge reads the component's basis
+# series. waha_price is the competing model and is readable through the same door.
+PRICING_FORECAST_MODEL = "waha_netback"
+# Model labels written into forecasts.csv. DERIVED from the component name, so a
+# different component cannot keep the old label.
+PRICING_MODEL_NAME = "pricing_" + PRICING_FORECAST_MODEL
+BASELINE_MODEL_NAME = "baseline_no_change"
 # GOVERNANCE CHOICE: Scaled forecast threshold, dimensionless, not optimized.
 SIGNAL_SCORE_THRESHOLD = 1.0
 # GOVERNANCE CHOICE: Small predeclared tuning grid; validation data only.

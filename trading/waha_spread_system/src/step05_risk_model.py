@@ -373,21 +373,40 @@ def invalid_assessment(signal: dict, decision_date: pd.Timestamp, reason: str) -
              "limit_name": "valid_risk_inputs", "actual_value": 0, "limit_value": 1, "passed": False,
              "units": "boolean", "proposed_spread_units": 0, "check_type": "binding policy", "reason": reason}
     return {"recommendation_id": signal.get("recommendation_id", ""), "decision_date": H.decision_timestamp(decision_date),
-            "max_units": 0, "worst_stress_loss_per_unit_usd": np.nan, "portfolio_stress_loss_usd": np.nan,
+            "max_units": 0, "worst_stress_loss_per_unit_usd": np.nan,
+            "risk_permitted_units": 0, "desk_target_units": 0, "portfolio_stress_loss_usd": np.nan,
             "portfolio_volatility_usd": np.nan, "added_stress_loss_usd": np.nan, "margin_usd": np.nan,
             "max_month_contracts": np.nan, "covariance_observations": 0, "risk_reason": reason,
             "risk_context": "decision-time open book", "checks": [check], "scenario_results": []}
 
 
+def desk_target_units(signal: dict, state: dict) -> int:
+    """Return the desk's target spread units for this pair, from contract metadata.
+    TARGET_LEG_MMBTU is MMBtu per leg, so the contract's own MMBtu/contract divides it.
+    """
+    metadata = contract_metadata(state)
+    multiplier_mmbtu = float(metadata.loc[signal["near_contract_id"], "multiplier_mmbtu"])
+    return H.desk_target_units(multiplier_mmbtu)
+
+
 def size_search(signal: dict, open_positions: list[dict], state: dict, decision_date: pd.Timestamp,
                 loss_per_unit_usd: float, variants: list[dict], cost_multiplier: float) -> tuple[int, list[dict]]:
-    """Reduce whole spread units until every dollar limit passes.
+    """Reduce whole spread units until every dollar limit passes, capped at the desk's target.
     Failed larger attempts remain in the audit table, preventing hidden limit overrides.
+
+    THE DESK'S TARGET IS A CEILING, NOT A SUGGESTION. The per-trade loss budget on
+    its own is loose against this pair's stress loss, so the descent used to start
+    far above TARGET_LEG_MMBTU and approve 1.4-1.7x the size the desk asked for.
+    The approved size is now min(risk-permitted, desk target). The cap is NOT added
+    to limit_checks: that table is the three binding DOLLAR limits a human signs
+    off, and the target is a desk instruction in MMBtu, not a risk limit. Both
+    numbers are reported separately in risk_summary.csv as `risk_permitted_units`
+    and `desk_target_units`, so a reader can always see which one bound.
     """
-    # The per-trade loss budget is the only ceiling on this search. The delivery-month
-    # contract cap that used to bound it as well is gone, so no contract count is
-    # implied here; the descent below still records every size that failed a limit.
-    maximum_units = H.maximum_units(S.PER_TRADE_LOSS_BUDGET_USD, loss_per_unit_usd)
+    # Two separate ceilings, each recorded: what risk permits, and what the desk wants.
+    risk_permitted_units = H.maximum_units(S.PER_TRADE_LOSS_BUDGET_USD, loss_per_unit_usd)
+    target_units = desk_target_units(signal, state)
+    maximum_units = min(risk_permitted_units, target_units)
     tested_units = max(1, maximum_units)
     checks = []
     while tested_units >= 1:
@@ -423,11 +442,20 @@ def assess_candidate(signal: dict | pd.Series, open_positions: list[dict], state
     metrics = book_metrics(final_positions, state, decision_date, variants, cost_multiplier)
     previous = book_metrics(open_positions, state, decision_date, variants, cost_multiplier, False)
     failed_limits = sorted({check["limit_name"] for check in checks if not check["passed"]})
+    # Both ceilings are reported, so a reader can see which one bound the size.
+    risk_permitted_units = H.maximum_units(S.PER_TRADE_LOSS_BUDGET_USD, loss_per_unit_usd)
+    target_units = desk_target_units(signal, state)
     reason = "Approved within all binding limits; human review and entry rechecks still required."
     if max_units == 0:
         reason = "Rejected by risk: " + ", ".join(failed_limits)
+    elif max_units >= target_units and risk_permitted_units > target_units:
+        reason = (f"Approved at the desk target of {target_units} spread units "
+                  f"({S.TARGET_LEG_MMBTU:,.0f} MMBtu per leg); the dollar limits alone would "
+                  f"have permitted {risk_permitted_units}. Human review and entry rechecks "
+                  "still required.")
     metrics.update({"recommendation_id": signal.get("recommendation_id", ""), "decision_date": H.decision_timestamp(decision_date),
                     "max_units": max_units, "worst_stress_loss_per_unit_usd": loss_per_unit_usd,
+                    "risk_permitted_units": risk_permitted_units, "desk_target_units": target_units,
                     "added_stress_loss_usd": metrics["portfolio_stress_loss_usd"] - previous["portfolio_stress_loss_usd"],
                     "risk_reason": reason, "risk_context": "decision-time open book", "checks": checks})
     return metrics

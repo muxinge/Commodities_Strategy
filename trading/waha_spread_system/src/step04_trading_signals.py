@@ -2,11 +2,34 @@
 =====================================================================
 step04_trading_signals.py
 PLAN SECTION: 7b. Trading model
-WHAT THIS DOES: Combines two dated forecasts, estimates uncertainty from
-               matured old errors, and records every entry filter.
+WHAT THIS DOES: Takes the pricing model's published calendar-spread forecast,
+               scales it by that forecast's nine-scenario envelope, and records
+               every entry filter.
 READS:  forecasts plus checked contracts, prices, and trading calendar
-WRITES: output/signals/signals.csv, spread_errors.csv, data_gaps.csv
+WRITES: output/signals/signals.csv, spread_envelope.csv, data_gaps.csv
 KEY FORMULA: projected_change = forecast_spread - current_spread
+=====================================================================
+
+WHAT WAS DELETED AND WHY. Four functions built this system's own out-of-sample
+spread-error history -- the leg-forecast merge, the realized-spread label, the
+error table and the backward-looking error scale -- and used its root mean square
+as the signal's uncertainty denominator. The forecast those errors scored is
+gone, so the errors are gone with it, and `spread_rmse_usd_per_mmbtu` now comes
+from the pricing model's nine published scenarios via
+`pricing_bridge.spread_forecast`. The step00 setting that gated the minimum error
+count went with them. `trading/INTEGRATION.md` lists every deleted name.
+
+WHAT THIS KEPT. `candidate_pairs`, the base filters, the cost estimate, the
+signal score, the cost test and the entry recheck are all unchanged. Only the
+forecast and its uncertainty scale moved to the pricing side.
+
+READ THIS BEFORE TRUSTING A SCORE. The envelope is the dispersion of the nine
+published scenarios around base. It is NOT a measured forecast error, it contains
+no part of the pricing model's own mean error, and it is therefore NARROWER than
+the truth -- so `signal_score` is larger in magnitude than a score built on the
+model's measured error would be, and more candidates clear the threshold than
+deserve to. Every signal row carries `model_backtest_rmse_usd_per_mmbtu` and
+`uncertainty_caveat` beside the envelope so the narrow number is never read alone.
 =====================================================================
 """
 
@@ -21,6 +44,14 @@ if __package__ in (None, ""):
 
 from src import step00_settings as S
 from src import step01_helpers as H
+
+# trading/ is APPENDED, never inserted: it holds a stale src/ package, and
+# prepending it would let a later `from src import ...` resolve to the stale copy.
+TRADING_DIR = Path(__file__).resolve().parents[2]
+if str(TRADING_DIR) not in sys.path:
+    sys.path.append(str(TRADING_DIR))
+
+import pricing_bridge as bridge  # noqa: E402
 
 
 # ---- Step 1: Identify actual, predeclared delivery-month pairs ----
@@ -47,8 +78,13 @@ def candidate_pairs(state: dict) -> list[tuple[str, str]]:
 
 
 def _source_name(state: dict) -> str:
-    """Label derived rows with the run's provenance.
-    Synthetic forecasts cannot acquire the name of a real price provider.
+    """Label derived rows with the run's MARKET-INPUT provenance.
+    Synthetic inputs cannot acquire the name of a real price provider.
+
+    This is the provenance of the prices, not of the forecast. The forecast's own
+    provenance is `forecast_source`, which names the pricing model and its run: a
+    model's output is neither a market observation nor fabricated data, so it must
+    not be labelled SYNTHETIC and must not borrow a vendor's name.
     """
     if state["mode"] == "synthetic":
         return "SYNTHETIC"
@@ -65,75 +101,32 @@ def _selected_forecasts(state: dict) -> pd.DataFrame:
     return forecasts[forecasts["selected_model"] == True].copy()
 
 
-def _pair_forecast_history(selected: pd.DataFrame, near_id: str,
-                            far_id: str) -> pd.DataFrame:
-    """Match two contract forecasts only when both their origin and target match.
-    The merge turns contract rows into spread rows; mismatched horizons are omitted.
+def pair_spread_forecast(near_delivery_month: str, far_delivery_month: str) -> dict:
+    """Return the pricing model's published spread forecast and its envelope.
+    One call is the single source of both the forecast and its uncertainty scale.
     """
-    near = selected[selected["contract_id"] == near_id]
-    far = selected[selected["contract_id"] == far_id]
-    # Before: one row per leg. After: one row per common origin AND target date.
-    return near.merge(far, on=["forecast_date", "target_date"], suffixes=("_near", "_far"))
+    return bridge.spread_forecast(str(near_delivery_month), str(far_delivery_month),
+                                  S.PRICING_FORECAST_MODEL)
 
 
-def _realized_spread(state: dict, near_id: str, far_id: str,
-                     forecast_date: pd.Timestamp, target_date: pd.Timestamp) -> float:
-    """Read a label spread in USD/MMBtu after the same complete observation horizon.
-    This value belongs to error evaluation; it never determines today's forecast.
-    """
-    prices = state["market_prices"]
-    near_date = H.trading_days_ahead(near_id, forecast_date, S.HORIZON_TRADING_DAYS, prices)
-    far_date = H.trading_days_ahead(far_id, forecast_date, S.HORIZON_TRADING_DAYS, prices)
-    if near_date != target_date or far_date != target_date:
-        return np.nan
-    near = H.exact_price(prices, near_id, target_date)
-    far = H.exact_price(prices, far_id, target_date)
-    if near is None or far is None:
-        return np.nan
-    return float(near["settle_usd_per_mmbtu"]) - float(far["settle_usd_per_mmbtu"])
-
-
-def build_spread_errors(state: dict, selected: pd.DataFrame) -> pd.DataFrame:
-    """Save historical out-of-sample spread errors with their outcome dates.
-    A later lookup must still exclude errors whose outcomes were not yet known.
+def build_spread_envelope(state: dict) -> pd.DataFrame:
+    """Record the published spread forecast and envelope for every traded pair.
+    This replaces the deleted matured-error table; it is where the RMSE comes from.
     """
     rows = []
-    if selected.empty:
-        return pd.DataFrame()
+    contracts = state["contracts"].set_index("contract_id")
     for near_id, far_id in candidate_pairs(state):
-        matched = _pair_forecast_history(selected, near_id, far_id)
-        for _, row in matched.iterrows():
-            realized_usd_per_mmbtu = _realized_spread(state, near_id, far_id,
-                                                     row["forecast_date"], row["target_date"])
-            forecast_usd_per_mmbtu = float(row["forecast_price_usd_per_mmbtu_near"])
-            forecast_usd_per_mmbtu -= float(row["forecast_price_usd_per_mmbtu_far"])
-            rows.append({"near_contract_id": near_id, "far_contract_id": far_id,
-                         "forecast_date": row["forecast_date"], "outcome_date": row["target_date"],
-                         "forecast_spread_usd_per_mmbtu": forecast_usd_per_mmbtu,
-                         "realized_spread_usd_per_mmbtu": realized_usd_per_mmbtu,
-                         "spread_error_usd_per_mmbtu": realized_usd_per_mmbtu - forecast_usd_per_mmbtu,
-                         "source": _source_name(state)})
+        near_month = str(contracts.loc[near_id, "delivery_month"])
+        far_month = str(contracts.loc[far_id, "delivery_month"])
+        row = {"near_contract_id": near_id, "far_contract_id": far_id}
+        try:
+            row.update(pair_spread_forecast(near_month, far_month))
+        except bridge.PricingCoverageError as error:
+            row.update({"near_delivery_month": near_month, "far_delivery_month": far_month,
+                        "uncertainty_caveat": f"No published forecast: {error}"})
+        row["source"] = _source_name(state)
+        rows.append(row)
     return pd.DataFrame(rows)
-
-
-def _past_rmse(errors: pd.DataFrame, near_id: str, far_id: str,
-                decision_date: pd.Timestamp) -> tuple[float, int, pd.Timestamp]:
-    """Estimate spread RMSE in USD/MMBtu from errors already observable today.
-    The result is forecast uncertainty, not market volatility or a win probability.
-    """
-    if errors.empty:
-        return np.nan, 0, pd.NaT
-    same_pair = errors[(errors["near_contract_id"] == near_id) & (errors["far_contract_id"] == far_id)]
-    # NO-LOOKAHEAD: Both an earlier forecast and its completed outcome are required.
-    known = same_pair[same_pair["forecast_date"] < decision_date]
-    known = known[known["outcome_date"] <= decision_date]
-    known = known.dropna(subset=["spread_error_usd_per_mmbtu"])
-    latest_outcome = known["outcome_date"].max() if not known.empty else pd.NaT
-    if len(known) < S.MIN_SPREAD_ERROR_OBSERVATIONS:
-        return np.nan, len(known), latest_outcome
-    # RMSE = square root of the mean squared OUT-OF-SAMPLE spread error.
-    spread_rmse_usd_per_mmbtu = float(np.sqrt(np.mean(known["spread_error_usd_per_mmbtu"] ** 2)))
-    return spread_rmse_usd_per_mmbtu, len(known), latest_outcome
 
 
 # ---- Step 2: Keep costs and quote quality separate from forecast strength ----
@@ -299,24 +292,43 @@ def _update_market_fields(signal: dict, state: dict, on_date: pd.Timestamp,
     return signal
 
 
-def _make_signal(state: dict, near_forecast: pd.Series, far_forecast: pd.Series,
-                  errors: pd.DataFrame) -> dict:
-    """Construct one recommendation candidate from two matching-horizon forecasts.
-    Forecast spread errors are joint errors, never a sum of leg RMSEs.
+def _make_signal(state: dict, near_forecast: pd.Series, far_forecast: pd.Series) -> dict:
+    """Construct one recommendation candidate from the published spread forecast.
+    The forecast and its envelope come from ONE bridge call, so they cannot disagree.
     """
     forecast_date = pd.Timestamp(near_forecast["forecast_date"])
     near_id = str(near_forecast["contract_id"])
     far_id = str(far_forecast["contract_id"])
-    rmse_usd_per_mmbtu, count, last_outcome = _past_rmse(errors, near_id, far_id, forecast_date)
-    forecast_spread_usd_per_mmbtu = float(near_forecast["forecast_price_usd_per_mmbtu"])
-    forecast_spread_usd_per_mmbtu -= float(far_forecast["forecast_price_usd_per_mmbtu"])
+    published = pair_spread_forecast(near_forecast["delivery_month"], far_forecast["delivery_month"])
+    # CONSISTENCY: the pair's spread forecast must be the two leg forecasts step03
+    # attached, or two different pricing reads have been mixed in one signal.
+    leg_spread_usd_per_mmbtu = float(near_forecast["forecast_price_usd_per_mmbtu"])
+    leg_spread_usd_per_mmbtu -= float(far_forecast["forecast_price_usd_per_mmbtu"])
+    if not np.isclose(leg_spread_usd_per_mmbtu, published["forecast_spread_usd_per_mmbtu"], atol=1e-9):
+        raise ValueError("The pair forecast disagrees with the two leg forecasts step03 attached.")
     signal = {"recommendation_id": f"{forecast_date:%Y%m%d}_{near_id}_{far_id}",
               "forecast_date": forecast_date, "decision_time": H.end_of_day(forecast_date),
               "near_contract_id": near_id, "far_contract_id": far_id,
               "near_delivery_month": near_forecast["delivery_month"], "far_delivery_month": far_forecast["delivery_month"],
-              "target_date": near_forecast["target_date"], "forecast_spread_usd_per_mmbtu": forecast_spread_usd_per_mmbtu,
-              "spread_rmse_usd_per_mmbtu": rmse_usd_per_mmbtu, "n_spread_error_observations": count,
-              "rmse_max_outcome_date": last_outcome, "signal_definition": "projected holding-horizon spread change",
+              "target_date": near_forecast["target_date"],
+              "forecast_spread_usd_per_mmbtu": published["forecast_spread_usd_per_mmbtu"],
+              "spread_rmse_usd_per_mmbtu": published["spread_rmse_usd_per_mmbtu"],
+              # The column name steps 05-08 read is kept; the COUNT is now the number
+              # of published scenarios in the envelope, not matured errors.
+              "n_spread_error_observations": published["n_scenarios"],
+              "spread_rmse_basis": published["spread_rmse_basis"],
+              "model_backtest_rmse_usd_per_mmbtu": published["model_backtest_rmse_usd_per_mmbtu"],
+              "model_backtest_mae_usd_per_mmbtu": published["model_backtest_mae_usd_per_mmbtu"],
+              "n_backtest_months": published["n_backtest_months"],
+              "uncertainty_caveat": published["uncertainty_caveat"],
+              "near_pricing_period": published["near_pricing_period"],
+              "far_pricing_period": published["far_pricing_period"],
+              "pricing_model": published["pricing_model"],
+              "pricing_issued_at": published["pricing_issued_at"],
+              "pricing_source_vintage": published["pricing_source_vintage"],
+              "forecast_source": published["forecast_source"],
+              "forecast_issued_after_decision": bool(near_forecast["forecast_issued_after_decision"]),
+              "signal_definition": "projected holding-horizon spread change",
               "near_forecast_model": near_forecast["model_name"], "far_forecast_model": far_forecast["model_name"],
               "source": _source_name(state)}
     signal = _update_market_fields(signal, state, forecast_date, 1.0, False)
@@ -349,17 +361,22 @@ def build_signals(state: dict) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame
     Rejected rows remain visible so later validation does not select only successes.
     """
     selected = _selected_forecasts(state)
-    errors = build_spread_errors(state, selected)
+    envelope = build_spread_envelope(state)
     rows = []
     gaps = []
     if selected.empty:
-        return pd.DataFrame(), errors, pd.DataFrame()
+        return pd.DataFrame(), envelope, pd.DataFrame()
+    published_periods = ", ".join(bridge.pricing_periods(S.PRICING_FORECAST_MODEL))
+    missing_reason = ("No valid same-date pricing forecast for both legs: a missing price, "
+                      "calendar or expiry, or a delivery month "
+                      f"{S.PRICING_FORECAST_MODEL} does not publish (it publishes "
+                      f"{published_periods}; see pricing_coverage.csv)")
     for forecast_date in sorted(selected["forecast_date"].unique()):
         today = selected[selected["forecast_date"] == forecast_date].set_index("contract_id")
         for near_id, far_id in candidate_pairs(state):
             if near_id not in today.index or far_id not in today.index:
                 gaps.append({"forecast_date": forecast_date, "near_contract_id": near_id,
-                             "far_contract_id": far_id, "reason": "No valid same-date forecast for both legs (missing price, calendar, or expiry)",
+                             "far_contract_id": far_id, "reason": missing_reason,
                              "source": _source_name(state)})
                 continue
             near = today.loc[near_id].copy()
@@ -370,8 +387,8 @@ def build_signals(state: dict) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame
                 gaps.append({"forecast_date": forecast_date, "near_contract_id": near_id,
                              "far_contract_id": far_id, "reason": "Leg target dates differ", "source": _source_name(state)})
                 continue
-            rows.append(_make_signal(state, near, far, errors))
-    return pd.DataFrame(rows), errors, pd.DataFrame(gaps)
+            rows.append(_make_signal(state, near, far))
+    return pd.DataFrame(rows), envelope, pd.DataFrame(gaps)
 
 
 def main(state: dict | None = None) -> dict:
@@ -381,17 +398,26 @@ def main(state: dict | None = None) -> dict:
     if state is None or "forecasts" not in state:
         from src.step03_pricing_model import main as pricing_main
         state = pricing_main(state)
-    signals, errors, gaps = build_signals(state)
+    signals, envelope, gaps = build_signals(state)
     state["signals"] = signals
-    state["spread_errors"] = errors
+    state["spread_envelope"] = envelope
     state["signal_data_gaps"] = gaps
     folder = S.OUTPUT_DIR / "signals"
     H.save_csv(signals, folder / "signals.csv", state["mode"])
-    H.save_csv(errors, folder / "spread_errors.csv", state["mode"])
+    H.save_csv(envelope, folder / "spread_envelope.csv", state["mode"])
     H.save_csv(gaps, folder / "data_gaps.csv", state["mode"])
+    # The deleted matured-error table must not survive as a stale file.
+    (folder / "spread_errors.csv").unlink(missing_ok=True)
     candidate_count = int(signals["candidate"].sum()) if not signals.empty else 0
     print(f"Trading: {len(signals)} observed pair signals; {candidate_count} pass mechanical filters.")
-    print("The error scale uses only completed earlier spread forecasts; unknown liquidity blocks entry by default.")
+    if not signals.empty:
+        envelope_rmse = signals["spread_rmse_usd_per_mmbtu"].max()
+        backtest_rmse = signals["model_backtest_rmse_usd_per_mmbtu"].max()
+        print(f"The error scale is {S.PRICING_FORECAST_MODEL}'s "
+              f"{int(signals['n_spread_error_observations'].max())}-scenario envelope, at most "
+              f"{envelope_rmse:.4f} USD/MMBtu, against that model's own published backtest RMSE "
+              f"of {backtest_rmse:.4f}: the envelope UNDERSTATES the error, so every score is "
+              "too large in magnitude. Unknown liquidity blocks entry by default.")
     print("Risk will now set permissible quantities; every draft still needs an analyst thesis and a human decision.")
     return state
 

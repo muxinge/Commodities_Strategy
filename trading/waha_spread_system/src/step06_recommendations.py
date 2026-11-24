@@ -114,8 +114,17 @@ def forecast_and_cost_sections(signal: dict) -> list[str]:
             f"**projected spread change:** {number(signal['projected_change_usd_per_mmbtu'])} USD/MMBtu.", "",
             f"**Signal score:** {number(signal['signal_score'], 2)}. This is a scaled projected price change, not a probability or a valuation gap.", "",
             "## 4. Uncertainty and data quality", "",
-            f"**Past out-of-sample spread RMSE:** {number(signal.get('spread_rmse_usd_per_mmbtu'))} USD/MMBtu "
-            f"from {number(signal.get('n_spread_error_observations'), 0)} matured errors.", "",
+            f"**Forecast spread envelope:** {number(signal.get('spread_rmse_usd_per_mmbtu'))} USD/MMBtu "
+            f"across {number(signal.get('n_spread_error_observations'), 0)} published "
+            f"{signal.get('pricing_model', 'pricing')} scenarios. This is the scenario "
+            "dispersion around base, NOT a measured forecast error, and it is the "
+            "denominator of the signal score above.", "",
+            f"**That model's own published out-of-sample error:** RMSE "
+            f"{number(signal.get('model_backtest_rmse_usd_per_mmbtu'))} / MAE "
+            f"{number(signal.get('model_backtest_mae_usd_per_mmbtu'))} USD/MMBtu over "
+            f"{number(signal.get('n_backtest_months'), 0)} months. It is LARGER than the "
+            "envelope, so the score above overstates the strength of this signal.", "",
+            f"**Forecast provenance:** {signal.get('forecast_source', 'See signals.csv')}.", "",
             f"**Data/filter notes:** {signal.get('filter_reasons', 'See signals.csv')}. "
             f"**Liquidity:** {signal.get('liquidity_status', 'See individual filter fields')}.", "",
             "## 5. Costs", "",

@@ -139,12 +139,16 @@ def pricing_comparison(evaluation: pd.DataFrame) -> pd.DataFrame:
     if evaluation.empty:
         return pd.DataFrame(columns=["split", "model_name", "n_forecasts", "rmse_usd_per_mmbtu"])
     keys = ["forecast_date", "contract_id", "target_date"]
-    fitted = evaluation[evaluation["model_name"] == "linear_ols"]
+    # The model name is read from settings, not typed: step03's own OLS forecast was
+    # deleted and replaced by the pricing model's, and a hard-coded "linear_ols" here
+    # silently emptied this comparison table instead of failing.
+    fitted = evaluation[evaluation["model_name"] == S.PRICING_MODEL_NAME]
     fitted_keys = fitted[keys].drop_duplicates()
     # Before: all evaluated forecasts. After: only dates/contracts with a valid OLS forecast.
     paired = evaluation.merge(fitted_keys, on=keys, how="inner", validate="many_to_one")
     for (name, model_name), group in paired.groupby(["split", "model_name"], sort=True):
-        rows.append({"split": name, "model_name": model_name, "sample": "identical valid OLS/baseline observations",
+        rows.append({"split": name, "model_name": model_name,
+            "sample": f"identical valid {S.PRICING_MODEL_NAME}/{S.BASELINE_MODEL_NAME} observations",
             "n_forecasts": len(group), "rmse_usd_per_mmbtu": root_mean_square(group["forecast_error_usd_per_mmbtu"]),
             "mean_error_usd_per_mmbtu": float(group["forecast_error_usd_per_mmbtu"].mean())})
     return pd.DataFrame(rows)
