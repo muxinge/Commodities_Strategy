@@ -1,3 +1,0 @@
-include run_demo_base.run;
-include run_demo_low.run;
-include run_demo_high.run;

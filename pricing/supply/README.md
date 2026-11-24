@@ -15,7 +15,6 @@ validate: the forecast months are EIA's own forecast, not ours.
 | `fetch.py` | Downloads the EIA STEO archive workbook for a release, caches it under `.cache/` (gitignored), and extracts a series to a monthly Bcf/d `pd.Series`. Reads each release's `Dates` sheet (`release_metadata`) for its as-of date and history/forecast boundary, and lists the usable Permian-breakout vintages (`permian_vintages`). No API key |
 | `forecast.py` | The contract CSV. `base` is the current release's Permian projection; `p05/p25/p75/p95`/`high_production`/`low_production` widen it using `revision_error`'s empirical by-horizon accuracy of past vintages; `warm`/`cold` repeat `base`, since supply has no weather view |
 | `publish.py` | The chart and `summary.json`. Also re-measures the known `pricing/runs/supply.csv` defect against the live file, so the stale marketed-gas copy cannot go unnoticed |
-| `ampl/` | One of the six AMPL demonstrations — see [`../optimization/AMPL.md`](../optimization/AMPL.md) |
 | `notebooks/supply.ipynb` | An older exploratory pull through EIA's v2 API, which **does** need `EIA_API_KEY`. A research record, not on the run path, and nothing in the run path reads it |
 
 A live run writes 378 rows: 2 components × 21 periods × 9 scenarios.

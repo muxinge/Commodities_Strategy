@@ -23,7 +23,6 @@ dependencies.
 | `balance_history.py` | The observed monthly balance, assembled from the components, with per-column provenance and the contaminated inputs named. Called `balance_history` and not `history` because `net-storage` already has a `history.py` |
 | `hardcoded_quantities.py` | Source-text guard: fails on a float constant standing in for a quantity a component publishes, and on a shared module whose name shadows a component's |
 | `market_data/` | The shared home for the Bloomberg drops — see below |
-| [`optimization/`](optimization/README.md) | The AMPL demonstration layer, and [`integrated/`](optimization/integrated/README.md), the joint daily allocation exercise |
 | [`dashboard/`](dashboard/) | One self-contained `index.html` — calendar-spread builder, payoff slider and the egress staircase. No server, no network; open it by double-click |
 | `VALIDATION.md`, `SOURCE_MANIFEST.json` | What was verified during the original consolidation, and the source commit, path and hash of every copied file |
 
@@ -130,8 +129,9 @@ cd pricing && ../.venv/bin/python balance.py runs/supply.csv runs/demand.csv \
 `balance.py`, which imports `contract` bare; the `cd` in every other line is
 for the same reason.
 
-`pricing/optimization` additionally needs three environment variables; see
-[`optimization/README.md`](optimization/README.md).
+No component needs an environment variable. `net-storage` and `waha_netback`
+reach the solver through `amplpy`, which `requirements.txt` installs together
+with `ampl-module-base` and `ampl-module-highs`.
 
 ## Testing it
 
@@ -155,7 +155,6 @@ and no `pytest.ini`, and `pytest.mark.slow` is used but never registered, so
 | net exports | `.venv/bin/python -m pytest pricing/net_exports/tests -q -m "not network"` | 234 passed, 9 deselected |
 | waha netback | `.venv/bin/python -m pytest pricing/waha_netback/tests -q` | 92 passed (~3.5 min, the slowest) |
 | dashboard | `.venv/bin/python -m pytest pricing/dashboard -q` | 21 passed |
-| optimization | `.venv/bin/python -m unittest discover -s pricing/optimization` | 29 passed, with the AMPL variables set |
 
 Measured 2026-11-24. Every suite is green.
 
@@ -238,7 +237,7 @@ client's committed 2025 extract as a plain CSV instead.
   above `base` by construction. Each component README says so for its own.
 - **This organization does not establish a calibrated integrated price
   forecast.** No component is `validated: true`, and
-  `optimization/VALIDATION.json` records `production_runs: 0`.
+
 
 ## Dependencies
 

@@ -53,24 +53,22 @@ outrights), `data/` another 2.3 MB, and the EIA-860/923 archives, Railroad
 Commission G-3 PDFs and NAGF drops each sit beside the component that reads
 them. The `.git` directory is 305 MB as a direct consequence.
 
-### AMPL, for the three components that solve something
+### AMPL, for the two components that solve something
 
-`pricing/net-storage` and `pricing/waha_netback` use the `amplpy` bindings,
-which the install above covers. `pricing/optimization` is different: it shells
-out to an AMPL **binary** and a HiGHS **executable plus shared library**, and
-it looks in `/Applications/AMPL/` by default. Point it at the wheels pip just
-installed — all three lines, the `PATH` one included:
+`pricing/net-storage` solves a storage LP and `pricing/waha_netback` publishes
+the **dual** of a disposal LP as its price. Both reach the solver through the
+`amplpy` bindings, and `pip install -r requirements.txt` covers it: `amplpy`
+does not pull a solver in by itself, so `ampl-module-base` and
+`ampl-module-highs` are named in that file and
+`pricing/waha_netback/tests/test_solver.py` asserts they stay named. **No
+environment variables, no separate AMPL install, no registration.** The bundled
+licence is AMPL's free Demo tier, with maintenance through 2027-01-31.
 
-```bash
-export AMPL_BINARY="$PWD/.venv/lib/python3.12/site-packages/ampl_module_base/bin/ampl"
-export HIGHS_LIBRARY="$PWD/.venv/lib/python3.12/site-packages/ampl_module_highs/bin/libhighs-ampl.1.dylib"
-export PATH="$PWD/.venv/lib/python3.12/site-packages/ampl_module_highs/bin:$PATH"
-```
-
-With all three, that component's 29 tests pass. With only the first two, one
-fails on `Cannot find "highs"`. With none, 11 error in `dlopen`. The licence is
-AMPL's bundled free Demo tier — no registration, maintenance through
-2027-01-31. `pricing/optimization/AMPL.md` covers the six `*/ampl/` folders.
+`pricing/optimization/` used to need an AMPL binary and a HiGHS executable on
+`PATH`, which was the only such requirement in the repo. It was deleted: it fed
+nothing, its own `VALIDATION.json` recorded `production_runs: 0`, and the one
+optimisation that reached production is `waha_netback`, where the LP dual is the
+published price.
 
 ## Run it: there is no orchestrator, so here is the order
 
@@ -122,18 +120,6 @@ and runs as written from the repo root.
 `--source-vintage` on step 5 is the NAGF drop's own `as_of`, never the run
 date: `contract.require_fresh` reads that field, so a run date there reports a
 months-old manual export as fresh.
-
-`pricing/optimization` is a separate scaffolding run, not part of the sequence
-above:
-
-```bash
-.venv/bin/python pricing/optimization/prepare.py                   # regenerates the gitignored model/run files
-.venv/bin/python pricing/optimization/run.py --component supply --dataset demo
-```
-
-`--component` is one of `all`, `residential_and_commercial`, `industrial`,
-`field_use`, `power`, `supply`, `net_storage`; `--case` is `all`, `base`, `low`
-or `high`; `--dataset` is `demo`, `archived` or `production`.
 
 **`pricing/waha_netback` has no CLI.** `src/publish.py` exposes
 `run(out, today, source_vintage)` and defines no `__main__` and no argparse.
@@ -196,7 +182,6 @@ collide, so the suites are run one component at a time:
 | `.venv/bin/python -m pytest pricing/waha_netback/tests -q` | 92 passed | 213 s |
 | `.venv/bin/python -m pytest pricing/dashboard -q` | 21 passed | 51 s |
 | `.venv/bin/python -m pytest trading/tests -q` | 106 passed | 78 s |
-| `.venv/bin/python -m unittest discover -s pricing/optimization` | 29 passed | with the AMPL exports above |
 
 **930 tests, every suite green**, plus the one strict `xfail` described above.
 Drop `-m "not network"` on `pricing/net_exports` to hit the live pipeline
@@ -214,7 +199,6 @@ boards. `pytest.mark.slow` is used in the power suite but never registered, so
 | [`pricing/net_exports/`](pricing/net_exports/README.md) | dispatch bounded by measured takeaway capacity; publishes `utilisation` as the continuous feature | `validated: false` **permanently, by design**: 23 days of measured truth and no prospect of more |
 | [`pricing/waha_netback/`](pricing/waha_netback/README.md) | Waha as the dual of the disposal LP | `validated: false`. The optimisation contributes nothing — see below |
 | `pricing/dashboard/` | one self-contained `index.html`, rebuilt by `build.py` | no server, no network; open it by double-click |
-| [`pricing/optimization/`](pricing/optimization/README.md) | AMPL/HiGHS LP scaffolding for six components across three cases | needs the AMPL exports above |
 | `pricing/contract.py`, `pricing/balance.py` | the nine-scenario output contract, and the identity that sums it | the seam every component writes to |
 | [`trading/waha_spread_system/`](trading/waha_spread_system/README.md) | signal → sizing → limits → recommendation card → paper ledger → policy evaluation | `DATA_MODE = "synthetic"`; never evaluated out of sample — see below |
 | `trading/pricing_bridge.py` | the only reader of the pricing model's published output | reads; writes nothing |
@@ -328,7 +312,7 @@ What each entry is in there for:
 | `lxml` | `pd.read_html` in that model's OCD ingestion, and the maintenance-notice parser in `pricing/net_exports` |
 | `amplpy` | the disposal LP in `pricing/waha_netback/src/lp.py` and the storage LP in `pricing/net-storage/src/solve.py` |
 | `ampl-module-base`, `ampl-module-highs` | the solver itself, which `amplpy` does **not** pull in. Without them the install gives Python bindings and no solver, and the one test that proves this environment can return a dual fails |
-| `pytest` | every suite above except `pricing/optimization`, which uses `unittest` |
+| `pytest` | every suite above |
 
 **Why the list is worth reading rather than assuming.** `statsmodels`, `plotly`,
 `lxml` and `xlrd` were missing from every per-component list this file

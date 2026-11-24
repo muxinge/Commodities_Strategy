@@ -22,7 +22,6 @@ fitted on one year. Read *Design decisions* before using a number.
 | `forecast.py` | The model. **Prints** the contract frame; it writes nothing |
 | `publish.py` | The chart and `summary.json` under `runs/forecast/` |
 | `backtest.py` | Rolling-origin, strictly point-in-time scoring against two naive baselines |
-| `ampl/` | One of the six AMPL demonstrations — see [`../../optimization/AMPL.md`](../../optimization/AMPL.md) |
 | `RUNBOOK.md`, `TODO.md` | Operational notes. **`RUNBOOK.md` prescribes `/opt/anaconda3/bin/python3` throughout, which is wrong now** — there is one venv, at the repo root. Substitute `../../../.venv/bin/python` for every interpreter it names |
 
 Three other model variants were removed in the original cleanup and remain

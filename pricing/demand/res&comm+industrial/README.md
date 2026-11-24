@@ -118,10 +118,6 @@ trend only. See [`model/README.md`](model/README.md) for the measurements.
 
 This component was previously duplicated byte-for-byte into `industrial/` and
 `residential_and_commercial/`; those two copies were merged here. The
-`../industrial/`, `../residential_and_commercial/` and `../field_use/`
-directories that remain hold **nothing but an `ampl/` folder each** — the
-three demand demonstrations, which share one model body and differ only in
-their inputs. See [`../../optimization/AMPL.md`](../../optimization/AMPL.md).
 
 ## Dependencies
 

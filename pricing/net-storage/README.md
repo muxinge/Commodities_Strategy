@@ -41,7 +41,6 @@ optimizer's schedule, `x_m − y_m`.
 | `src/forecast.py` | End-to-end: history → nowcast → parameters → curve → factors → rolling intrinsic → scenarios → the contract CSV |
 | `src/report.py`, `src/charts.py` | `runs/report/`: configs, scorecard, charts, `FITTING.md` |
 | `model/storage.mod` | The AMPL storage LP |
-| `ampl/` | One of the six AMPL demonstrations, separate from the above — see [`../optimization/AMPL.md`](../optimization/AMPL.md) |
 | `PULL.md` | The Bloomberg pull spec. Tier 1 is pulled; Tiers 2 and 3 are not, and are not needed for this measurement |
 
 `src/rolling.py` does contain a valuation — `schedule_value`, `path_values`,
