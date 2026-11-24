@@ -560,15 +560,24 @@ def test_the_risk_panel_does_not_imply_more_confidence_than_section_9_allows(htm
     assert "section 9" in html
 
 
-def test_the_default_notional_is_the_risk_permitted_size(payload, html):
+def test_the_default_notional_is_the_size_the_risk_run_approved(payload, html):
     """The default used to be 10,000 MMBtu/d on each leg, which over leg A's
     delivery days is about 124 spread units -- roughly 310% of the per-trade
     stress budget and 103% of the whole book's. The panel reported that breach
     correctly, and a default that is over-limit is still wrong.
 
-    It is now the size the risk run published as permitted, converted into this
-    page's own units. Derived from the same generated artefacts the panel reads,
-    so a rebuild after a budget change moves the default with it.
+    IT IS `max_units`, NOT `risk_permitted_units`. The first version of this
+    default used the permitted size, which is 46 units here while the desk's
+    target is 40. The risk model treats that target as a ceiling and approves
+    `min(risk-permitted, desk target)`, so the page opened on a size the run
+    would have refused, and the panel's own table read "YOUR position 45.99"
+    above "Risk model approved 40" at 99.8% of the per-trade budget -- which
+    reads as a near-breach, the exact misreading trading/INTEGRATION.md warns
+    against. The approved size is the only one that is inside every dollar limit
+    AND inside the desk's instruction.
+
+    Derived from the same generated artefacts the panel reads, so a rebuild after
+    a budget change moves the default with it.
     """
     risk = payload["risk"]
     assert risk["available"] is True, risk.get("unavailable")
@@ -584,28 +593,40 @@ def test_the_default_notional_is_the_risk_permitted_size(payload, html):
     days = payload["days"][month]
     multiplier = risk["unit"]["multiplier_mmbtu"]
     units = default * days / multiplier
-    permitted = risk["sizing"]["risk_permitted_units"]
+    approved = risk["sizing"]["approved_units"]
 
-    # It IS the permitted size, floored into whole MMBtu/d: inside it, and within
+    # It IS the approved size, floored into whole MMBtu/d: inside it, and within
     # one spread unit of it, so it is not merely some small safe number.
-    assert units <= permitted
-    assert units > permitted - 1
+    assert units <= approved
+    assert units > approved - 1
+    # The approved size is what the model would sign, so it is at or below BOTH
+    # ceilings the run published.
+    assert approved == min(risk["sizing"]["risk_permitted_units"],
+                           risk["sizing"]["desk_target_units"])
+    assert units <= risk["sizing"]["risk_permitted_units"]
+    assert units <= risk["sizing"]["desk_target_units"]
 
-    # And every dollar limit the run recorded passes at that default.
+    # And every dollar limit the run recorded passes at that default, with room.
     limits = {limit["name"]: limit["limit_usd"] for limit in risk["limits"]}
     worst = units * risk["per_unit"]["published"]
     assert worst <= limits["per_trade_stress_loss"]
     assert worst <= limits["portfolio_stress_loss"]
     assert units * risk["per_unit"]["margin_usd"] <= limits["assumed_margin"]
+    # Not opening at what looks like a near-breach: the permitted size would.
+    assert worst / limits["per_trade_stress_loss"] < 0.95
 
     # The old default really was over the per-trade limit, which is why it moved.
-    assert 10_000 * days / multiplier > permitted
+    assert 10_000 * days / multiplier > risk["sizing"]["risk_permitted_units"]
 
 
 def test_the_default_notional_is_not_typed_and_follows_the_artefacts(
     monkeypatch, tmp_path, payload
 ):
-    """Halve the permitted size in the artefact and the default halves with it."""
+    """Halve the approved size in the artefact and the default halves with it.
+
+    Aimed at the ratio rather than at today's value, so it stays true whatever
+    the budget and the desk's target happen to be.
+    """
     import shutil
 
     import pandas as pd
@@ -621,21 +642,28 @@ def test_the_default_notional_is_not_typed_and_follows_the_artefacts(
         summary_path, comment="#", encoding="utf-8-sig", keep_default_na=False,
         na_values=[""],
     )
-    halved = int(payload["risk"]["sizing"]["risk_permitted_units"] // 2)
-    summary["risk_permitted_units"] = halved
+    halved = int(payload["risk"]["sizing"]["approved_units"] // 2)
+    summary["max_units"] = halved
     summary_path.write_text(
         banner + "\n" + summary.to_csv(index=False), encoding="utf-8"
     )
 
     moved = build.load_risk()
-    assert moved["sizing"]["risk_permitted_units"] == halved
+    assert moved["sizing"]["approved_units"] == halved
     before = build.default_notional_mmbtu_per_day(payload["risk"], payload["days"],
                                                   payload["months"])
     after = build.default_notional_mmbtu_per_day(moved, payload["days"],
                                                  payload["months"])
     assert after < before
     assert after == pytest.approx(before // 2, abs=1)
-    # No permitted size at all means no suggested position size.
+    # Moving the PERMITTED size alone must not move the default, because the
+    # desk's target is the lower ceiling and the default follows the approval.
+    permitted_only = dict(payload["risk"],
+                          sizing=dict(payload["risk"]["sizing"],
+                                      risk_permitted_units=10_000))
+    assert build.default_notional_mmbtu_per_day(
+        permitted_only, payload["days"], payload["months"]) == before
+    # No approved size at all means no suggested position size.
     assert build.default_notional_mmbtu_per_day(
         {"available": False}, payload["days"], payload["months"]
     ) == build.UNRISKED_FALLBACK_NOTIONAL_MMBTU_PER_DAY

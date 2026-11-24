@@ -480,28 +480,38 @@ def default_notional_mmbtu_per_day(
     breach correctly, and an over-limit default is still wrong -- it is the number
     a reader sees before they have decided anything.
 
-    So it is the size the risk run itself published as permitted,
-    `risk_permitted_units`, converted into this page's units. Everything it needs
-    is read from a GENERATED artefact: the permitted size from `risk_summary.csv`
-    and the contract size from the ledger's `positions.csv`, both already loaded
-    by `load_risk`. This module does not import `step00_settings` -- see
-    `tests/test_build.py::test_the_dashboard_never_imports_the_risk_components_
-    settings` -- so rewriting a loss budget in `trading/` moves this default on
-    the next build with no edit here, exactly as it moves the limits on the page.
+    So it is `max_units`: the size the risk run actually APPROVED, which is
+    `min(risk_permitted_units, desk_target_units)`.
+
+    WHY NOT `risk_permitted_units`. That is the looser of the two ceilings -- 46
+    units here against a desk target of 40 -- and `step05.size_search` treats the
+    desk's target as a ceiling, not a suggestion, so a page opening at 46 would
+    open on a size the run refuses to sign. It also lands at 99.8% of the
+    per-trade budget, which reads as a near-breach; trading/INTEGRATION.md
+    warns against exactly that misreading. The approved size is the only one
+    inside every dollar limit AND inside the desk's instruction.
+
+    Everything it needs is read from a GENERATED artefact: the approved size from
+    `risk_summary.csv` and the contract size from the ledger's `positions.csv`,
+    both already loaded by `load_risk`. This module does not import
+    `step00_settings` -- see `tests/test_build.py::test_the_dashboard_never_
+    imports_the_risk_components_settings` -- so rewriting a loss budget in
+    `trading/` moves this default on the next build with no edit here, exactly as
+    it moves the limits on the page.
 
     Leg A defaults to the first published month, so that month's day count is the
     one the conversion uses: `units = notional * days / MMBtu-per-contract`. The
     division FLOORS, because rounding up would put the default a fraction of a
-    unit over the permitted size and open the page on a breach.
+    unit over the approved size and open the page above an approval.
     """
     if not risk.get("available"):
         return UNRISKED_FALLBACK_NOTIONAL_MMBTU_PER_DAY
-    permitted = int(risk["sizing"]["risk_permitted_units"])
+    approved = int(risk["sizing"]["approved_units"])
     multiplier = float(risk["unit"]["multiplier_mmbtu"])
     leg_a_days = int(days[months[0]])
-    if permitted <= 0 or multiplier <= 0 or leg_a_days <= 0:
+    if approved <= 0 or multiplier <= 0 or leg_a_days <= 0:
         return UNRISKED_FALLBACK_NOTIONAL_MMBTU_PER_DAY
-    return int(permitted * multiplier // leg_a_days)
+    return int(approved * multiplier // leg_a_days)
 
 
 def _scenario_order(found: list[str]) -> list[str]:
@@ -848,9 +858,9 @@ def collect() -> dict:
         "months": months,
         "scenarios": scenarios,
         "days": days,
-        # The size the page opens on, derived from the risk run's own permitted
-        # size. See default_notional_mmbtu_per_day: an over-limit default is wrong
-        # even when the panel reports the breach.
+        # The size the page opens on, derived from the size the risk run itself
+        # approved. See default_notional_mmbtu_per_day: an over-limit default is
+        # wrong even when the panel reports the breach.
         "default_notional_mmbtu_per_day": default_notional_mmbtu_per_day(
             risk, days, months),
         "netback_basis": _pivot(netback, "WahaNetbackBasis"),
