@@ -260,6 +260,8 @@ def book_metrics(positions: list[dict], state: dict, decision_date: pd.Timestamp
                  include_covariance: bool = True) -> dict:
     """Return portfolio dollar stress, margin, and exact-month concentration.
     Gross spread margin is an explicit assumption, not an exchange margin calculation.
+    Month concentration and the open-position count are reported for the audit trail
+    and the daily marks; neither is a limit, so neither can block a trade.
     """
     book = net_book(positions, state)
     cost_usd = base_liquidation_cost_usd(positions, state, cost_multiplier)
@@ -280,13 +282,13 @@ def book_metrics(positions: list[dict], state: dict, decision_date: pd.Timestamp
 
 
 def portfolio_limits_pass(metrics: dict) -> bool:
-    """Return whether all whole-book stress, margin, and concentration limits pass.
+    """Return whether the whole-book stress and margin limits pass, both in USD.
     An unknown stress loss fails closed; a covariance diagnostic is not a sizing limit.
+    Month concentration and open-position counts are reported, never limited: this
+    book is constrained in dollars, not by counting contracts or tickets.
     """
     loss_usd = metrics["portfolio_stress_loss_usd"]
     return bool(np.isfinite(loss_usd) and loss_usd <= S.PORTFOLIO_STRESS_BUDGET_USD
-                and metrics["max_month_contracts"] <= S.MAX_CONTRACTS_PER_DELIVERY_MONTH
-                and metrics["open_positions_count"] <= S.MAX_CONCURRENT_POSITIONS
                 and metrics["margin_usd"] <= S.MARGIN_BUDGET_USD)
 
 
@@ -346,11 +348,11 @@ def limit_checks(signal: dict, metrics: dict, spread_units: int,
     """Return every binding policy check with its value, limit, units, and result.
     Per-trade loss uses the proposed integer size; portfolio checks include existing trades.
     """
+    # Every binding limit is a dollar limit. Month concentration and the open-position
+    # count are still reported in book_metrics, but neither caps a trade any more.
     specifications = [
         ("per_trade_stress_loss", spread_units * loss_per_unit_usd, S.PER_TRADE_LOSS_BUDGET_USD, "USD"),
         ("portfolio_stress_loss", metrics["portfolio_stress_loss_usd"], S.PORTFOLIO_STRESS_BUDGET_USD, "USD"),
-        ("delivery_month_concentration", metrics["max_month_contracts"], S.MAX_CONTRACTS_PER_DELIVERY_MONTH, "net contracts"),
-        ("concurrent_positions", metrics["open_positions_count"], S.MAX_CONCURRENT_POSITIONS, "positions"),
         ("assumed_margin", metrics["margin_usd"], S.MARGIN_BUDGET_USD, "USD"),
     ]
     rows = []
@@ -379,17 +381,14 @@ def invalid_assessment(signal: dict, decision_date: pd.Timestamp, reason: str) -
 
 def size_search(signal: dict, open_positions: list[dict], state: dict, decision_date: pd.Timestamp,
                 loss_per_unit_usd: float, variants: list[dict], cost_multiplier: float) -> tuple[int, list[dict]]:
-    """Reduce whole spread units until all dollar and concentration limits pass.
+    """Reduce whole spread units until every dollar limit passes.
     Failed larger attempts remain in the audit table, preventing hidden limit overrides.
     """
+    # The per-trade loss budget is the only ceiling on this search. The delivery-month
+    # contract cap that used to bound it as well is gone, so no contract count is
+    # implied here; the descent below still records every size that failed a limit.
     maximum_units = H.maximum_units(S.PER_TRADE_LOSS_BUDGET_USD, loss_per_unit_usd)
-    existing_book = net_book(open_positions, state)
-    existing_near_contracts = 0.0
-    if signal["near_contract_id"] in existing_book.index:
-        existing_near_contracts = abs(float(existing_book.loc[signal["near_contract_id"], "signed_contracts"]))
-    # Even an offsetting new trade cannot exceed the old exposure plus the month cap.
-    possible_units = int(existing_near_contracts + S.MAX_CONTRACTS_PER_DELIVERY_MONTH)
-    tested_units = max(1, min(maximum_units, possible_units))
+    tested_units = max(1, maximum_units)
     checks = []
     while tested_units >= 1:
         proposed_book = open_positions + [candidate_position(signal, tested_units)]

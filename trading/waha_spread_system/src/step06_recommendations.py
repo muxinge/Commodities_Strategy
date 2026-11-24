@@ -143,7 +143,8 @@ def risk_sections(signal: dict, risk: dict, state: dict) -> list[str]:
             f"**Worst scenario loss per unit:** USD {number(risk.get('worst_stress_loss_per_unit_usd'), 2)}. "
             f"**Whole-book worst loss after proposed size:** USD {number(risk.get('portfolio_stress_loss_usd'), 2)}. "
             f"**Change in whole-book worst loss:** USD {number(risk.get('added_stress_loss_usd'), 2)}.", "",
-            f"**Month concentration:** {risk.get('net_contracts_by_month', 'unavailable')} net contracts. "
+            f"**Month concentration:** {risk.get('net_contracts_by_month', 'unavailable')} net contracts; "
+            f"reported for information only, since this book is limited in dollars rather than contract counts. "
             f"**Assumed margin:** USD {number(risk.get('margin_usd'), 2)}; this is a governance assumption, not an exchange margin quote.", "",
             f"**One-day market volatility:** USD {number(risk.get('portfolio_volatility_usd'), 2)} "
             f"from {number(risk.get('covariance_observations'), 0)} complete changes. This differs from forecast RMSE.", "",
@@ -162,7 +163,8 @@ def review_and_exit_sections(signal: dict) -> list[str]:
             "## 8. Exit rules", "",
             f"- Time: close by the original forecast target, {pd.Timestamp(signal['target_date']).date()}; delayed entry does not extend that target.",
             f"- Expiry: close no later than {expiry_text}, with the {S.EXIT_DAYS_BEFORE_EXPIRY}-session buffer.",
-            f"- Loss: seek an exit if the open net loss exceeds USD {S.PER_TRADE_LOSS_BUDGET_USD:,.2f}; an exact stop price is not guaranteed.",
+            f"- Loss: seek an exit if the open net loss exceeds USD {S.PER_TRADE_LOSS_BUDGET_USD:,.2f} "
+            f"({S.PER_TRADE_LOSS_BUDGET_FRACTION:.1%} of USD {S.CAPITAL_USD:,.0f} allocated capital); an exact stop price is not guaranteed.",
             "- Target: exit when the observed spread reaches the forecast in the trade's direction.",
             "- Thesis: a dated manual invalidation triggers the next eligible exit.", "",
             "Entry requires the next eligible observation after approval, renewed signal/risk checks, and a written thesis. Missing prices cannot be used as fills.", "",
