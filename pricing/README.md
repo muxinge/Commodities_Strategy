@@ -69,13 +69,17 @@ R/C/Industrial/FieldUse series no command can: nothing copies the demand
 model's contract CSV there, and `demand/power/forecast.py` prints its frame
 rather than writing one.
 
-The copy on disk is also stale, and loudly so. Its `Supply` row carries
-MARKETED gas — 31.201 Bcf/d for 2026-12, where `supply/forecast.py` now emits
-dry at 23.806 — so `balance.py` run against it reports `implied_exports` near
-29.6 Bcf/d, and `net_exports`' reconciliation gate fails at 20.2% instead of
-passing at 4.5%. There is no `net_exports.csv` in it either, so `balance.csv`
-carries `implied_exports` and no `net_exports_discrepancy`. A strict-xfail
-guard in `tests/test_balance_history.py` turns red the day that is corrected.
+Its `Supply` row used to carry MARKETED gas — 31.201 Bcf/d for 2026-12 where
+dry is 23.806 — so `implied_exports` read near 29.5 Bcf/d and `net_exports`'
+reconciliation gate failed at 20.2%. **Every term is dry now**, the gate passes
+at 4.0%, and `implied_exports` is 22.209 for that month, which matches
+`waha_netback`'s own `must_leave` to three decimals. `waha_netback` had been
+compensating with a second `DRY_FACTOR` multiplication; that was removed in the
+same change, and `must_leave` is unchanged at 21.988 Bcf/d, which is what makes
+the pair of edits a no-op rather than a revision.
+
+There is still no `net_exports.csv` in it, so `balance.csv` carries
+`implied_exports` and no `net_exports_discrepancy`.
 
 **There is no orchestrator script.** Each component is run on its own.
 
@@ -146,7 +150,7 @@ and no `pytest.ini`, and `pytest.mark.slow` is used but never registered, so
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| shared layer | `.venv/bin/python -m pytest pricing/tests -q` | 54 passed, 1 xfailed |
+| shared layer | `.venv/bin/python -m pytest pricing/tests -q` | 60 passed |
 | supply | `.venv/bin/python -m pytest pricing/supply/tests -q` | 25 passed |
 | non-power demand | `.venv/bin/python -m pytest "pricing/demand/res&comm+industrial/tests" -q` | 4 passed |
 | …its model | `cd "pricing/demand/res&comm+industrial/model" && PYTHONPATH=. ../../../../.venv/bin/python -m pytest tests -q` | 29 passed |

@@ -150,15 +150,14 @@ does not have one agreed shape.** What is actually true today:
 - Every component must have been run **on the same day**, or `balance.assemble`
   raises `components disagree about the period set`: the horizon is anchored on
   `date.today()`.
-- **The copy on this disk is stale**, issued 2026-11-13. Its `Supply` row
-  carries MARKETED gas — 31.201 Bcf/d for 2026-12, where `supply/forecast.py`
-  now emits dry at 23.745 — and there is no `net_exports.csv`, so
-  `balance.csv` reports `implied_exports` and no `net_exports_discrepancy`.
-  The one `xfail` in `pricing/tests` is a **strict** tripwire on exactly that
-  file, and its reason says what else has to move at the same time:
-  `waha_netback` multiplies the published `Supply` leg by `DRY_FACTOR` itself,
-  so regenerating `runs/supply.csv` without removing that multiplication
-  double-counts and takes must-leave from 22 Bcf/d to 17.
+- There is no `net_exports.csv` in it, so `balance.csv` reports
+  `implied_exports` and no `net_exports_discrepancy`.
+- It used to carry MARKETED gas in the `Supply` row — 31.201 Bcf/d for 2026-12
+  where dry is 23.806 — which overstated egress by 7.4 Bcf/d and made
+  `net_exports`' gate fail at 20.2%. **Fixed:** every term is now dry, and
+  `waha_netback`'s compensating second `DRY_FACTOR` multiplication was removed
+  in the same change, so `must_leave` is unchanged at 21.988 Bcf/d. A plain
+  assertion, `test_the_published_supply_component_is_dry_gas`, now guards it.
 
 ## Test it: one suite at a time, because the root collection is broken
 
@@ -172,7 +171,7 @@ collide, so the suites are run one component at a time:
 
 | command (from the repo root unless noted) | result | time |
 | --- | --- | --- |
-| `.venv/bin/python -m pytest pricing/tests -q` | 54 passed, 1 xfailed | 43 s |
+| `.venv/bin/python -m pytest pricing/tests -q` | 60 passed | 49 s |
 | `.venv/bin/python -m pytest pricing/supply/tests -q` | 25 passed | 92 s |
 | `.venv/bin/python -m pytest "pricing/demand/res&comm+industrial/tests" -q` | 4 passed | 10 s |
 | `cd "pricing/demand/res&comm+industrial/model" && PYTHONPATH=. ../../../../.venv/bin/python -m pytest tests -q` | 29 passed | 17 s |
@@ -183,7 +182,10 @@ collide, so the suites are run one component at a time:
 | `.venv/bin/python -m pytest pricing/dashboard -q` | 21 passed | 51 s |
 | `.venv/bin/python -m pytest trading/tests -q` | 106 passed | 78 s |
 
-**930 tests, every suite green**, plus the one strict `xfail` described above.
+**907 tests, every suite green, no xfail.** Verified from a fresh clone, not
+from this working tree: cloned to a temp directory, built a new venv, ran
+`pip install -r requirements.txt`, and ran all ten suites plus the `net_exports`
+CLI, the trading pipeline and a dashboard rebuild.
 Drop `-m "not network"` on `pricing/net_exports` to hit the live pipeline
 boards. `pytest.mark.slow` is used in the power suite but never registered, so
 `-m "not slow"` is unreliable.

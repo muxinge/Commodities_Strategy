@@ -292,11 +292,21 @@ component.
 8. **`observed_burn_scale` is one scalar fitted on 2025** against EIA-923 and
    applied to every period; `pricing/balance_history.py` names it. R/C/I and
    field use always read the latest EIA vintage.
-9. **`pricing/runs/supply.csv` publishes STEO *marketed* gas** under the
-   contract's `Supply` name — 31.201 Bcf/d for 2026-12 where dry is 23.806 —
-   so this component applies `DRY_FACTOR` itself. A strict-xfail guard in
-   `pricing/tests/test_balance_history.py` turns red the day that is
-   corrected.
+9. **`DRY_FACTOR = 0.763` is not a measured wet-to-dry shrink**, and this
+   component's `must_leave` scales directly with it. `pricing/supply/fetch.py`
+   declares the problem: its numerator is EIA's "shale and tight formations
+   within the Permian Basin" while its denominator is the geographic Permian
+   region. Checked against the repo's own committed STEO extract, that ratio
+   reproduces the shale share — `shale_gas_bcfd / marketed_gas_bcfd` averages
+   0.7716 over 45 months — so the constant measures a footprint, not a
+   processing loss. A national cross-check says the same: 0.763 implies the
+   Permian accounts for 61.6% of the entire US NGL extraction loss while
+   producing 23.9% of US marketed gas, an implied intensity 2.57x the national
+   average. A defensible factor is nearer 0.82-0.86, which would raise
+   `must_leave` by about 2.4 Bcf/d and take utilisation from 0.865 to ~0.96 —
+   i.e. capacity would start binding, changing this model's central claim.
+   `pricing/runs/supply.csv` itself is dry, and this component no longer
+   applies any conversion of its own.
 
 ## Dependencies
 
