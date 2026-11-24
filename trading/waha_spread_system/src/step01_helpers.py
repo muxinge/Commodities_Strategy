@@ -280,6 +280,47 @@ def save_csv(table: pd.DataFrame, path: Path, mode: str) -> None:
         work.to_csv(handle, index=False)
 
 
+def provenance_violations(folder: Path) -> list[str]:
+    """Return one message per CSV under `folder` whose provenance is not honest.
+
+    THE RULE, MADE CHECKABLE RATHER THAN ASSERTED. `save_csv` is written to obey
+    two halves of one requirement, and this walks the result to prove it did:
+
+      * nothing this repository's models produced, and nothing real they read, may
+        be labelled SYNTHETIC -- so a file may carry the plain `SYNTHETIC_BANNER`,
+        which claims the WHOLE file is fabricated, only when every row's `source`
+        really is SYNTHETIC;
+      * a file with no `source` column at all violates the requirement by
+        omission: it declares nothing, so a reader has no per-row authority to
+        fall back on and the banner is all there is.
+
+    The failure this prevents: a teammate greps SYNTHETIC to find what has to be
+    regenerated for a real run, and throws away the pricing model's measured error
+    along with the fabricated prices.
+    """
+    folder = Path(folder)
+    violations = []
+    for path in sorted(folder.rglob("*.csv")):
+        text = path.read_text(encoding="utf-8-sig")
+        first_line = text.splitlines()[0] if text else ""
+        table = read_csv(path)
+        if "source" not in table.columns:
+            violations.append(
+                f"{path.relative_to(folder)} has no `source` column, so no row states "
+                "its own provenance and the file's banner is the only claim on it.")
+            continue
+        if S.SYNTHETIC_BANNER not in first_line:
+            continue
+        declared = table["source"].astype(str)
+        other = sorted(set(declared[declared != "SYNTHETIC"]))
+        if other:
+            violations.append(
+                f"{path.relative_to(folder)} carries the plain SYNTHETIC_BANNER, which "
+                f"says the whole file is fabricated, while {len(declared) - int((declared == 'SYNTHETIC').sum())} "
+                f"of its {len(declared)} rows declare {other[:2]}.")
+    return violations
+
+
 def save_text(contents: str, path: Path, mode: str) -> None:
     """Write Markdown/plain text with a synthetic banner when applicable.
     The banner is prepended even when an output has no trades or no estimates.

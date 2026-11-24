@@ -342,7 +342,15 @@ def _make_signal(state: dict, near_forecast: pd.Series, far_forecast: pd.Series)
               "forecast_issued_after_decision": bool(near_forecast["forecast_issued_after_decision"]),
               "signal_definition": "projected holding-horizon spread change",
               "near_forecast_model": near_forecast["model_name"], "far_forecast_model": far_forecast["model_name"],
-              "source": _source_name(state)}
+              # The row's forecast, its uncertainty scale (spread_rmse 1.2501 at the
+              # time of writing) and the component's backtest error are all the
+              # pricing model's output, so the row declares the pricing run, exactly
+              # as build_pair_spread_forecasts does. Writing "SYNTHETIC" here told a
+              # teammate grepping for what to regenerate that a real model's
+              # measured error was fabricated. The prices this is computed against
+              # are recorded separately and not lost.
+              "source": published["forecast_source"],
+              "market_input_source": _source_name(state)}
     signal = _update_market_fields(signal, state, forecast_date, 1.0, False)
     if "pass_expiry" not in signal:
         return signal

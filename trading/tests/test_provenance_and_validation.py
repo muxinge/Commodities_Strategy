@@ -26,6 +26,107 @@ def test_the_tests_read_the_live_package():
         assert Path(module.__file__).resolve().parent == PACKAGE_ROOT / "src"
 
 
+@pytest.fixture(scope="module")
+def risk_run(tmp_path_factory):
+    """Run steps 02-05 once against the checked synthetic inputs and return the
+    frames the seven named artefacts are written from.
+
+    The output folder is redirected, so this never touches the committed run. It
+    does NOT depend on output/ already existing: the artefacts under
+    trading/waha_spread_system/output/ are generated and untracked, so a test that
+    only read them would have nothing to read on a fresh clone.
+    """
+    from src import step02_load_and_check_data as step02
+    from src import step04_trading_signals as step04
+    from src import step05_risk_model as step05
+    folder = tmp_path_factory.mktemp("provenance_run")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(S, "OUTPUT_DIR", folder)
+        state = step05.main(step04.main(step02.main()))
+    return {name: state[name] for name in
+            ("forecasts", "pricing_coverage", "signals", "pair_spread_forecasts",
+             "risk_summary", "risk_checks", "scenario_results")}
+
+
+# ---- Finding A: the rule is enforced on every output CSV, not asserted ----
+def test_the_provenance_audit_catches_a_banner_that_contradicts_its_rows(tmp_path):
+    """The rule, made checkable. A file may carry the plain SYNTHETIC_BANNER only
+    when every row's `source` really is SYNTHETIC, and a file with no `source`
+    column violates the rule by omission -- it declares nothing at all."""
+    good = tmp_path / "all_fabricated.csv"
+    H.save_csv(pd.DataFrame({"value": [1.0]}), good, "synthetic")
+    assert H.provenance_violations(tmp_path) == []
+
+    # A model's output under the whole-file fabrication banner: the exact lie.
+    bad = tmp_path / "lying.csv"
+    bad.write_text("# " + S.SYNTHETIC_BANNER + "\nvalue,source\n1.0,PRICING MODEL OUTPUT\n",
+                   encoding="utf-8-sig")
+    violations = H.provenance_violations(tmp_path)
+    assert len(violations) == 1 and "lying.csv" in violations[0]
+    assert "SYNTHETIC" in violations[0]
+    bad.unlink()
+
+    # No `source` column at all.
+    silent = tmp_path / "silent.csv"
+    silent.write_text("value\n1.0\n", encoding="utf-8-sig")
+    violations = H.provenance_violations(tmp_path)
+    assert len(violations) == 1 and "silent.csv" in violations[0]
+    assert "source" in violations[0]
+
+
+def test_every_csv_this_run_writes_declares_honest_per_row_provenance(risk_run, tmp_path):
+    """END TO END on the real frames. Seven artefacts carried the unqualified
+    SYNTHETIC_BANNER and source=SYNTHETIC while holding the pricing model's
+    output -- spread_rmse 1.2501, backtest 1.3714/1.0914, 7,592.61 per unit. A
+    teammate greps SYNTHETIC to find what must be regenerated for a real run and
+    would have discarded the model's measured error."""
+    for name, frame in risk_run.items():
+        H.save_csv(frame, tmp_path / f"{name}.csv", "synthetic")
+    assert H.provenance_violations(tmp_path) == []
+
+
+def test_the_committed_output_folder_passes_the_same_audit():
+    """The same rule, walked over every CSV of the last real run. The folder is
+    generated and untracked, so this reports rather than invents a pass when the
+    pipeline has not been run in this working tree."""
+    folder = PACKAGE_ROOT / "output"
+    if not folder.is_dir():
+        pytest.skip(f"{folder} does not exist; run `python -m src.step08_validation` "
+                    "from trading/waha_spread_system to produce it. The rule itself is "
+                    "bound by the two tests above, which generate their own artefacts.")
+    assert H.provenance_violations(folder) == []
+
+
+@pytest.mark.parametrize("name", ["pricing_coverage", "signals",
+                                  "risk_summary", "risk_checks", "scenario_results"])
+def test_the_model_derived_frames_name_the_pricing_run_not_fabrication(risk_run, name):
+    """Every row of these five is a number this repository computed from the
+    pricing model's published output. None of them may say SYNTHETIC, and each
+    frame must still record the run's market-input provenance separately rather
+    than losing it."""
+    frame = risk_run[name]
+    assert not frame.empty, name
+    assert "source" in frame.columns and "market_input_source" in frame.columns, name
+    sources = frame["source"].astype(str)
+    assert not sources.str.fullmatch("SYNTHETIC").any(), name
+    assert sources.str.contains("waha_netback").all(), name
+    assert set(frame["market_input_source"].astype(str)) == {"SYNTHETIC"}, name
+
+
+def test_a_baseline_forecast_row_still_says_it_is_this_runs_own_price(risk_run):
+    """Per ROW, not per file, in both directions. The no-change baseline row IS
+    the run's synthetic settlement carried forward, so it must keep saying
+    SYNTHETIC; only the selected pricing rows may claim the pricing run."""
+    forecasts = risk_run["forecasts"]
+    assert "market_input_source" in forecasts.columns
+    baseline = forecasts.loc[forecasts["model_name"] == S.BASELINE_MODEL_NAME, "source"].astype(str)
+    selected = forecasts.loc[forecasts["model_name"] == S.PRICING_MODEL_NAME, "source"].astype(str)
+    assert len(baseline) == len(selected) > 0
+    assert baseline.str.fullmatch("SYNTHETIC").all(), "the baseline row is this run's own price"
+    assert selected.str.contains("PRICING MODEL OUTPUT").all()
+    assert not selected.str.contains("SYNTHETIC").any()
+
+
 # ---- Finding 1: save_csv must not stamp SYNTHETIC over a declared provenance ----
 def test_save_csv_keeps_a_source_the_caller_already_set(tmp_path):
     """CRITICAL. save_csv did `work["source"] = "SYNTHETIC"` unconditionally, so

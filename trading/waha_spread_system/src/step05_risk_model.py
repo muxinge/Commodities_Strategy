@@ -365,6 +365,44 @@ def limit_checks(signal: dict, metrics: dict, spread_units: int,
     return rows
 
 
+def risk_row_provenance(state: dict) -> dict:
+    """Return the `source`/`market_input_source` pair every risk row carries.
+
+    WHY THESE ROWS MAY NOT SAY "SYNTHETIC". risk_summary.csv, risk_checks.csv and
+    scenario_results.csv held no `source` of their own, so `save_csv` filled in the
+    run's default and three files that carry the pricing model's measured error --
+    `worst_stress_loss_per_unit_usd` is built from it -- told a reader every number
+    in them was fabricated. They are this risk model's own output over the pricing
+    component's published stress magnitudes, applied to the run's market prices.
+
+    The pricing half of the label is READ OFF the stress table the shocks actually
+    came from, not retyped here, so a different component or a stale artefact
+    cannot leave this sentence describing the wrong run.
+    """
+    stress = state.get("stress_scenarios")
+    if stress is not None and "source" in getattr(stress, "columns", []):
+        declared = sorted({str(value) for value in stress["source"].unique()})
+    else:
+        declared = []
+    market_input = "SYNTHETIC" if state["mode"] == "synthetic" else "DERIVED FROM REAL INPUTS"
+    basis = "; ".join(declared) if declared else "a stress table that declares no source"
+    return {"source": (f"RISK MODEL OUTPUT: netting, stress losses and limit checks computed "
+                       f"in this repository from {basis}, applied to {market_input} market "
+                       f"prices; not a market observation and not fabricated data"),
+            "market_input_source": market_input}
+
+
+def _stamp_provenance(assessment: dict, provenance: dict) -> dict:
+    """Write the risk rows' provenance onto the summary and both nested tables.
+    One place, so a limit check and the scenario behind it can never disagree.
+    """
+    assessment.update(provenance)
+    for nested in ("checks", "scenario_results"):
+        for row in assessment.get(nested, []):
+            row.update(provenance)
+    return assessment
+
+
 def invalid_assessment(signal: dict, decision_date: pd.Timestamp, reason: str) -> dict:
     """Return an explicit zero-size rejection when risk cannot be computed safely.
     A missing estimate stays unavailable instead of appearing to pass a dollar limit.
@@ -426,12 +464,15 @@ def assess_candidate(signal: dict | pd.Series, open_positions: list[dict], state
     Callers gate trading signals separately; a strong score cannot change risk budgets.
     """
     signal = dict(signal)
+    provenance = risk_row_provenance(state)
     error = validate_candidate(signal, state) or validate_scenarios(state, cost_multiplier)
     if error:
-        return invalid_assessment(signal, decision_date, error)
+        return _stamp_provenance(invalid_assessment(signal, decision_date, error), provenance)
     loss_per_unit_usd = standalone_loss_per_unit_usd(signal, state, cost_multiplier)
     if not np.isfinite(loss_per_unit_usd) or loss_per_unit_usd <= 0:
-        return invalid_assessment(signal, decision_date, "No positive finite scenario-loss estimate; sizing is blocked.")
+        return _stamp_provenance(invalid_assessment(
+            signal, decision_date,
+            "No positive finite scenario-loss estimate; sizing is blocked."), provenance)
     # Use the SAME contract universe and scenario variants for before/after comparisons.
     universe_book = net_book(open_positions + [candidate_position(signal, 1)], state)
     variants = scenario_variants(state, universe_book.index.tolist())
@@ -458,7 +499,7 @@ def assess_candidate(signal: dict | pd.Series, open_positions: list[dict], state
                     "risk_permitted_units": risk_permitted_units, "desk_target_units": target_units,
                     "added_stress_loss_usd": metrics["portfolio_stress_loss_usd"] - previous["portfolio_stress_loss_usd"],
                     "risk_reason": reason, "risk_context": "decision-time open book", "checks": checks})
-    return metrics
+    return _stamp_provenance(metrics, provenance)
 
 
 # ---- Step 5: Save provisional checks; the ledger later supplies the actual book ----

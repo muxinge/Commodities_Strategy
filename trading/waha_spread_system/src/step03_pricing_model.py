@@ -80,6 +80,14 @@ import pricing_bridge as bridge  # noqa: E402
 def _source_name(state: dict) -> str:
     """Return an honest label for the run's own market inputs.
     Synthetic inputs stay synthetic; they never become market observations.
+
+    THIS IS THE PROVENANCE OF THE PRICES, NOT OF THE FORECAST. It is written into
+    `market_input_source` on every row this module emits, and into `source` only on
+    a row whose own content really is the run's fabricated price -- the no-change
+    baseline forecast, which IS today's settlement carried forward. A row holding
+    the pricing model's published level gets the pricing run's label instead,
+    because a model's output computed in this repository is neither a market
+    observation nor fabricated data.
     """
     if state["mode"] == "synthetic":
         return "SYNTHETIC"
@@ -114,13 +122,19 @@ def pricing_coverage(state: dict) -> pd.DataFrame:
         except bridge.PricingCoverageError as error:
             covered = False
             match = str(error)
+        # Every substantive field on this row -- covered, period, kind, the fan's
+        # months, the nowcast span -- is the pricing component's own answer, so the
+        # row declares the pricing run. A refusal is still the model's answer. The
+        # contract side of the join is recorded separately and not lost.
         rows.append({"contract_id": str(contract_row["contract_id"]),
                      "delivery_month": delivery_month, "pricing_model": model,
                      "pricing_covered": covered, "pricing_period": period,
                      "pricing_kind": kind, "pricing_period_match": match,
                      "pricing_forward_fan_periods": ", ".join(forward),
                      "pricing_nowcast_span": (f"{nowcast[0]}..{nowcast[-1]}" if nowcast else ""),
-                     "source": _source_name(state)})
+                     "source": bridge.forecast_source_label(
+                         model, kind if covered else "month not priced"),
+                     "market_input_source": _source_name(state)})
     return pd.DataFrame(rows)
 
 
@@ -165,18 +179,30 @@ def _contract_forecast_rows(state: dict, contract_row: pd.Series,
         # so a decision before it is using information that did not exist yet. A
         # nowcast is worse still: it also knows its own month's realised balance.
         "forecast_issued_after_decision": bool(issued_at > decision_time),
-        "forecast_source": bridge.forecast_source_label(S.PRICING_FORECAST_MODEL, kind),
-        "source": _source_name(state),
+        # The provenance of the run's PRICES. Each row's own `source` and
+        # `forecast_source` are set per model below, because the two rows of a pair
+        # do not come from the same place.
+        "market_input_source": _source_name(state),
     }
+    pricing_label = bridge.forecast_source_label(S.PRICING_FORECAST_MODEL, kind)
+    baseline_label = _source_name(state)
     rows = []
-    for model_name, forecast_price_usd_per_mmbtu, reason in (
+    for model_name, forecast_price_usd_per_mmbtu, reason, row_source in (
         (S.BASELINE_MODEL_NAME, current_price_usd_per_mmbtu,
-         "Baseline: today's settlement carried unchanged to the target date"),
+         "Baseline: today's settlement carried unchanged to the target date",
+         baseline_label),
         (S.PRICING_MODEL_NAME, forecast_usd_per_mmbtu,
-         f"Selected: {S.PRICING_FORECAST_MODEL}'s published base-scenario basis for {period}"),
+         f"Selected: {S.PRICING_FORECAST_MODEL}'s published base-scenario basis for {period}",
+         pricing_label),
     ):
         row = common.copy()
         row["model_name"] = model_name
+        # PER ROW, BOTH WAYS. The baseline row's forecast IS this run's own
+        # settlement, so it keeps the market inputs' label and a reader who greps
+        # SYNTHETIC still finds it. The pricing row's forecast is a model's output
+        # computed in this repository and must not be called fabricated.
+        row["source"] = row_source
+        row["forecast_source"] = row_source
         row["forecast_price_usd_per_mmbtu"] = forecast_price_usd_per_mmbtu
         # Predicted change = the forecast level - today's settlement, USD/MMBtu.
         row["predicted_change_usd_per_mmbtu"] = forecast_price_usd_per_mmbtu - current_price_usd_per_mmbtu
