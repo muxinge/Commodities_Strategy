@@ -1,0 +1,7 @@
+pipeline,rate_schedule,receipt_zone,delivery_zone,effective_date,usage_usd_per_dth,usage_max_usd_per_dth,epc_usd_per_dth,fuel_retention_pct,demand_charge_usd_per_dth_day,source
+el_paso,IT-1,Permian Basin,Production Area,2025-01-01,0.0029,0.0795,0.0015,0.41000000000000003,,"EPNG FERC tariff Part II Sec. 1.9, Interruptible and PAL Rates (zonal daily usage), with Sec. 3 fuel and L&U"
+el_paso,IT-1,Permian Basin,Texas,2025-01-01,0.0077,0.2293,0.0015,2.49,,"EPNG FERC tariff Part II Sec. 1.9, Interruptible and PAL Rates (zonal daily usage), with Sec. 3 fuel and L&U"
+el_paso,IT-1,Permian Basin,New Mexico,2025-01-01,0.0079,0.2322,0.0015,2.49,,"EPNG FERC tariff Part II Sec. 1.9, Interruptible and PAL Rates (zonal daily usage), with Sec. 3 fuel and L&U"
+el_paso,IT-1,Permian Basin,Arizona,2025-01-01,0.0093,0.2962,0.0015,2.49,,"EPNG FERC tariff Part II Sec. 1.9, Interruptible and PAL Rates (zonal daily usage), with Sec. 3 fuel and L&U"
+el_paso,IT-1,Permian Basin,Nevada,2025-01-01,0.0094,0.3102,0.0015,2.49,,"EPNG FERC tariff Part II Sec. 1.9, Interruptible and PAL Rates (zonal daily usage), with Sec. 3 fuel and L&U"
+el_paso,IT-1,Permian Basin,California,2025-01-01,0.0096,0.3241,0.0015,2.49,,"EPNG FERC tariff Part II Sec. 1.9, Interruptible and PAL Rates (zonal daily usage), with Sec. 3 fuel and L&U"

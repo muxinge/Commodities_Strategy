@@ -1,0 +1,169 @@
+{
+  "component": "WahaNetback",
+  "quantity": "economic profit from disposal; the dual is the price",
+  "not_a_merit_order": "Permian associated gas arrives whether or not anyone wants it, so nothing here is a marginal cost of production. The routes are ranked by what the gas EARNS after the tariff to reach each destination, against what it costs to flare it or to stop producing the oil. A merit order cannot price below its cheapest generator's cost; a disposal problem prices below zero whenever every route is full.",
+  "months": [
+    "2026-12",
+    "2027-01",
+    "2027-02",
+    "2027-03",
+    "2027-04",
+    "2027-05"
+  ],
+  "base_price_usd_mmbtu": {
+    "2026-12": 1.902,
+    "2027-01": 2.433,
+    "2027-02": 2.108,
+    "2027-03": 1.442,
+    "2027-04": 1.4378,
+    "2027-05": 1.3286
+  },
+  "marginal_route": {
+    "2026-12": "residual",
+    "2027-01": "residual",
+    "2027-02": "residual",
+    "2027-03": "residual",
+    "2027-04": "desert_southwest",
+    "2027-05": "desert_southwest"
+  },
+  "residual_spread_usd_mmbtu": 0.5319684210526314,
+  "spread_source": "component_scenarios",
+  "spread_note": "The band is the spread of the components' own published scenarios, carried through the LP. There is NO distributional assumption here at all -- no fitted Beta, no bootstrap, no chosen shift. It is narrower than waha_price's for that reason: that model's width was a Beta over binding days plus two fixture constants of 0.80 and 0.35 Bcf/d.",
+  "implied_available_capacity": {
+    "what": "the Gulf Coast capacity BRACKET consistent with a printed price. A bracket and not a point: the dual is a step function of capacity, so a whole band of prices maps to one answer.",
+    "months": {
+      "2026-12": {
+        "month": "2026-12",
+        "route": "gulf_coast",
+        "nameplate_bcf_d": 9.57,
+        "bcf_d_lower": 6.470000000000001,
+        "bcf_d_upper": 6.57,
+        "dual_below": -0.201542912246866,
+        "dual_above": 1.902031578947369,
+        "price_bracket": [
+          -0.201542912246866,
+          1.902031578947369
+        ],
+        "insensitive": true,
+        "step_bcf_d": 0.1,
+        "observed_index": 1.902,
+        "must_leave_bcf_d": 22.209477221383747,
+        "must_leave_source": "published component scenarios",
+        "reached": true,
+        "is_an_input": false,
+        "why": "the Gulf Coast swing route publishes no maintenance notices, so this is the only available read on whether an outage explains a tight month. Reported, never consumed, and a bracket rather than a point because the dual is a step function of capacity."
+      },
+      "2027-01": {
+        "month": "2027-01",
+        "route": "gulf_coast",
+        "nameplate_bcf_d": 9.57,
+        "bcf_d_lower": 5.77,
+        "bcf_d_upper": 5.87,
+        "dual_below": -0.201542912246866,
+        "dual_above": 2.433031578947368,
+        "price_bracket": [
+          -0.201542912246866,
+          2.433031578947368
+        ],
+        "insensitive": true,
+        "step_bcf_d": 0.1,
+        "observed_index": 2.433,
+        "must_leave_bcf_d": 21.511718076142404,
+        "must_leave_source": "published component scenarios",
+        "reached": true,
+        "is_an_input": false,
+        "why": "the Gulf Coast swing route publishes no maintenance notices, so this is the only available read on whether an outage explains a tight month. Reported, never consumed, and a bracket rather than a point because the dual is a step function of capacity."
+      }
+    }
+  },
+  "band_diagnosis": {
+    "why_zero": "the nine scenarios are each solved separately and do carry different quantities, but the LP dual is constant inside a capacity step and the step they all land in is 12.285 Bcf/d wide. A ~2.1 Bcf/d scenario spread inside it produces no spread in the price.",
+    "no_intermediate_regime": "this model cannot produce a SMALL band. Either the scenarios stay inside the step and the band is exactly $0, or they cross and it is $1.5-$2.6 at once.",
+    "the_band_it_could_have_is_a_capacity_band": "the gaps below are 8%-23% of the Gulf Coast's 9.570 Bcf/d, against a measured EPNG derate of 0.458 Bcf/d (11.6% of that pipe). An unobserved Gulf Coast outage of the size routinely seen on the pipes that DO publish would cross the boundary. Adding that would mean a distribution over capacity, which is the component's first distributional assumption and is not made here.",
+    "months": {
+      "2026-12": {
+        "scenario_span_bcf_d": 2.2426,
+        "published_band_usd": 0.5876,
+        "highest_scenario_bcf_d": 23.8,
+        "next_boundary_bcf_d": 25.254,
+        "gap_to_boundary_bcf_d": 1.454,
+        "gap_as_share_of_gulf_coast": 0.1519,
+        "band_if_crossed_usd": 2.1036
+      },
+      "2027-01": {
+        "scenario_span_bcf_d": 2.0792,
+        "published_band_usd": 0.3044,
+        "highest_scenario_bcf_d": 23.0891,
+        "next_boundary_bcf_d": 25.254,
+        "gap_to_boundary_bcf_d": 2.1649,
+        "gap_as_share_of_gulf_coast": 0.2262,
+        "band_if_crossed_usd": 2.6346
+      },
+      "2027-02": {
+        "scenario_span_bcf_d": 2.0175,
+        "published_band_usd": 0.9683,
+        "highest_scenario_bcf_d": 23.7405,
+        "next_boundary_bcf_d": 25.254,
+        "gap_to_boundary_bcf_d": 1.5135,
+        "gap_as_share_of_gulf_coast": 0.1582,
+        "band_if_crossed_usd": 2.3096
+      },
+      "2027-03": {
+        "scenario_span_bcf_d": 2.0087,
+        "published_band_usd": 0.925,
+        "highest_scenario_bcf_d": 23.7823,
+        "next_boundary_bcf_d": 25.254,
+        "gap_to_boundary_bcf_d": 1.4717,
+        "gap_as_share_of_gulf_coast": 0.1538,
+        "band_if_crossed_usd": 1.6436
+      },
+      "2027-04": {
+        "scenario_span_bcf_d": 2.3533,
+        "published_band_usd": 0.9247,
+        "highest_scenario_bcf_d": 24.3057,
+        "next_boundary_bcf_d": 25.254,
+        "gap_to_boundary_bcf_d": 0.9483,
+        "gap_as_share_of_gulf_coast": 0.0991,
+        "band_if_crossed_usd": 1.6394
+      },
+      "2027-05": {
+        "scenario_span_bcf_d": 2.371,
+        "published_band_usd": 0.5647,
+        "highest_scenario_bcf_d": 24.5009,
+        "next_boundary_bcf_d": 25.254,
+        "gap_to_boundary_bcf_d": 0.7531,
+        "gap_as_share_of_gulf_coast": 0.0787,
+        "band_if_crossed_usd": 1.5302
+      }
+    }
+  },
+  "implied_capacity_is_an_input": false,
+  "limits": [
+    "THE BAND IS A CAPACITY BAND, NOT A QUANTITY BAND. At a KNOWN capacity the dual of this LP is a step function and all nine scenarios land in one step, so the envelope would be exactly $0 -- `capacity_draws=0` still reproduces that. The published band comes from drawing capacity from 49 observed EPNG outage magnitudes and taking the mean dual, which is why it is $2.7-$6.7 wide and falls monotonically as more gas has to leave. It is therefore a statement about what we do not know about the PIPES, and it rests on assuming the dark 9.570 Bcf/d of Gulf Coast behaves like the 3.946 Bcf/d that publishes. TO IMPROVE: the tail is dominated by a single un-graded shut-in rung at -$12.79, so any breach costs the same whatever its size; RRC lease-level GOR would grade it into a curve and is the next thing to build.",
+    "The superseded note: the dual of an LP over five fixed-capacity routes is a STEP function of how much gas has to leave, and inside a step it is exactly constant. The nine scenarios' quantities span 21.0 to 23.1 Bcf/d and all nine land inside the residual route's 12.285 Bcf/d step, so all nine publish the identical price: a fan of $0.0000 in every month. This is what a coarse disposal stack does rather than an arithmetic fault, and it cuts both ways -- it is why this model can produce the cliff that waha_price could not, and why it has no gradient with respect to quantity until a boundary is crossed. Giving it a band needs either finer routes or a distribution over capacity, and both are modelling decisions nobody has authorised.",
+    "Maintenance covers 4.9 of 25.254 Bcf/d, about 19% of takeaway. The 9.570 Bcf/d Gulf Coast swing route -- PHP, Matterhorn, Whistler, GCX -- publishes nothing: Whistler and Matterhorn post no notices and GCX and PHP post empty pages. The model will under-tighten in spring and the residual is reported rather than explained away.",
+    "The residual route is 12.285 Bcf/d, 49% of takeaway, and its netback is FITTED from months that did not bind rather than observed. Mexico settles against Waha itself so carries no independent information, and NAGF reports Other Intrastate's destination as ***Unspecified***.",
+    "The flare route's 0.3228 Bcf/d is the largest month ever reported to the RRC, a revealed lower bound and not a legal ceiling: Rule 32's real limit is granted per permit and is not published.",
+    "PowerBurn carries one scalar, observed_burn_scale, fitted on 2025 against EIA-923 and applied to every period. It is the only hard contamination in the inputs and pricing/balance_history.py names it.",
+    "R/C/I and field use always read the latest EIA vintage; there is no archive to replay, so a backtest origin sees today's revisions of the months before it.",
+    "runs/supply.csv publishes STEO MARKETED gas under the contract's `Supply` name, so this component applies DRY_FACTOR itself. A strict-xfail guard in pricing/tests/test_balance_history.py turns red the day that is corrected."
+  ],
+  "validated": false,
+  "validated_reason": "no gate has been measured yet, and no pass/fail criterion was pre-committed. compare.py reports the metric set beside waha_price's and the reader decides.",
+  "backtest_metrics": {
+    "n": 39,
+    "me": 0.7889429012885479,
+    "mae": 1.0914391430138988,
+    "medae": 0.9177382352941172,
+    "mse": 1.8806406251204468,
+    "rmse": 1.37136451212668,
+    "max_abs": 2.9256860975969325,
+    "correlation": 0.8773189393081026,
+    "sd_predicted": 2.177237725009115,
+    "sd_realised": 2.3568535472044965,
+    "r2": 0.652526546706153,
+    "flat_line_mae": 2.0943988735741375,
+    "direction": 0.5789473684210527,
+    "mae_expanding_mean": 2.203609902795468
+  }
+}

@@ -1,22 +1,65 @@
+# One ignore file for the whole project. Everything excluded here is either a local
+# environment, a cache of something we can rebuild, a generated run artefact, or a blank
+# template that contains no data.
+#
+# DATA IS COMMITTED. The old policy ("fetch at run time, no input data committed") meant a
+# teammate who cloned this repo could not run a single component. A bare `data/` rule matched
+# every data directory at every depth and hid 38 MB of hand-pulled Bloomberg workbooks that
+# exist nowhere else. If you are adding a rule below, check first that it cannot match data.
+
+# ---- Local environments ----
 .venv/
+venv/
+
+# ---- Python and editor noise ----
 __pycache__/
 *.pyc
-.DS_Store
 .pytest_cache/
 .ipynb_checkpoints/
+.vscode/
+.DS_Store
 
-# Run-time fetch caches (never committed; see the data handling policy in
-# docs/superpowers/specs/2026-11-13-component-modernisation-design.md)
-.cache/
+# ---- Secrets ----
+.env
+.env.*
+!.env.example
 
-# Generated component forecast output, assembled per run.
+# ---- Scratch ----
+*.tmp
+*.log
+.superpowers/
+
+# ---- Generated run output, rebuilt by running the component ----
 runs/
+generated/
+results/
+pricing/demand/power/output/
+pricing/net_exports/reference_capacity_balance/output/
+*/ampl/inputs/demo_*
+*/ampl/inputs/archived_*
+*/ampl/results/
+# Exception, force-added: pricing/waha_netback/runs/forecast/ is committed because
+# pricing/dashboard/build.py reads it to rebuild index.html, so without it a fresh clone
+# cannot regenerate the dashboard.
 
-# Bloomberg terminal pulls. Licensed data: a manual drop, never committed.
-# See pricing/net-storage/PULL.md for what belongs here.
-data/
+# ---- Archive extractions whose .zip is committed beside them ----
+pricing/demand/power/downloads/x860/
+pricing/demand/power/downloads/x923/
 
-# Scraped pipeline bulletin-board CSVs. Public, keyless and re-fetchable, so a
-# committed snapshot would only be a stale copy the staleness guard exists to
-# prevent. Re-fill it by running the net_exports tests without `-m "not network"`.
-data_cache/
+# ---- A 175 MB cache of scraped notice bodies, keyless and re-fetchable ----
+# Rebuild: run pricing/net_exports tests without -m "not network".
+pricing/net_exports/data_cache/maintenance/epng/
+
+# ---- Blank Bloomberg request templates: six rows, zero data rows ----
+# These are the unfilled _xll.BDH request pack handed to the terminal, not the results.
+# The filled pulls live in fbwam/ fbhsm/ fbktm/ fbsjm/ ngz/ bhscm/ bwahm+.../ and are
+# committed. Committing the templates would preserve nothing.
+pricing/waha_price/data/Bloomberg_full_pull_pack/
+!pricing/waha_price/data/Bloomberg_full_pull_pack/0_README.txt
+!pricing/waha_price/data/Bloomberg_full_pull_pack/0_Ticker_check.xlsx
+pricing/waha_price/data/Bloomberg_full_pull_pack.zip
+pricing/waha_price/data/Bloomberg_pull_SanJuan.zip
+pricing/waha_price/data/Re__waha_neighbour_prices.zip
+data/Waha_basis_BDH_files/
+data/Waha_basis_BDH_files.zip
+data/NG_BDH_files.zip
