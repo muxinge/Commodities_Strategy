@@ -247,19 +247,36 @@ def ensure_output_mode(mode: str) -> None:
 
 
 def save_csv(table: pd.DataFrame, path: Path, mode: str) -> None:
-    """Write a CSV with source on every row and a visible synthetic banner.
-    Empty outputs still contain the banner and header; no synthetic provenance is hidden.
+    """Write a CSV with a source on every row and an honest banner for the file.
+    A source the caller already set is NEVER overwritten; only blanks are filled.
+
+    WHY THIS CHANGED. This function used to do `work["source"] = "SYNTHETIC"`
+    unconditionally in synthetic mode. Four artefacts the pricing bridge produces
+    therefore carried a correct provenance in memory and a false one on disk, and
+    one of them, pricing_nowcast.csv, holds REAL Henry Hub settlement prices. A
+    teammate opening it read real market data labelled fabricated. Nothing our
+    model produced, and nothing real that it read, may be labelled SYNTHETIC.
+
+    The banner follows the same rule. It still warns that the run's market inputs
+    are practice data -- that warning must not be lost -- but it only claims the
+    WHOLE FILE is fabricated when every row actually says so.
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     work = table.copy()
-    if mode == "synthetic":
-        work["source"] = "SYNTHETIC"
-    elif "source" not in work:
-        work["source"] = "DERIVED_FROM_REAL_INPUTS"
+    default_source = "SYNTHETIC" if mode == "synthetic" else "DERIVED_FROM_REAL_INPUTS"
+    if "source" not in work.columns:
+        work["source"] = default_source
+    else:
+        # A blank or missing entry declares nothing, so it takes the run's default.
+        declared = work["source"].astype("object")
+        blank = declared.isna() | (declared.astype(str).str.strip() == "")
+        work["source"] = declared.mask(blank, default_source)
+    all_rows_synthetic = bool(len(work) == 0 or (work["source"].astype(str) == "SYNTHETIC").all())
     with path.open("w", encoding="utf-8-sig", newline="") as handle:
         if mode == "synthetic":
-            handle.write("# " + S.SYNTHETIC_BANNER + "\n")
+            banner = S.SYNTHETIC_BANNER if all_rows_synthetic else S.MIXED_PROVENANCE_BANNER
+            handle.write("# " + banner + "\n")
         work.to_csv(handle, index=False)
 
 

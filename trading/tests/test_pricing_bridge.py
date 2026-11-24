@@ -27,13 +27,15 @@ if str(PACKAGE_ROOT) not in sys.path:
 from pricing import contract  # noqa: E402
 
 import pricing_bridge  # noqa: E402
-from pricing_bridge import (PricingCoverageError, backtest_metrics,  # noqa: E402
-                            basis_level, forecast_source_label,
+from pricing_bridge import (PricingCoverageError, StaleBacktestError,  # noqa: E402
+                            backtest_metrics, basis_level, forecast_source_label,
                             load_pricing_forecast, load_pricing_nowcast,
                             measured_error_stats, nowcast_from_compare,
-                            nowcast_periods, pricing_periods, spread_forecast,
+                            nowcast_periods, pricing_periods,
+                            published_nowcast_history, spread_forecast,
                             stress_scenarios_from_measured_error,
-                            stress_scenarios_from_pricing)
+                            stress_scenarios_from_pricing,
+                            verify_published_nowcast)
 
 from src import step00_settings as S  # noqa: E402
 from src import step03_pricing_model as step03  # noqa: E402
@@ -237,15 +239,38 @@ def test_the_published_nowcast_history_matches_the_live_compare_function():
     """RULING 2 names compare.netback_history(). The bridge reads backtest.csv,
     which is that function's published output, because the live one refits a spread
     and re-solves an LP per month and is far too slow for a pipeline run. If the
-    two ever disagree, backtest.csv is stale and this test is the only thing that
-    would notice."""
-    months = ["2024-06", "2024-07", "2024-12", "2025-01"]
-    live = nowcast_from_compare(months, "waha_netback").set_index("month")
-    published = load_pricing_nowcast("waha_netback").set_index("delivery_month")
-    assert list(live.index) == months
-    for month in months:
-        assert published.at[month, "outright_usd_per_mmbtu"] == pytest.approx(
-            float(live.at[month, "predicted"]))
+    two ever disagree, backtest.csv is stale and this guard is the only thing that
+    would notice.
+
+    ROUND-2 FINDING 4: the guard used to check 4 of the 39 months and only the
+    `predicted` column, so a stale `realised` value, or a wrong prediction in any
+    of the 35 unchecked months, passed. It now compares EVERY month and BOTH
+    columns, and refuses a month set that does not match."""
+    report = verify_published_nowcast("waha_netback")
+    assert report["n_months_compared"] == report["n_months_published"]
+    assert report["n_months_published"] >= 39
+    assert report["columns_compared"] == ("predicted", "realised")
+    assert report["max_predicted_difference"] < 1e-6
+    assert report["max_realised_difference"] < 1e-6
+
+
+@pytest.mark.parametrize("column", ["predicted", "realised"])
+def test_the_guard_catches_a_stale_backtest_file(column):
+    """Perturb one value in a copy of the published artefact and the guard must
+    refuse it. Before the fix a changed `realised` was invisible."""
+    published = published_nowcast_history("waha_netback").copy()
+    published.loc[published.index[-1], column] += 0.5
+    with pytest.raises(StaleBacktestError) as refusal:
+        verify_published_nowcast("waha_netback", published=published)
+    assert column in str(refusal.value)
+
+
+def test_the_guard_catches_a_truncated_backtest_file():
+    """Comparing only the shared months would let a truncated file pass."""
+    published = published_nowcast_history("waha_netback").iloc[:-3].copy()
+    with pytest.raises(StaleBacktestError) as refusal:
+        verify_published_nowcast("waha_netback", published=published)
+    assert "month" in str(refusal.value).lower()
 
 
 def test_a_forward_month_cannot_be_spread_against_a_nowcast_month():
@@ -342,15 +367,74 @@ def test_the_stress_shocks_are_the_measured_error_not_a_chosen_number():
 
 def test_the_liquidation_cost_stress_survives_and_is_labelled_an_assumption():
     """The pricing model says nothing about liquidation cost, so losing the whole
-    dimension was a real loss. It is back, it is adverse, and its row says it is
+    dimension was a real loss. It is back, it is adverse, and its rows say they are
     an assumption rather than a measurement."""
     rows = stress_scenarios_from_measured_error("waha_netback").set_index("scenario_name")
-    row = rows.loc["difficult_liquidation"]
-    assert row["exit_cost_multiplier"] == 3.0
-    assert rows["exit_cost_multiplier"].max() == 3.0
-    assert "ASSUMPTION" in row["basis_for_numbers"]
-    # adverse, not just expensive: the price leg moves against a long spread too
-    assert row["near_month_shock_usd_per_mmbtu"] < 0 < row["far_month_shock_usd_per_mmbtu"]
+    stressed = rows[rows["exit_cost_multiplier"] > 1.0]
+    assert not stressed.empty
+    assert stressed["exit_cost_multiplier"].eq(3.0).all()
+    assert stressed["basis_for_numbers"].str.contains("ASSUMPTION").all()
+
+
+def _minimal_state(direction: int, stress: pd.DataFrame) -> tuple[dict, dict]:
+    """A two-contract book, so the loss formula can be exercised without a full run."""
+    contracts = pd.DataFrame([
+        {"contract_id": "NEAR", "product": S.TRADED_PRODUCT, "delivery_month": "2024-12",
+         "multiplier_mmbtu": S.CONTRACT_MULTIPLIER_MMBTU},
+        {"contract_id": "FAR", "product": S.TRADED_PRODUCT, "delivery_month": "2025-01",
+         "multiplier_mmbtu": S.CONTRACT_MULTIPLIER_MMBTU}])
+    state = {"contracts": contracts, "stress_scenarios": stress}
+    signal = {"near_contract_id": "NEAR", "far_contract_id": "FAR", "direction": direction,
+              "round_trip_cost_usd_per_mmbtu": S.ROUND_TRIP_COST_USD_PER_MMBTU}
+    return state, signal
+
+
+def _worst_loss_by_scenario(direction: int, stress: pd.DataFrame) -> pd.Series:
+    """Loss per spread unit under each stress row, using the production formula."""
+    from src import step01_helpers as H
+    losses = {}
+    for scenario in stress.to_dict("records"):
+        losses[scenario["scenario_name"]] = H.stress_loss_per_unit_usd(
+            direction, float(scenario["near_month_shock_usd_per_mmbtu"]),
+            float(scenario["far_month_shock_usd_per_mmbtu"]),
+            S.ROUND_TRIP_COST_USD_PER_MMBTU * float(scenario["exit_cost_multiplier"]),
+            float(S.CONTRACT_MULTIPLIER_MMBTU))
+    return pd.Series(losses)
+
+
+@pytest.mark.parametrize("direction", [-1, 1])
+def test_the_liquidation_stress_is_not_inert_for_either_direction(direction):
+    """ROUND-2 FINDING 2. The single liquidation row was a NARROWING move at 3.0x
+    and every candidate in the book is SHORT, so it scored a gain and the only
+    3.0x row in the set never produced a loss for any of the 46 candidates. The
+    letter of the ruling landed; the intent did not. No direction may now escape
+    the 3.0x dimension."""
+    stress = stress_scenarios_from_measured_error("waha_netback")
+    losses = _worst_loss_by_scenario(direction, stress)
+    stressed_names = stress.loc[stress["exit_cost_multiplier"] > 1.0, "scenario_name"]
+    assert losses.max() > 0
+    assert losses[stressed_names].max() > 0, "the 3.0x rows are inert for this direction"
+    # and the multiple must be doing work: the same price move at 1.0x loses less
+    at_one = _worst_loss_by_scenario(
+        direction, stress.assign(exit_cost_multiplier=1.0))
+    assert losses[stressed_names].max() > at_one[stressed_names].max()
+
+
+def test_the_liquidation_multiple_is_worth_what_the_cost_assumption_says():
+    """Derived, so nobody can claim the 3.0x binds sizing when it cannot. The extra
+    loss a 3.0x exit adds is exactly (3-1) x contract size x the assumed round-trip
+    cost, which is small beside a measured price shock of nearly 3 USD/MMBtu."""
+    import pricing_bridge as bridge_module
+    stress = stress_scenarios_from_measured_error("waha_netback")
+    parallel = stress.set_index("scenario_name").loc["parallel_weaker_max_error"]
+    assert parallel["near_month_shock_usd_per_mmbtu"] == parallel["far_month_shock_usd_per_mmbtu"]
+    # A parallel move cancels the price component of a spread, so the whole loss is cost.
+    losses = _worst_loss_by_scenario(-1, stress)
+    extra = (bridge_module.DIFFICULT_LIQUIDATION_EXIT_MULTIPLE - 1.0)
+    assert losses["parallel_weaker_max_error"] == pytest.approx(
+        S.CONTRACT_MULTIPLIER_MMBTU * S.ROUND_TRIP_COST_USD_PER_MMBTU
+        * bridge_module.DIFFICULT_LIQUIDATION_EXIT_MULTIPLE)
+    assert extra * S.CONTRACT_MULTIPLIER_MMBTU * S.ROUND_TRIP_COST_USD_PER_MMBTU < losses.max()
 
 
 def test_the_stress_set_keeps_the_schema_the_risk_model_validates():
@@ -452,6 +536,46 @@ def test_step04_no_longer_estimates_uncertainty_from_matured_errors():
     assert "_past_rmse" not in source
     assert "MIN_SPREAD_ERROR_OBSERVATIONS" not in source
     assert "spread_forecast" in source
+
+
+def test_step04s_docstring_describes_the_scale_the_code_actually_uses():
+    """ROUND-2 FINDING 3, the fifth instance of prose contradicting its code in
+    this task. The docstring claimed the scale is the nine-scenario envelope; the
+    code uses the measured adjacent-month spread error. The figure and the sample
+    size are named, and asserted against the pricing side here, so a typed number
+    cannot drift away from its source."""
+    text = step04.__doc__
+    stats = measured_error_stats("waha_netback")
+    assert f"{stats['spread_rmse_usd_per_mmbtu']:.4f}" in text
+    assert str(stats["n_adjacent_pairs"]) in text
+    assert "measured" in text.lower()
+    for envelope_claim in ("nine-scenario envelope", "nine published scenarios",
+                           "nine-scenario"):
+        assert envelope_claim not in text.lower(), envelope_claim
+
+
+def test_no_docstring_added_in_this_task_claims_the_envelope_is_the_scale():
+    """The sweep finding 3 asked for, as a test rather than a one-off grep.
+
+    The precise defect is a docstring saying the ENVELOPE is where the signal's
+    uncertainty denominator comes from, when the code reads the measured error. A
+    docstring may still describe the fan's own job, or name the forward-month case
+    where the envelope genuinely is the scale and is said to understate the error.
+    """
+    from src import step01_helpers as H
+    from src import step06_recommendations as step06
+    import pricing_bridge as bridge_module
+    scale_words = ("spread_rmse", "signal score", "signal's uncertainty", "denominator",
+                   "uncertainty scale")
+    allowed_qualifiers = ("forward", "understate", "not ", "reject", "would be")
+    for module in (step03, step04, step06, H, bridge_module):
+        text = module.__doc__ or ""
+        for sentence in text.replace("\n", " ").split("."):
+            lowered = sentence.lower()
+            if "envelope" not in lowered or not any(word in lowered for word in scale_words):
+                continue
+            assert any(word in lowered for word in allowed_qualifiers), \
+                f"{module.__name__} says the envelope is the scale: {sentence.strip()}"
 
 
 def test_every_column_steps_05_to_08_read_is_still_populated():

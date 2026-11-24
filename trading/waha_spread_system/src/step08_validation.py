@@ -212,13 +212,27 @@ def signal_bucket_rows(evaluation: pd.DataFrame) -> pd.DataFrame:
     usable["directional_change_usd_per_mmbtu"] = usable["direction"] * usable["realized_change_usd_per_mmbtu"]
     rows = []
     for (name, bucket), group in usable.groupby(["split", "score_bucket"], observed=True, sort=True):
+        # A correlation needs a sample that does not determine it mechanically. At
+        # n=2 it is ALWAYS +/-1: this table once reported 0.9999999999999999 on two
+        # signals, sitting beside a direction_hit_fraction of 0.0 -- it had both
+        # directions wrong and claimed a perfect correlation. Below the stated floor
+        # the statistic is unavailable, not a number.
         correlation = np.nan
-        if len(group) > 1 and group["projected_change_usd_per_mmbtu"].std() > 0 and group["realized_change_usd_per_mmbtu"].std() > 0:
+        note = ""
+        if len(group) < S.MIN_OBSERVATIONS_FOR_CORRELATION:
+            note = (f"correlation unavailable: {len(group)} signals is below the stated "
+                    f"floor of {S.MIN_OBSERVATIONS_FOR_CORRELATION}; a sample this small "
+                    "determines the statistic rather than measuring it. Every other "
+                    "figure on this row is a plain count or mean over the same signals.")
+        elif group["projected_change_usd_per_mmbtu"].std() > 0 and group["realized_change_usd_per_mmbtu"].std() > 0:
             correlation = group["projected_change_usd_per_mmbtu"].corr(group["realized_change_usd_per_mmbtu"])
+        else:
+            note = "correlation unavailable: one of the two series does not vary."
         rows.append({"split": name, "score_bucket": str(bucket), "n_signals": len(group),
             "mean_directional_change_usd_per_mmbtu": group["directional_change_usd_per_mmbtu"].mean(),
             "direction_hit_fraction": (group["directional_change_usd_per_mmbtu"] > 0).mean(),
             "forecast_realized_correlation": correlation,
+            "statistics_note": note,
             "spread_rmse_usd_per_mmbtu": root_mean_square(group["error_usd_per_mmbtu"])})
     return pd.DataFrame(rows)
 
@@ -400,6 +414,19 @@ def metric_summary_lines(metrics: dict) -> list[str]:
     """Convert a portfolio summary to clear text with its dollar and quantity units.
     Risk breaches refer to the held book, not correctly rejected trade proposals.
     """
+    if int(metrics.get("number_of_trades", 0) or 0) == 0:
+        # A block of zeros reads as a measured result. It is not one: no trade was
+        # ever placed in this window, so the P&L, the drawdown and the turnover below
+        # are all vacuously zero.
+        return [
+            f"Scope: {metrics['scope']}",
+            "  NOT EVALUATED: 0 trades were placed in this window, so every figure "
+            "below is vacuously zero and none of it measures the strategy.",
+            f"  Net P&L including marked open positions: USD {format_number(metrics['net_pnl_usd'])}",
+            f"  Maximum observed dollar drawdown: USD {format_number(metrics['max_drawdown_usd'])}",
+            f"  Trades: {metrics['number_of_trades']} ({metrics['closed_trades']} closed; {metrics['open_trades']} open)",
+            f"  Missing-mark days: {metrics['missing_mark_days']}",
+        ]
     return [
         f"Scope: {metrics['scope']}",
         f"  Net P&L including marked open positions: USD {format_number(metrics['net_pnl_usd'])}",
@@ -413,6 +440,102 @@ def metric_summary_lines(metrics: dict) -> list[str]:
     ]
 
 
+def split_row_count(split_name_value: str, pricing: pd.DataFrame) -> int:
+    """Return how many forecasts a split actually evaluated, zero if it evaluated none.
+    A split missing from the comparison table evaluated nothing; that is not a zero result.
+    """
+    if pricing.empty or "split" not in pricing.columns:
+        return 0
+    rows = pricing.loc[pricing["split"] == split_name_value, "n_forecasts"]
+    return int(rows.max()) if len(rows) else 0
+
+
+def split_coverage_lines(splits: dict, pricing: pd.DataFrame) -> list[str]:
+    """State every split's evaluated row count, and name the empty ones as empty.
+
+    WHY THIS EXISTS. The test split evaluates zero rows, and nothing said so. A
+    reader could not distinguish "test passed" from "test never ran". The cause is
+    structural and is NOT fixed here: `chronological_splits` cuts on distinct daily
+    PRICE DATES, while a forecast row only becomes evaluable once its DELIVERY MONTH
+    has matured. The two clocks are offset by the forecast horizon, so the last slice
+    of price dates contains only contracts that have not settled. Recutting the
+    windows changes every number in the evaluation and is a separate plan item.
+    """
+    lines = ["", "Split coverage of the pricing-forecast evaluation "
+                 "(a window with no matured contracts evaluates NOTHING, which is "
+                 "not the same as a zero result):"]
+    for name in splits:
+        count = split_row_count(name, pricing)
+        if count == 0:
+            lines.append(f"  {name}: NOT EVALUATED - 0 forecasts, because 0 matured "
+                         "observations fall in this window. No statistic below "
+                         "describes this split.")
+        else:
+            lines.append(f"  {name}: n={count} forecasts evaluated")
+    lines.append("  Cause of an empty window: splits are cut on daily price dates, but a "
+                 "forecast matures only when its delivery month settles; the two clocks "
+                 "are offset by the forecast horizon.")
+    return lines
+
+
+def threshold_lines(threshold: float, splits: dict, pricing: pd.DataFrame,
+                    tuning: pd.DataFrame | None = None) -> list[str]:
+    """State the selected threshold together with what, if anything, tested it.
+    A threshold printed beside an unevaluated test split reads as a result it is not.
+    """
+    test_rows = split_row_count("test", pricing)
+    lines = [""]
+    if test_rows == 0:
+        lines.append(f"Validation-selected threshold: {threshold:g}. It was frozen before "
+                     "the test window and then NEVER TESTED: the test split evaluated "
+                     "0 forecasts. Read this as an untested setting, not as a result.")
+    else:
+        lines.append(f"Validation-selected threshold: {threshold:g}, frozen before the test "
+                     f"window, which evaluated n={test_rows} forecasts.")
+    if tuning is not None and not tuning.empty and "number_of_trades" in tuning.columns:
+        traded = pd.to_numeric(tuning["number_of_trades"], errors="coerce").fillna(0)
+        if float(traded.max()) == 0.0:
+            lines.append(f"  The selection itself rests on NO EVIDENCE: every threshold in "
+                         f"the predeclared grid produced 0 trades over the validation "
+                         f"window, so the figure above is the declared default surviving a "
+                         f"tie among {len(tuning)} empty results, not a choice made on "
+                         "measured P&L.")
+        else:
+            lines.append(f"  Selection evidence: the grid produced up to "
+                         f"{int(traded.max())} trades over the validation window.")
+    lines.extend([
+        f"Active human-ledger settings threshold remains {S.SIGNAL_SCORE_THRESHOLD:g}; "
+        "validation never rewrites it.",
+        "Validation tuning excludes signals whose target falls after the validation cutoff.",
+        "Expanding model fits may use newly matured observations, including during test; "
+        "policy tuning may not."])
+    return lines
+
+
+def model_versus_baseline_lines(pricing: pd.DataFrame) -> list[str]:
+    """Name the better model in each split SEPARATELY, from the numbers.
+    One sentence spanning the splits would be false: the two splits disagree.
+    """
+    lines = ["", "Pricing model against the no-change baseline, stated per split because "
+                 "the splits DISAGREE and no sentence covers both:"]
+    if pricing.empty or "split" not in pricing.columns:
+        lines.append("  No split evaluated any forecast; there is nothing to compare.")
+        return lines
+    for name in sorted(pricing["split"].unique()):
+        rows = pricing.loc[pricing["split"] == name].set_index("model_name")
+        if not {S.PRICING_MODEL_NAME, S.BASELINE_MODEL_NAME}.issubset(rows.index):
+            lines.append(f"  {name}: only one model was evaluable; no comparison is made.")
+            continue
+        model_rmse = float(rows.at[S.PRICING_MODEL_NAME, "rmse_usd_per_mmbtu"])
+        baseline_rmse = float(rows.at[S.BASELINE_MODEL_NAME, "rmse_usd_per_mmbtu"])
+        count = int(rows["n_forecasts"].max())
+        better = S.PRICING_MODEL_NAME if model_rmse < baseline_rmse else S.BASELINE_MODEL_NAME
+        lines.append(f"  {name} (n={count}): lower RMSE is {better}. "
+                     f"{S.PRICING_MODEL_NAME} {format_number(model_rmse, 4)} vs "
+                     f"{S.BASELINE_MODEL_NAME} {format_number(baseline_rmse, 4)} USD/MMBtu.")
+    return lines
+
+
 def summary_text(state: dict, splits: dict, threshold: float,
                   pricing: pd.DataFrame, human_metrics: dict,
                   sensitivity: pd.DataFrame) -> str:
@@ -422,27 +545,47 @@ def summary_text(state: dict, splits: dict, threshold: float,
     lines = ["WAHA BASIS CALENDAR SPREAD VALIDATION", "", "Chronological windows:"]
     for name, (first_date, last_date) in splits.items():
         lines.append(f"  {name}: {first_date.date()} through {last_date.date()}")
-    lines.extend(["", f"Validation-selected threshold: {threshold:g} (frozen before test).",
-        f"Active human-ledger settings threshold remains {S.SIGNAL_SCORE_THRESHOLD:g}; validation never rewrites it.",
-        "Validation tuning excludes signals whose target falls after the validation cutoff.",
-        "Expanding model fits may use newly matured observations, including during test; policy tuning may not.",
-        "", "Pricing comparisons use identical valid fitted-model/baseline observations:"])
+    lines.extend(split_coverage_lines(splits, pricing))
+    lines.extend(threshold_lines(threshold, splits, pricing, state.get("_threshold_tuning")))
+    lines.extend(["", "Pricing comparisons use identical valid fitted-model/baseline observations:"])
     for row in pricing.to_dict("records"):
         lines.append(f"  {row['split']} / {row['model_name']}: n={row['n_forecasts']}, RMSE={format_number(row['rmse_usd_per_mmbtu'], 5)} USD/MMBtu")
-    lines.extend(["", "Trading buckets are in signal_buckets.csv. Scaled scores are not win probabilities.", ""])
+    lines.extend(model_versus_baseline_lines(pricing))
+    lines.extend(["", "Trading buckets are in signal_buckets.csv. Scaled scores are not win "
+                  "probabilities, and a bucket below the stated sample floor reports its "
+                  "correlation as unavailable rather than as a number.", ""])
     lines.extend(metric_summary_lines(human_metrics))
     for row in sensitivity.to_dict("records"):
         lines.extend(["", f"Predeclared cost multiplier: {row['cost_multiplier']:g}x"])
         lines.extend(metric_summary_lines(row))
-    lines.extend(limitation_lines(state))
+    lines.extend(limitation_lines(state, pricing))
     return "\n".join(lines) + "\n"
 
 
-def limitation_lines(state: dict) -> list[str]:
+def out_of_sample_lines(pricing: pd.DataFrame) -> list[str]:
+    """State plainly how much out-of-sample evidence there is, which is almost none.
+    The training split is in sample; a nine-row window is not a validation.
+    """
+    training = split_row_count("training", pricing)
+    validation = split_row_count("validation", pricing)
+    test = split_row_count("test", pricing)
+    out_of_sample = validation + test
+    return [f"- THE SYSTEMATIC MODEL HAS NEVER BEEN EVALUATED OUT OF SAMPLE. The only "
+            f"non-trivial sample is the {training} IN-SAMPLE training forecasts. The "
+            f"validation window evaluated {validation} and the test window {test}, "
+            f"{out_of_sample} out-of-sample forecasts in total. Neither a win nor a loss "
+            "on a sample that size is evidence of anything, and no claim here should be "
+            "read as one."]
+
+
+def limitation_lines(state: dict, pricing: pd.DataFrame | None = None) -> list[str]:
     """State practical limits that materially change interpretation of results.
     Synthetic profitability cannot establish a market edge or tradable liquidity.
     """
-    lines = ["", "Interpretation and safeguards:",
+    lines = ["", "Interpretation and safeguards:"]
+    if pricing is not None:
+        lines.extend(out_of_sample_lines(pricing))
+    lines += [
         "- Synthetic results test program plumbing only; they provide no evidence of real Waha profitability.",
         "- The explicit practice calendar uses weekdays, not a verified historical exchange-holiday calendar.",
         "- Same-month forecast errors and 20-session outcomes overlap; row counts are not independent seasons.",
@@ -455,8 +598,14 @@ def limitation_lines(state: dict) -> list[str]:
         "- No 99% VaR is estimated here. Scenario budgets are the main risk limits.",
         "- Test outcomes must not be used to revise the threshold and then relabel the same dates as untouched test."]
     if state["mode"] == "real":
-        lines[2] = "- Real-data research depends on correct contract mapping, prices, data vintages, and an independently verified session calendar."
-        lines[3] = "- Exchange sessions were supplied locally; verify them against the applicable exchange calendar."
+        # Matched on content, not on position: a line prepended above this point used
+        # to shift the two indexes and rewrite the wrong caveats.
+        replacements = {
+            "- Synthetic results test program plumbing only; they provide no evidence of real Waha profitability.":
+                "- Real-data research depends on correct contract mapping, prices, data vintages, and an independently verified session calendar.",
+            "- The explicit practice calendar uses weekdays, not a verified historical exchange-holiday calendar.":
+                "- Exchange sessions were supplied locally; verify them against the applicable exchange calendar."}
+        lines = [replacements.get(line, line) for line in lines]
     return lines
 
 
@@ -486,6 +635,9 @@ def main(state: dict | None = None) -> dict:
     comparison = pricing_comparison(pricing_rows)
     trading_rows = trading_evaluation_rows(state, splits)
     threshold, tuning = choose_validation_threshold(state, splits)
+    # The summary reads the tuning table so it can say whether the selection rested on
+    # any trades at all; a tie among empty results is not a choice made on evidence.
+    state["_threshold_tuning"] = tuning
     sensitivity, test_ledger = test_cost_sensitivity(state, splits, threshold)
     human_ledger = state.get("human_ledger", state)
     human_metrics = portfolio_metrics(human_ledger, state, "human decision ledger (whole supplied history)")

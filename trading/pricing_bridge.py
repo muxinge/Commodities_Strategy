@@ -2,9 +2,9 @@
 =====================================================================
 pricing_bridge.py
 PLAN SECTION: Risk / pricing integration, Task 2
-WHAT THIS DOES: Reads the pricing components' published nine-scenario Waha
-               forecast and hands the trading system a spread forecast, an
-               uncertainty envelope and a stress-scenario table.
+WHAT THIS DOES: Reads the pricing components' published Waha prices and hands
+               the trading system a spread forecast, an uncertainty scale, and a
+               stress-scenario table built from the model's measured error.
 READS:  pricing/waha_netback/runs/forecast/waha_netback.csv   (the forward fan)
         pricing/waha_netback/runs/forecast/backtest.csv       (the nowcast history)
         pricing/waha_netback/runs/forecast/metrics.json       (its own backtest error)
@@ -115,6 +115,10 @@ from pricing import contract  # noqa: E402  (the pricing side is the authority o
 
 class PricingCoverageError(LookupError):
     """Raised when the pricing components publish no forecast for a delivery month."""
+
+
+class StaleBacktestError(ValueError):
+    """Raised when a published pricing artefact disagrees with the live component."""
 
 
 # ---- Step 1: Name the live components; refuse anything else ----
@@ -246,10 +250,13 @@ def load_pricing_forecast(model: str = "waha_netback") -> pd.DataFrame:
         spec["outright_component"]: "outright_usd_per_mmbtu"})
     issued_at = sorted(monthly["issued_at"].astype(str).unique())
     vintage = sorted(monthly["source_vintage"].astype(str).unique())
+    # The frame declares its OWN provenance, so whatever writes it cannot stamp the
+    # run's default over it. These rows are a model's output, not fabricated data.
     frame = wide.assign(issued_at=",".join(issued_at), source_vintage=",".join(vintage),
-                        model=model)
+                        model=model, source=forecast_source_label(model, FORWARD_FAN))
     frame = frame[["delivery_month", "scenario", "basis_usd_per_mmbtu",
-                   "outright_usd_per_mmbtu", "issued_at", "source_vintage", "model"]]
+                   "outright_usd_per_mmbtu", "issued_at", "source_vintage", "model",
+                   "source"]]
     frame = frame.sort_values(["delivery_month", "scenario"]).reset_index(drop=True)
     published = set(frame["scenario"])
     if published != set(contract.SCENARIOS):
@@ -358,7 +365,10 @@ def load_pricing_nowcast(model: str = "waha_netback") -> pd.DataFrame:
         basis_usd_per_mmbtu=frame["predicted"].astype(float) - hub_values,
         realised_outright_usd_per_mmbtu=frame["realised"].astype(float),
         realised_basis_usd_per_mmbtu=frame["realised"].astype(float) - hub_values,
-        issued_at=issued_at, source_vintage=vintage, model=model, kind="nowcast")
+        issued_at=issued_at, source_vintage=vintage, model=model, kind=NOWCAST,
+        # Declares its own provenance: the outright is a real model's nowcast and the
+        # Henry Hub column holds REAL settlement prices. Neither is synthetic.
+        source=forecast_source_label(model, NOWCAST))
     nowcast = nowcast.drop(columns=["month", "predicted", "realised"])
     nowcast = nowcast.dropna(subset=["henry_hub_usd_per_mmbtu"])
     if nowcast.empty:
@@ -379,6 +389,83 @@ def nowcast_from_compare(months, model: str = "waha_netback") -> pd.DataFrame:
         raise PricingCoverageError(f"{model} publishes no comparison module.")
     compare = _load_pricing_module(spec["compare_module"], "bridge_pricing_compare")
     return compare.netback_history([str(month) for month in months])
+
+
+def published_nowcast_history(model: str = "waha_netback") -> pd.DataFrame:
+    """Return the published nowcast history exactly as the artefact holds it.
+    Columns month, predicted, realised; the raw thing the guard below checks.
+    """
+    return _read_backtest_csv(model)
+
+
+def live_nowcast_history(model: str = "waha_netback") -> pd.DataFrame:
+    """Recompute the whole nowcast history from the LIVE pricing component.
+    Every scoreable month, predicted AND realised, so a stale artefact cannot hide.
+    """
+    key = ("live_nowcast", model)
+    if key in _CACHE:
+        return _CACHE[key]
+    spec = _model_spec(model)
+    if not spec["compare_module"]:
+        raise PricingCoverageError(f"{model} publishes no comparison module.")
+    compare = _load_pricing_module(spec["compare_module"], "bridge_pricing_compare")
+    months = compare.scoreable_months()
+    scored = compare.netback_history(months)
+    # The realised side is the component's own headline target, read the same way it
+    # reads it. Checking only `predicted` let a wrong `realised` value through.
+    realised = compare.targets(list(scored["month"]))[compare.targets(
+        list(scored["month"])).attrs["headline"]]
+    frame = pd.DataFrame({
+        "month": [str(month) for month in scored["month"]],
+        "predicted": scored["predicted"].astype(float).to_numpy(),
+        "realised": pd.Series(realised).to_numpy(dtype=float)})
+    _CACHE[key] = frame
+    return frame
+
+
+def verify_published_nowcast(model: str = "waha_netback",
+                             published: pd.DataFrame | None = None,
+                             tolerance: float = 1e-6) -> dict:
+    """Check the published nowcast history against the live component, or refuse.
+
+    The bridge reads `backtest.csv` because recomputing costs a residual-spread refit
+    and an LP solve per month. That is only safe if the artefact is known to match,
+    so this compares EVERY month the component can score and BOTH columns, and
+    refuses a month set that does not match rather than silently checking an overlap.
+    A truncated file, a stale `realised` value, or a changed prediction in any month
+    all fail here.
+    """
+    live = live_nowcast_history(model).set_index("month").sort_index()
+    if published is None:
+        published = published_nowcast_history(model)
+    candidate = published.copy()
+    candidate["month"] = candidate["month"].astype(str)
+    candidate = candidate.set_index("month").sort_index()
+    missing = sorted(set(live.index) - set(candidate.index))
+    extra = sorted(set(candidate.index) - set(live.index))
+    if missing or extra:
+        raise StaleBacktestError(
+            f"{model}'s published nowcast history does not cover the same months as "
+            f"the live component. Missing: {missing}. Unexpected: {extra}. Re-run the "
+            "component to refresh its backtest artefact.")
+    columns = ("predicted", "realised")
+    differences = {}
+    for column in columns:
+        if column not in candidate.columns:
+            raise StaleBacktestError(f"The published history has no {column!r} column.")
+        difference = (candidate[column].astype(float) - live[column].astype(float)).abs()
+        differences[column] = float(difference.max())
+        if differences[column] > tolerance:
+            worst = difference.idxmax()
+            raise StaleBacktestError(
+                f"{model}'s published {column!r} disagrees with the live component by "
+                f"{differences[column]:.6g} at {worst} (tolerance {tolerance:g}). The "
+                "backtest artefact is stale; re-run the component.")
+    return {"model": model, "columns_compared": columns,
+            "n_months_published": int(len(candidate)),
+            "n_months_compared": int(len(live)),
+            "max_predicted_difference": differences["predicted"],
+            "max_realised_difference": differences["realised"]}
 
 
 def measured_error_stats(model: str = "waha_netback") -> dict:
@@ -412,6 +499,8 @@ def measured_error_stats(model: str = "waha_netback") -> dict:
         "spread_max_abs_usd_per_mmbtu": float(differences.abs().max()),
         "first_month": str(errors.index[0]), "last_month": str(errors.index[-1]),
         "evidence": f"pricing/{_model_spec(model)['backtest_csv']}",
+        # Measured from the component's published history, so it declares itself.
+        "source": forecast_source_label(model, "measured out-of-sample error"),
     }
     _CACHE[key] = stats
     return stats
@@ -696,11 +785,21 @@ def stress_scenarios_from_measured_error(model: str = "waha_netback") -> pd.Data
          f"far leg down 1 RMSE {level_rmse:.4f}, near leg unchanged; {level_note}"),
         ("far_month_stronger_1rmse", 0.0, +level_rmse, 1.0,
          f"far leg up 1 RMSE {level_rmse:.4f}, near leg unchanged; {level_note}"),
-        ("parallel_weaker_max_error", -level_max, -level_max, 1.0,
-         f"both legs down 1 max error {level_max:.4f} together; price cancels on a "
-         f"spread and the liquidation cost does not; {level_note}"),
-        ("parallel_stronger_max_error", +level_max, +level_max, 1.0,
-         f"both legs up 1 max error {level_max:.4f} together; {level_note}"),
+        # The parallel rows carry the liquidation multiple because they are the pure
+        # cost case: a parallel move cancels the price component of a spread exactly,
+        # so what is left is the exit, and the exit is the thing being stressed.
+        ("parallel_weaker_max_error", -level_max, -level_max,
+         DIFFICULT_LIQUIDATION_EXIT_MULTIPLE,
+         f"both legs down 1 max error {level_max:.4f} together, exited at "
+         f"{DIFFICULT_LIQUIDATION_EXIT_MULTIPLE:g}x the assumed round-trip cost; price "
+         f"cancels on a spread so the whole loss is the exit. Price move from "
+         f"{level_note}. The multiple is an ASSUMPTION, not measured: the pricing "
+         f"components publish nothing about liquidation cost"),
+        ("parallel_stronger_max_error", +level_max, +level_max,
+         DIFFICULT_LIQUIDATION_EXIT_MULTIPLE,
+         f"both legs up 1 max error {level_max:.4f} together, exited at "
+         f"{DIFFICULT_LIQUIDATION_EXIT_MULTIPLE:g}x the assumed round-trip cost; "
+         f"price move from {level_note}. The multiple is an ASSUMPTION, not measured"),
         ("spread_widens_1rmse", +spread_rmse_half, -spread_rmse_half, 1.0,
          f"legs opposite, near minus far up 1 spread RMSE "
          f"{stats['spread_rmse_usd_per_mmbtu']:.4f}; {spread_note}"),
@@ -713,11 +812,25 @@ def stress_scenarios_from_measured_error(model: str = "waha_netback") -> pd.Data
         ("spread_narrows_max_error", -spread_max_half, +spread_max_half, 1.0,
          f"legs opposite, near minus far down the worst observed spread error "
          f"{stats['spread_max_abs_usd_per_mmbtu']:.4f}; {spread_note}"),
-        ("difficult_liquidation", -spread_rmse_half, +spread_rmse_half,
+        # MIRRORED, both ways. A single narrowing row was INERT: every candidate in
+        # this book is short the spread, a narrowing move is a gain on a short, so
+        # the only 3.0x row in the set never produced a loss for any of the 46
+        # candidates and the stress it was restored to impose did nothing. A stress
+        # set may not let a direction escape a dimension.
+        ("difficult_liquidation_narrowing", -spread_rmse_half, +spread_rmse_half,
          DIFFICULT_LIQUIDATION_EXIT_MULTIPLE,
-         f"an adverse 1-spread-RMSE move exited at {DIFFICULT_LIQUIDATION_EXIT_MULTIPLE:g}x "
-         f"the assumed round-trip cost. ASSUMPTION, not measured: the pricing "
-         f"components publish nothing about liquidation cost. Price move from {spread_note}"),
+         f"near minus far DOWN 1 spread RMSE {stats['spread_rmse_usd_per_mmbtu']:.4f}, "
+         f"exited at {DIFFICULT_LIQUIDATION_EXIT_MULTIPLE:g}x the assumed round-trip "
+         f"cost; this is the adverse case for a LONG spread. The multiple is an "
+         f"ASSUMPTION, not measured: the pricing components publish nothing about "
+         f"liquidation cost. Price move from {spread_note}"),
+        ("difficult_liquidation_widening", +spread_rmse_half, -spread_rmse_half,
+         DIFFICULT_LIQUIDATION_EXIT_MULTIPLE,
+         f"near minus far UP 1 spread RMSE {stats['spread_rmse_usd_per_mmbtu']:.4f}, "
+         f"exited at {DIFFICULT_LIQUIDATION_EXIT_MULTIPLE:g}x the assumed round-trip "
+         f"cost; this is the adverse case for a SHORT spread, which is what every "
+         f"candidate in this book is. The multiple is an ASSUMPTION, not measured. "
+         f"Price move from {spread_note}"),
     ]
     label = forecast_source_label(model)
     rows = []
@@ -736,4 +849,13 @@ def stress_scenarios_from_measured_error(model: str = "waha_netback") -> pd.Data
         raise ValueError("The stress set is one-sided; a spread must be stressed both ways.")
     if frame["exit_cost_multiplier"].max() <= 1.0:
         raise ValueError("The stress set lost its liquidation-cost dimension.")
+    # No direction may escape the liquidation dimension. A single narrowing row at
+    # 3.0x was inert for a short book, which is the whole book.
+    stressed = frame.loc[frame["exit_cost_multiplier"] > 1.0]
+    stressed_spread = (stressed["near_month_shock_usd_per_mmbtu"]
+                       - stressed["far_month_shock_usd_per_mmbtu"])
+    if stressed_spread.max() <= 0 or stressed_spread.min() >= 0:
+        raise ValueError(
+            "The liquidation-cost rows are one-sided, so they are inert for one "
+            "trade direction. Mirror them.")
     return frame

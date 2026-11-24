@@ -20,6 +20,15 @@ DATA_MODE = "synthetic"
 MODEL_VERSION = "v1.0-educational"
 TRADED_PRODUCT = "WAH"
 SYNTHETIC_BANNER = "*** SYNTHETIC PRACTICE DATA – NOT REAL MARKET PRICES ***"
+# For a file whose rows are NOT all fabricated. The pricing bridge's artefacts carry
+# a real model's output, and pricing_nowcast.csv carries real Henry Hub settlement
+# prices, so stamping them with the banner above told a reader that real data was
+# invented. The practice-run warning still has to be visible, so it is kept and the
+# per-row `source` column is named as the authority.
+MIXED_PROVENANCE_BANNER = (
+    "*** SYNTHETIC PRACTICE RUN – the market prices driving it are NOT real. "
+    "Rows in THIS file are not all synthetic: each row's `source` column states "
+    "its own provenance and is the authority. ***")
 
 # ---- Step 2: Define the forecast and the allowed pairs ----
 # Published WAH/FQW contract size, MMBtu/contract; not an optimized policy.
@@ -145,6 +154,12 @@ COVARIANCE_LOOKBACK_DAYS = 60
 MIN_COVARIANCE_OBSERVATIONS = 20
 # GOVERNANCE CHOICE: Warn below this count for a 99% historical VaR; not a guarantee above it.
 MIN_OBSERVATIONS_FOR_99_VAR = 500
+# GOVERNANCE CHOICE: Fewest signals a reported correlation may be computed on; not
+# optimized. The reason it exists is arithmetic rather than statistical: at n=2 a
+# correlation is ALWAYS +/-1, so the validation bucket once printed
+# forecast_realized_correlation = 0.9999999999999999 on two signals whose directions
+# were both wrong. Below this floor the statistic is reported as unavailable.
+MIN_OBSERVATIONS_FOR_CORRELATION = 10
 
 # ---- Step 6: Reproducible fictional data, never market estimates ----
 SYNTHETIC_SEED = 42
