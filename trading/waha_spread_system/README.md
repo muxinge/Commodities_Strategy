@@ -110,7 +110,7 @@ AMPL, and no optional extras.
 
 The one external dependency is the pricing component's published run. The bridge
 reads `pricing/waha_netback/runs/forecast/waha_netback.csv`, `backtest.csv` and
-`metrics.json`, plus `pricing/market_data/ngz` for the Henry Hub settles that
+`metrics.json`, plus repo-root `data/ngz` for the Henry Hub settles that
 turn a nowcast outright into the basis the WAH contract settles on. All of those
 are committed, so a fresh clone runs. They are read by path; this system never
 imports a pricing component as a package.

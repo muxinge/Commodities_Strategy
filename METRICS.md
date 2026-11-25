@@ -399,7 +399,7 @@ design, so a fabricated price can never be marked against a real trade.
 | path | caption it needs |
 |---|---|
 | `pricing/waha_netback/runs/forecast/netback.png` | **Must be captioned.** It shows the model tracking $6–8 through 2022 and, in the component README's own words, *"it looks like skill. It is not"* — Henry Hub was $6–9 in 2022, so Houston Ship Channel was, so the model prints HSC minus a fitted constant. The model carries no view on the level; the level is an input it copies |
-| `pricing/dashboard/index.html` | Self-contained, no server, no network — open by double-click. Its typed Waha figures (MAE 1.091, corr 0.877, R² 0.653, persistence 0.830) all reproduce. **Its band-coverage block does not** — see §6 |
+| `dashboard/index.html` | Self-contained, no server, no network — open by double-click. Its typed Waha figures (MAE 1.091, corr 0.877, R² 0.653, persistence 0.830) all reproduce. **Its band-coverage block does not** — see §6 |
 | `pricing/demand/res&comm+industrial/model/output/permian_backtest.html` | The per-horizon scorecard of §3.1, rendered. The best single slide in the repo. Carries the naive-column caveat in §3.1 |
 | `pricing/demand/res&comm+industrial/model/output/permian_report.html` | The model's own regression report |
 | `pricing/demand/res&comm+industrial/model/output/permian_backtest.xlsx` | The workbook behind both: sheets `Headline_holdout`, `By_horizon`, `By_season`, `Holdout_by_origin`, `Data_staleness`, `Stale_NM_stress`, `Assumption_sensitivity`, `Raw_backtest`. Note `Raw_backtest` is rounded to 5 dp on export, so recomputing from it agrees with the summary sheets to about 0.2 pp |
@@ -581,20 +581,33 @@ directory, because both import the shared contract as a bare
 There is no root `pytest` run — collection fails on duplicate test-module
 basenames. Suites run one component at a time. Verified this session:
 
+**All ten suites were re-run after the 2026-11-24 data-and-dashboard
+restructure**, which moved `pricing/market_data/` into repo-root `data/` and
+`pricing/dashboard/` to `dashboard/`. No count is repeated from an earlier
+session.
+
 | suite | result |
 |---|---|
-| `.venv/bin/python -m pytest pricing/tests -q` | **68 passed** (48 s) |
-| `.venv/bin/python -m pytest pricing/demand/power/tests -q` | **103 passed** (118 s) |
+| `.venv/bin/python -m pytest pricing/tests -q` | **68 passed** (55 s) |
+| `.venv/bin/python -m pytest pricing/supply/tests -q` | **25 passed** (76 s) |
+| `.venv/bin/python -m pytest "pricing/demand/res&comm+industrial/tests" -q` | **4 passed** (12 s) |
+| `cd "pricing/demand/res&comm+industrial/model" && PYTHONPATH=. ../../../../.venv/bin/python -m pytest tests -q` | **29 passed** (17 s) |
+| `.venv/bin/python -m pytest pricing/demand/power/tests -q` | **103 passed** (113 s) |
+| `.venv/bin/python -m pytest pricing/net-storage/tests -q` | **233 passed** (77 s) |
 | `.venv/bin/python -m pytest pricing/net_exports/tests -q -m "not network"` | **234 passed**, 9 deselected (3 s) |
-| `.venv/bin/python -m pytest "pricing/demand/res&comm+industrial/tests" -q` | **4 passed** (11 s) |
-| `cd "pricing/demand/res&comm+industrial/model" && PYTHONPATH=. ../../../../.venv/bin/python -m pytest tests -q` | **29 passed** (18 s) |
+| `.venv/bin/python -m pytest pricing/waha_netback/tests -q` | **93 passed** (225 s) |
+| `.venv/bin/python -m pytest dashboard/tests -q` | **21 passed** (51 s) |
+| `.venv/bin/python -m pytest trading/tests -q` | **106 passed** (72 s) |
 
-The remaining five suites — `pricing/supply/tests` (25),
-`pricing/net-storage/tests` (233), `pricing/waha_netback/tests` (92),
-`pricing/dashboard` (21), `trading/tests` (106) — were **not** re-run in this
-session; those counts are the root README's and are repeated here, not
-verified.
+**916 tests, every suite green, no xfail.**
 
-> The root README's table lists `pricing/tests` as 60 passed. It is **68** as
-> of this commit, which also makes the README's "907 tests" total 915. Only the
-> five suites in the table above were re-run here.
+> Two counts that were carried here unverified were wrong, and both are
+> corrected above: `pricing/waha_netback/tests` is **93**, not 92, which makes
+> the total **916** rather than the 915 the root README used to print. The
+> earlier 907 came from `pricing/tests` being listed as 60 when it is 68.
+>
+> The restructure also broke one test that no path change could have predicted:
+> `trading/tests/test_integration_note.py` pins `pricing_bridge.py`'s line
+> count against a number typed in `trading/INTEGRATION.md`, and a four-line
+> comment added while repointing `HENRY_HUB_CURVE` moved it from 903 to 907.
+> The note was corrected rather than the comment removed.

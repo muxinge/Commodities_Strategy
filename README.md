@@ -62,11 +62,18 @@ is at the bottom of this page.
 
 **The input data is committed.** There is nothing to fetch, no key to obtain
 and no account to open: the install above plus the commands below are all a
-reader needs. `pricing/market_data/` holds 35 MB of hand-pulled Bloomberg
-workbooks (Waha basis, Houston Ship Channel, Katy, El Paso San Juan, Henry Hub
-outrights), `data/` another 2.3 MB, and the EIA-860/923 archives, Railroad
-Commission G-3 PDFs and NAGF drops each sit beside the component that reads
-them. The `.git` directory is 305 MB as a direct consequence.
+reader needs. Repo-root [`data/`](data/) holds 27 MB of hand-pulled Bloomberg
+workbooks — Waha basis, Houston Ship Channel, Katy, El Paso San Juan, Henry Hub
+outrights, and the dropped BWAHM/NG print history — and the EIA-860/923
+archives, Railroad Commission G-3 PDFs and NAGF drops each sit beside the
+component that reads them. The `.git` directory is 305 MB as a direct
+consequence.
+
+`data/` is at the ROOT, not under `pricing/`, because both halves read it:
+`data/ngz` (Henry Hub monthly settles) is read by
+`pricing/waha_netback/src/curves.py` and by `trading/pricing_bridge.py`, and
+the root-level dashboard prices off both. `pricing/market_data/` was merged
+into it on 2026-11-24, so there is one market-data location rather than two.
 
 ### AMPL, for the two components that solve something
 
@@ -124,7 +131,7 @@ and runs as written from the repo root.
     runs/power_observed.csv runs/net_storage.csv --out runs/balance.csv)
 
 # 7. The dashboard -- one self-contained file, no server
-.venv/bin/python pricing/dashboard/build.py                         # rewrites pricing/dashboard/index.html
+.venv/bin/python dashboard/build.py                                 # rewrites dashboard/index.html
 
 # 8. The trading system -- one command runs all nine steps
 (cd trading/waha_spread_system && ../../.venv/bin/python -m src.step08_validation)
@@ -197,16 +204,27 @@ collide, so the suites are run one component at a time:
 | `.venv/bin/python -m pytest pricing/demand/power/tests -q` | 103 passed | 112 s |
 | `.venv/bin/python -m pytest pricing/net-storage/tests -q` | 233 passed | 78 s |
 | `.venv/bin/python -m pytest pricing/net_exports/tests -q -m "not network"` | 234 passed, 9 deselected | 3 s |
-| `.venv/bin/python -m pytest pricing/waha_netback/tests -q` | 92 passed | 213 s |
-| `.venv/bin/python -m pytest pricing/dashboard -q` | 21 passed | 51 s |
+| `.venv/bin/python -m pytest pricing/waha_netback/tests -q` | 93 passed | 225 s |
+| `.venv/bin/python -m pytest dashboard/tests -q` | 21 passed | 51 s |
 | `.venv/bin/python -m pytest trading/tests -q` | 106 passed | 78 s |
 
-**915 tests, every suite green, no xfail.** Verified from a fresh clone, not
-from this working tree: cloned to a temp directory, built a new venv, ran
-`pip install -r requirements.txt`, and ran all ten suites plus the `net_exports`
-CLI, the trading pipeline and a dashboard rebuild. `pricing/tests` was
-re-counted at 68 on 2026-11-24, which is where the earlier total of 907 came
-from.
+**916 tests, every suite green, no xfail.** All ten were re-run on 2026-11-24
+after the restructure that moved `pricing/market_data/` into `data/` and
+`pricing/dashboard/` to `dashboard/`. The table above was wrong by one before
+that: `pricing/waha_netback/tests` is 93, not 92, so the total is 916 and not
+the 915 printed here earlier (which itself replaced a 907 taken from a stale
+`pricing/tests` count of 60).
+
+A fresh clone still runs. The earlier check — clone to a temp directory, build
+a new venv, `pip install -r requirements.txt`, then all ten suites plus the
+`net_exports` CLI, the trading pipeline and a dashboard rebuild — was repeated
+for what the restructure could have broken: cloned again, confirmed the clone
+carries `data/` with all eight Bloomberg folders, `dashboard/`, the committed
+`pricing/net-storage/runs/history/facility_history.csv` and
+`pricing/demand/power/downloads/{x860,x923}/`, then ran `pricing/net_exports`,
+`pricing/waha_netback`, `pricing/net-storage`, `trading` and `dashboard` **from
+the clone** and rebuilt `dashboard/index.html` there. The clone's page is
+byte-identical to this tree's apart from its `generated_at` stamp.
 Drop `-m "not network"` on `pricing/net_exports` to hit the live pipeline
 boards. `pytest.mark.slow` is used in the power suite but never registered, so
 `-m "not slow"` is unreliable.
@@ -221,12 +239,13 @@ boards. `pytest.mark.slow` is used in the power suite but never registered, so
 | [`pricing/net-storage/`](pricing/net-storage/README.md) | Texas and New Mexico working-gas change, from 92 Railroad Commission G-3 reports | `validated: false`, and the hypothesis was **tested and rejected** — see below |
 | [`pricing/net_exports/`](pricing/net_exports/README.md) | dispatch bounded by measured takeaway capacity; publishes `utilisation` as the continuous feature | `validated: false` **permanently, by design**: 23 days of measured truth and no prospect of more |
 | [`pricing/waha_netback/`](pricing/waha_netback/README.md) | Waha as the dual of the disposal LP | `validated: false`. The optimisation contributes nothing — see below |
-| `pricing/dashboard/` | one self-contained `index.html`, rebuilt by `build.py` | no server, no network; open it by double-click |
+| [`dashboard/`](dashboard/) | one self-contained `index.html`, rebuilt by `build.py` | at the ROOT, not under `pricing/`: it presents both halves, the pricing forward fan and the trading risk run. No server, no network; open it by double-click |
 | `pricing/contract.py`, `pricing/balance.py` | the nine-scenario output contract, and the identity that sums it | the seam every component writes to |
 | [`trading/waha_spread_system/`](trading/waha_spread_system/README.md) | signal → sizing → limits → recommendation card → paper ledger → policy evaluation | `DATA_MODE = "synthetic"`; never evaluated out of sample — see below |
 | `trading/pricing_bridge.py` | the only reader of the pricing model's published output | reads; writes nothing |
 | `trading/book/trades.csv` | **two real desk trades**, decided 2026-11-23, entry levels pending | real positions. No code reads it |
 | [`bin/`](bin/README.md) | the 2026-11-24 cleanup's **recycle bin** — not a source directory, and nothing in it is imported by live code or any test | kept so the removals can be audited and cheaply restored |
+| [`data/`](data/) | the project's one market-data location: the Bloomberg monthly-contract folders and the hand-dropped print history | read by `pricing/waha_netback`, `pricing/net-storage`, `trading/pricing_bridge.py` and the dashboard |
 | [`METRICS.md`](METRICS.md) | every component's measured performance and benchmarks in one page, plus which figures are slide-safe | the scoreboard; the component READMEs are the method |
 
 `pricing/VALIDATION.md` records what was verified during consolidation and
@@ -281,8 +300,13 @@ enforced. The only other requirements file in the repo sits inside `bin/`.
 old "fetch at run time, no input data committed" policy, which was enforced by
 a bare `data/` rule that matched every data directory at any depth and meant
 nobody could run a single component from a clone. What is still ignored is
-local environments, caches of things that rebuild, generated run output, and
-400 blank Bloomberg request templates with six rows and zero data rows each.
+local environments, caches of things that rebuild, and generated run output.
+The 490 blank Bloomberg request templates that used to be ignored were deleted
+on 2026-11-24 along with the four `.zip` archives beside them (5.4 MB in all);
+the ignore rules remain so that re-extracting a pack cannot re-commit them, and
+they are now written as `dir/*` plus negations rather than `dir/` plus
+negations — git does not descend into an excluded directory, so the old form
+silently dropped the two files it meant to keep.
 One force-added exception: `pricing/waha_netback/runs/forecast/` is committed
 despite the `runs/` rule, because the dashboard build and the trading bridge
 read it.

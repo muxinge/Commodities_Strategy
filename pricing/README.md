@@ -27,9 +27,15 @@ dependencies.
 | `balance.py` | Reads the component contract files, refuses to sum mismatched horizons, reports `field_use_dry`, `pipeline_supply`, `local_demand`, `implied_exports` and — when a NetExports file is present — `net_exports_discrepancy`, cross-checks PowerBurn against EIA `n3045` |
 | `balance_history.py` | The observed monthly balance, assembled from the components, with per-column provenance and the contaminated inputs named. Called `balance_history` and not `history` because `net-storage` already has a `history.py` |
 | `hardcoded_quantities.py` | Source-text guard: fails on a float constant standing in for a quantity a component publishes, and on a shared module whose name shadows a component's |
-| `market_data/` | The shared home for the Bloomberg drops — see below |
-| [`dashboard/`](dashboard/) | One self-contained `index.html` — calendar-spread builder, payoff slider and the egress staircase. No server, no network; open it by double-click |
 | `VALIDATION.md`, `SOURCE_MANIFEST.json` | What was verified during the original consolidation, and the source commit, path and hash of every copied file |
+
+Two things that used to be listed here have moved OUT of `pricing/`, because
+neither belongs to this half of the project:
+
+| Was | Is now | Why |
+| --- | --- | --- |
+| `pricing/market_data/` | [`data/`](../data/) at the repo root | `ngz` is read by `waha_netback` **and** by `trading/pricing_bridge.py`; the drops `net-storage` reads were already at repo-root `data/`. Shared data belongs at the level containing its readers, and there is now one market-data location instead of two — see below |
+| `pricing/dashboard/` | [`dashboard/`](../dashboard/) at the repo root | The page presents both halves: the pricing model's forward fan and the trading system's risk run. It reaches into `pricing/`; it does not live in it |
 
 ### The components
 
@@ -40,31 +46,40 @@ dependencies.
 | [`demand/power/`](demand/power/README.md) | `PowerBurn` | 103 | **`validated: false`.** 22 ERCOT Far West counties + NM Eddy/Lea, keyless load 2019–2026, honest rolling-origin scorecard. Loses to persistence on the archive load source |
 | [`net-storage/`](net-storage/README.md) | `NetStorage` | 233 | **`validated: false`, and the hypothesis was tested and rejected.** Rolling-intrinsic scores 4.87 Bcf change-MAE against the seasonal median's 2.90 and zero-change's 3.14, so `base` now ships as the seasonal median |
 | [`net_exports/`](net_exports/README.md) | `NetExports` | 234 | **`validated: false` permanently, by design.** Capacity-constrained dispatch; 23 days of measured truth and the congestion mechanism could not be demonstrated |
-| [`waha_netback/`](waha_netback/README.md) | `WahaPrice`, `WahaBasis` (**$/MMBtu**) | 92 | **`validated: false`, and it has no CLI.** The live price component, and the one `trading/` consumes. The LP contributes nothing: its dual equals `gulf_coast_price − fitted_spread` in 39 of 39 months, MAE $1.091 against the screen forward's $0.805. Its own verdict: "wrong shape, not wrong idea" |
+| [`waha_netback/`](waha_netback/README.md) | `WahaPrice`, `WahaBasis` (**$/MMBtu**) | 93 | **`validated: false`, and it has no CLI.** The live price component, and the one `trading/` consumes. The LP contributes nothing: its dual equals `gulf_coast_price − fitted_spread` in 39 of 39 months, MAE $1.091 against the screen forward's $0.805. Its own verdict: "wrong shape, not wrong idea" |
 
 `waha_price` was the previous price component. It was retired in this cleanup
 and now lives at `bin/pricing/waha_price/`. Mentions of it that survive in
 `waha_netback`'s source and tests are the design rationale for replacing it,
 not a live dependency.
 
-### `market_data/`
+### The Bloomberg drops are at repo-root `data/`
 
-The Bloomberg drops, moved here out of the retired price component because
-three components read them:
+They were at `pricing/market_data/` and they are not, any more. Resolving who
+reads them means reading `waha_netback/src/curves.py` and `stack.py`, not
+grepping: the folders are reached as `curves.DATA / "<name>"`, so the
+directory names appear nowhere in the source.
 
-| Directory | What |
-| --- | --- |
-| `fbwam/` | Waha basis, Inside FERC |
-| `fbhsm/` | Houston Ship Channel basis |
-| `fbsjm/` | El Paso San Juan basis |
-| `fbktm/` | Katy basis |
-| `ngz/` | Henry Hub outrights |
-| `bhscm/` | HSC, Amerex |
-| `bwahm+midland+aguaDulce+soCalBorder/` | the Waha neighbours |
+| Directory | What | Read by |
+| --- | --- | --- |
+| `ngz/` | Henry Hub outrights | `curves.destination_prices`, `compare.py`, **and `trading/pricing_bridge.py`** |
+| `fbwam/` | Waha basis, Inside FERC | `compare.py`'s realised basis |
+| `fbhsm/` | Houston Ship Channel basis | `curves.DESTINATIONS` → `gulf_coast` |
+| `fbsjm/` | El Paso San Juan basis | `curves.DESTINATIONS` → `desert_southwest` |
+| `bwahm+midland+aguaDulce+soCalBorder/` | the Waha neighbours, and `WTI_Midland.xlsx` | `stack.py`'s shut-in floor |
+| `fbktm/` | Katy basis | nothing today — carried as the documented cross-check on `fbhsm` (they settle within half a cent of each other against Henry Hub) |
+| `bhscm/` | HSC, Amerex | nothing today |
+| `waha_neighbour_prices/` | nine one-year `grid_*.xlsx` terminal pulls, every one content-unique | nothing today |
+| `waha basis/`, `Re__blmbg_waha/`, `Re__blmbg_waha 1/` | the hand-dropped BWAHM and NG history | `net-storage/src/backtest.py`'s `DROP_DIRECTORIES`, and `dashboard/build.py`'s `HISTORY_DIRS` |
 
-`Bloomberg_full_pull_pack/` is the unfilled `_xll.BDH` request pack handed to
-the terminal — 400 templates of six rows and zero data rows — and is
-gitignored for that reason. The filled pulls above are committed.
+The last three unread folders are kept on purpose. They hold real, filled
+pulls that exist nowhere else and cannot be re-fetched without a terminal.
+What was deleted on 2026-11-24 was the data that held **no rows at all**: 490
+blank `_xll.BDH` request templates and the four `.zip` archives beside them
+(5.4 MB), plus five corrupt or superseded loose workbooks at `data/` top
+level. `data/Bloomberg_full_pull_pack/` now keeps only `0_README.txt` and
+`0_Ticker_check.xlsx`, which record which securities were requested and the
+FBSJM-versus-FFSJM trap. Nothing globs `data/` itself, only its sub-folders.
 
 ### `runs/` is assembled by hand, and that is a gap
 
@@ -133,8 +148,8 @@ cd pricing/net_exports && ../../.venv/bin/python src/forecast.py \
 cd pricing && ../.venv/bin/python balance.py runs/supply.csv runs/demand.csv \
     runs/power_observed.csv runs/net_storage.csv --out runs/balance.csv
 
-# The dashboard
-.venv/bin/python pricing/dashboard/build.py   # then double-click pricing/dashboard/index.html
+# The dashboard -- at the repo root now, not under pricing/
+.venv/bin/python dashboard/build.py   # then double-click dashboard/index.html
 ```
 
 `waha_netback` has **no CLI** — see its README. `cd pricing` is mandatory for
@@ -158,15 +173,15 @@ and no `pytest.ini`, and `pytest.mark.slow` is used but never registered, so
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| shared layer | `.venv/bin/python -m pytest pricing/tests -q` | 60 passed |
+| shared layer | `.venv/bin/python -m pytest pricing/tests -q` | 68 passed |
 | supply | `.venv/bin/python -m pytest pricing/supply/tests -q` | 25 passed |
 | non-power demand | `.venv/bin/python -m pytest "pricing/demand/res&comm+industrial/tests" -q` | 4 passed |
 | …its model | `cd "pricing/demand/res&comm+industrial/model" && PYTHONPATH=. ../../../../.venv/bin/python -m pytest tests -q` | 29 passed |
 | power | `.venv/bin/python -m pytest pricing/demand/power/tests -q` | 103 passed |
 | net storage | `.venv/bin/python -m pytest pricing/net-storage/tests -q` | 233 passed |
 | net exports | `.venv/bin/python -m pytest pricing/net_exports/tests -q -m "not network"` | 234 passed, 9 deselected |
-| waha netback | `.venv/bin/python -m pytest pricing/waha_netback/tests -q` | 92 passed (~3.5 min, the slowest) |
-| dashboard | `.venv/bin/python -m pytest pricing/dashboard -q` | 21 passed |
+| waha netback | `.venv/bin/python -m pytest pricing/waha_netback/tests -q` | 93 passed (~3.5 min, the slowest) |
+| dashboard (repo root) | `.venv/bin/python -m pytest dashboard/tests -q` | 21 passed |
 
 Measured 2026-11-24. Every suite is green.
 

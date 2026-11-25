@@ -42,7 +42,7 @@ hits.
 | `src/publish.py` | `run(out, today, source_vintage)`: solves every scenario from its own quantities and writes the contract, the scenarios file, the chart and `summary.json`. **No `__main__`, no argparse** |
 | `src/compare.py` | Targets, metrics, `netback_history`, `band_backtest` |
 | `model/disposal.mod` | The AMPL disposal model |
-| `runs/forecast/` | **Committed**, despite the repo's `runs/` ignore rule, because `pricing/dashboard/build.py` reads it to rebuild `index.html` |
+| `runs/forecast/` | **Committed**, despite the repo's `runs/` ignore rule, because `dashboard/build.py` reads it to rebuild `index.html` |
 
 `floor.py` and `congestion.py` lived in `pricing/waha_price/src/` and were
 loaded across the component boundary. **They moved into this `src/` in this
@@ -103,19 +103,22 @@ a run there changes tracked files. Point `out` elsewhere if that is not what
 you want, and rebuild the dashboard afterwards if it is:
 
 ```bash
-.venv/bin/python pricing/dashboard/build.py
+.venv/bin/python dashboard/build.py
 ```
 
 ## Testing it
 
 ```bash
-.venv/bin/python -m pytest pricing/waha_netback/tests -q     # 92 passed
+.venv/bin/python -m pytest pricing/waha_netback/tests -q     # 93 passed
 ```
 
 **About 3.5 minutes — the slowest suite in the repo.** It solves the LP
 repeatedly and reconstructs the 39-month backtest. No network and no
-credentials: it runs off the committed Bloomberg drops under
-`pricing/market_data/`.
+credentials: it runs off the committed Bloomberg drops under repo-root
+[`data/`](../../data/) — `ngz`, `fbwam`, `fbhsm`, `fbsjm` and
+`bwahm+midland+aguaDulce+soCalBorder`, reached as `curves.DATA / "<name>"`.
+They sat in `pricing/market_data/` until 2026-11-24 and moved to the root
+because `trading/pricing_bridge.py` reads `ngz` too.
 
 `tests/test_solver.py` is the one artefact proving this environment can return
 a dual. If it fails, the HiGHS solver modules are missing — see *Dependencies*.
@@ -333,7 +336,7 @@ component.
 Everything from the root `requirements.txt`; the per-component requirements
 file was removed in this cleanup. What this component imports: `pandas`,
 `numpy`, `matplotlib` for the charts, and **`amplpy`** for the disposal LP.
-The Bloomberg workbooks under `pricing/market_data/` are read through
+The Bloomberg workbooks under repo-root `data/` are read through
 `pandas.read_excel`, so `openpyxl` is needed as an engine without being
 imported. No `scipy`, and no network client of any kind.
 

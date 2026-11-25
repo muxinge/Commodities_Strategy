@@ -44,7 +44,7 @@ pricing/demand/power/output/
 pricing/net_exports/reference_capacity_balance/output/
 # Two exceptions, both force-added past the `runs/` rule above:
 #
-# pricing/waha_netback/runs/forecast/ -- pricing/dashboard/build.py reads it to rebuild
+# pricing/waha_netback/runs/forecast/ -- dashboard/build.py reads it to rebuild
 # index.html, so without it a fresh clone cannot regenerate the dashboard.
 #
 # pricing/runs/ -- the hand-off directory between the pricing components and their three
