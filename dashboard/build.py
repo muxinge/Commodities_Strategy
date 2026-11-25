@@ -4,7 +4,7 @@ Reads the published model outputs and the Bloomberg forward drops, bakes
 everything into one JSON blob and writes `index.html` next to this file. No
 server, no build step: double-click the file.
 
-    /Users/andyge/Commodities_Strategy/.venv/bin/python pricing/dashboard/build.py
+    /Users/andyge/Commodities_Strategy/.venv/bin/python dashboard/build.py
 
 Every number on the page is pulled from a published artefact where one
 exists. The handful that exist only in a docstring or a test are carried in
@@ -39,7 +39,12 @@ from pathlib import Path
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[1]
+#: `HERE.parent`, not `HERE.parents[1]`: this file used to live at
+#: pricing/dashboard/ and moved to the repo root, because the page presents
+#: BOTH halves of the project -- the pricing model's forward fan and the
+#: trading system's risk run -- so it is not a part of `pricing/`. Every
+#: path below is derived from this, so the one-level shift is made here once.
+REPO = HERE.parent
 NETBACK = REPO / "pricing" / "waha_netback" / "runs" / "forecast"
 NETBACK_SRC = REPO / "pricing" / "waha_netback" / "src"
 CURVE_SRC = REPO / "pricing" / "net-storage" / "src"
@@ -47,9 +52,12 @@ CURVE_DATA = REPO / "pricing" / "net-storage" / "data"
 #: The hand-dropped Bloomberg history, one workbook per expired delivery
 #: month. `curve.load_curve` only globs the top level of a directory and
 #: these arrived in mail-attachment folders, so they are walked explicitly.
+#: `data/Waha_basis_BDH_files` is deliberately absent: it was the unfilled
+#: BDH request pack for the same 23 BWAHM contracts -- eight rows, zero data
+#: rows -- so reading it added 23 files and not one price. It was deleted on
+#: 2026-11-24; the filled copies are `data/waha basis`.
 HISTORY_DIRS = (
     REPO / "data" / "waha basis",
-    REPO / "data" / "Waha_basis_BDH_files",
     REPO / "data" / "Re__blmbg_waha",
     REPO / "data" / "Re__blmbg_waha 1",
 )
@@ -647,7 +655,7 @@ def load_realised_history(before: str) -> dict:
         "files": files,
         "rejected": rejected,
         "source": (
-            "data/waha basis + data/Waha_basis_BDH_files (BWAHM) and "
+            "data/waha basis (BWAHM) and "
             "data/Re__blmbg_waha (NG), last valid print per expired delivery month; "
             "security codes parsed by pricing/net-storage/src/curve.py"
         ),

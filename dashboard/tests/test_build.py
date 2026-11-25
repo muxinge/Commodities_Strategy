@@ -289,7 +289,9 @@ def test_the_realised_history_sits_to_the_left_of_the_forward(payload):
 # every figure is read from a generated artefact at build time, so when the
 # loss budgets move the next build moves with them.
 # ---------------------------------------------------------------------------
-TRADING = HERE.parents[2] / "trading" / "waha_spread_system"
+# `parents[1]`, not `parents[2]`: the dashboard moved from pricing/dashboard/
+# to the repo root, so tests/ is now two levels below the root, not three.
+TRADING = HERE.parents[1] / "trading" / "waha_spread_system"
 
 
 def _generated(name: str):
