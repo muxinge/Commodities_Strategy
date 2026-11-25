@@ -152,7 +152,7 @@ not merely unskilful against naive benchmarks — **it is beaten by the quoted
 price of the very thing it is predicting**, free and available at the same
 time.
 
-**The published band contains the realised monthly mean in 4 of 39 months.**
+**The published band contains the realised monthly mean in 5 of 39 months.**
 `compare.band_backtest` measures it.
 
 ### Where the backtest chart's apparent skill comes from

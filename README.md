@@ -309,7 +309,7 @@ precision: the LP is a step function of capacity and every month lands in the
 same step. Scored over those 39 months the model's level MAE is **$1.091**
 against a Waha forward read off a screen at **$0.805**; persistence — last
 month's realised average — also beats it at **$0.830**. The published band
-contains the realised monthly mean in **4 of 39** months. The component's own
+contains the realised monthly mean in **5 of 39** months. The component's own
 verdict is "wrong shape, not wrong idea", and it is published that way rather
 than quietly.
 

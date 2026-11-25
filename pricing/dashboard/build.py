@@ -120,16 +120,16 @@ STATED_CONSTANTS = {
     },
     "band_coverage": {
         "source": "pricing/waha_netback/src/compare.py::band_backtest (docstring)",
-        "inside": 4,
+        "inside": 5,
         "n": 39,
-        "share": 4 / 39,
-        "zero_width_months": 35,
-        "width_for_80pc": 3.12,
+        "share": 5 / 39,
+        "zero_width_months": 34,
+        "width_for_80pc": 3.08,
         "misses_above": 11,
-        "misses_below": 24,
+        "misses_below": 23,
         "note": (
             "The band carries capacity uncertainty and nothing else -- no part of "
-            "the model's own error. It is exactly $0.00 wide in 35 of the 39 months."
+            "the model's own error. It is exactly $0.00 wide in 34 of the 39 months."
         ),
     },
     # The one fact about the risk model that lives only in its source. It is

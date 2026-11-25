@@ -339,13 +339,13 @@ def test_the_one_real_look_ahead_is_inert_because_the_quantity_leg_does_nothing(
 
 
 def test_the_band_does_not_contain_the_outcome_and_the_reason_is_measured():
-    """The acceptance test, run. Coverage is 4 of 39.
+    """The acceptance test, run. Coverage is 5 of 39.
 
     The band carries capacity uncertainty and none of the model's own
     $0.99 error, so a half-dollar interval around a point estimate that
     is off by a dollar cannot contain the outcome. Misses go both ways,
     which rules out a bias a shift would fix. And it is EXACTLY ZERO in
-    35 of 39 months -- flat for three years, then a chasm in mid-2024."""
+    34 of 39 months -- flat for three years, then a chasm in mid-2024."""
     frame = compare.band_backtest(draws=200)
     assert frame.attrs["coverage"] < 0.25
     assert frame.attrs["zero_width_months"] > 30

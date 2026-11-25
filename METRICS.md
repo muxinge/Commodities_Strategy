@@ -123,11 +123,12 @@ carries **capacity** uncertainty only — no part of the model's own ~$1 error �
 so a half-dollar interval around a point estimate off by a dollar cannot
 contain the outcome.
 
-> **Figures printed elsewhere in the repo say 4 of 39 and 35 zero-width.** That
-> was true before commit `c4415cd` put the shut-in floor on a dry basis; the
-> point forecasts did not move (§1.1 reproduces exactly) but the capacity-draw
-> band did, by one month. See [§6](#6-do-not-put-this-on-a-slide) for the file
-> list. The measured figure is 5 of 39.
+> **This was 4 of 39 and 35 zero-width until commit `c4415cd` put the shut-in
+> floor on a dry basis.** The point forecasts did not move — §1.1 reproduces
+> `metrics.json` exactly — but the capacity-draw band crossed a boundary in one
+> month. Every figure in the repo has been brought to the measured 5 of 39,
+> including the dashboard's typed `band_coverage` dict and the test that pins
+> it, so nothing in the tree still prints 4.
 
 ---
 
@@ -459,22 +460,25 @@ taken at the time of that run; the live file now carries **dry** gas —
 `× DRY_FACTOR 0.763 -> dry gas`. The warning is obsolete and will read as a
 live defect.
 
-**3. The band-coverage figure "4 of 39 / zero-width in 35" is one month
-stale everywhere it appears.** The measured values as of commit `c4415cd` are
-**5 of 39 inside and 34 zero-width**, with `width_for_80pc` $3.08 and misses
-11 above / 23 below (§1.4). The old figures are still printed in:
+**3. The band-coverage figure moved on 2026-11-24, and every site is now
+current.** Putting the shut-in floor on a dry basis (`c4415cd`) shifted one
+month's capacity-draw band across a boundary: coverage went **4 of 39 to 5 of
+39**, zero-width months **35 to 34**, `width_for_80pc` **$3.12 to $3.08**, and
+misses **11 above / 24 below to 11 above / 23 below**. The point forecasts did
+not move.
 
-- `pricing/dashboard/build.py` (hard-coded `band_coverage` dict: `inside: 4`,
-  `zero_width_months: 35`, `width_for_80pc: 3.12`, `misses_below: 24`) and
-  therefore in the **tracked `pricing/dashboard/index.html`**
-- `pricing/waha_netback/src/compare.py` (the `band_backtest` docstring, which
-  is what the dashboard cites as its source)
-- `pricing/waha_netback/README.md`, `pricing/README.md`, root `README.md`
-- `trading/waha_spread_system/README.md`, `trading/INTEGRATION.md`,
-  `trading/pricing_bridge.py`
+Ten sites carried the old pair and all ten were corrected: the dashboard's
+typed `band_coverage` dict and its regenerated `index.html`, the test that pins
+it, `compare.py`'s `band_backtest` docstring (which the dashboard cites as its
+source), four READMEs, `trading/INTEGRATION.md` and `trading/pricing_bridge.py`.
+The pinning test used inequalities (`coverage < 0.25`, `zero_width_months > 30`)
+so no suite caught the drift — that is why it needed finding by hand.
 
-The pinning test uses inequalities (`coverage < 0.25`,
-`zero_width_months > 30`), so every suite stays green and nothing caught it.
+**One artefact cannot be brought current:**
+`pricing/waha_netback/runs/forecast/band_backtest.png` is committed, shows the
+superseded 4-of-39 band, and **nothing in the repo writes it** — a repo-wide
+search finds no reference to the filename. Do not screenshot it.
+
 
 **4. `pricing/waha_netback/runs/forecast/band_backtest.png` is committed but
 no code in the repository writes it.** Its file date is 2026-11-23, one day

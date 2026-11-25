@@ -72,7 +72,7 @@ error. Two separate facts make that an optimistic scale:
 
 1. The netback band carries capacity uncertainty and nothing else. It contains
    no part of the model's own mean error, and its published backtest coverage is
-   **4 of 39 months**, with the band exactly zero in 35 of those 39
+   **5 of 39 months**, with the band exactly zero in 34 of those 39
    (`pricing/waha_netback/src/compare.py`, `band_vs_error`). Several of the nine
    scenarios are numerically identical in any given month, so the envelope can
    be narrow for reasons that have nothing to do with how wrong the point

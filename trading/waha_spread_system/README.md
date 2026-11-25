@@ -230,8 +230,8 @@ it at `|score|` 1.0521 to 1.9541, and risk approves 40 units for each.
 **The pricing model underneath is `validated: false` and loses to the screen.**
 Over the 39 months it can be scored on, its mean absolute error is
 **$1.091/MMBtu** against **$0.805/MMBtu for the Waha forward a trader can read
-off a screen**. Its band contains the realised monthly mean in 4 of 39 months
-and is exactly zero in 35 of them. This system's plumbing improved; the forecast
+off a screen**. Its band contains the realised monthly mean in 5 of 39 months
+and is exactly zero in 34 of them. This system's plumbing improved; the forecast
 did not.
 
 **There is no VaR.** `summary.txt` says so in those words: *"No 99% VaR is

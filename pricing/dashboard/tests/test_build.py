@@ -104,7 +104,7 @@ def test_the_honesty_panel_strings_are_on_the_page(html, payload):
     bt = payload["honesty"]["netback"]["backtest_metrics"]
     assert bt["n"] == 39
     assert bt["mae"] == pytest.approx(1.09, abs=0.02)
-    assert bt["correlation"] == pytest.approx(0.875, abs=0.01)
+    assert bt["correlation"] == pytest.approx(0.877, abs=0.01)
     assert bt["r2"] == pytest.approx(0.64, abs=0.02)
     stated = payload["honesty"]["stated"]
     assert stated["forward_benchmark"]["market_mae"] == 0.805
@@ -119,10 +119,16 @@ def test_the_honesty_panel_strings_are_on_the_page(html, payload):
         payload["honesty"]["netback"]["backtest_metrics"]["correlation"], abs=0.01
     )
     assert stated["forward_benchmark"]["market_correlation"] == 0.904
-    assert stated["band_coverage"]["inside"] == 4
+    # Re-measured 2026-11-24: putting the shut-in floor on a dry basis moved one
+    # month's capacity-draw band across a boundary, so coverage went 4 -> 5 and
+    # zero-width months 35 -> 34. The point forecasts did not move; metrics.json
+    # still reproduces exactly. These pins are the measured values from
+    # compare.band_backtest(), which is deterministic at seed 42 over 400 draws.
+    assert stated["band_coverage"]["inside"] == 5
     assert stated["band_coverage"]["n"] == 39
-    assert stated["band_coverage"]["share"] == pytest.approx(0.1026, abs=1e-3)
-    assert stated["band_coverage"]["width_for_80pc"] == pytest.approx(3.12)
+    assert stated["band_coverage"]["share"] == pytest.approx(5 / 39, abs=1e-3)
+    assert stated["band_coverage"]["zero_width_months"] == 34
+    assert stated["band_coverage"]["width_for_80pc"] == pytest.approx(3.08, abs=0.01)
     # Every typed number names the file that states it.
     for key in ("forward_benchmark", "band_coverage", "nowcast"):
         assert stated[key]["source"] in html

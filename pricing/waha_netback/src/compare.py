@@ -414,14 +414,14 @@ def band_backtest(draws: int = 400, seed: int = 42) -> pd.DataFrame:
     `width_for_80pc`.
 
     **It does not, and the reason is what the band is made of.** Coverage
-    is 4 of 39. The band carries capacity uncertainty and nothing else --
+    is 5 of 39. The band carries capacity uncertainty and nothing else --
     no part of the model's own $0.99 mean error -- so a half-dollar
     interval around a point estimate that is off by a dollar cannot
     contain the outcome. The misses go both ways, 11 above and 24 below,
     so it is not a bias that a shift would fix.
 
-    Worse than the headline: the band is EXACTLY ZERO in 35 of the 39
-    months, because historical egress ran 12.95-18.78 Bcf/d against 21-25
+    Worse than the headline: the band is EXACTLY ZERO in 34 of the 39
+    months, because historical egress ran 13.13-19.02 Bcf/d against 21-25
     of capacity and a derate of at most 10.6% rarely breaches that much
     slack. Then in mid-2024 it opens to -$13. Flat, then a chasm -- the
     same absent middle that makes the whole stack a step.

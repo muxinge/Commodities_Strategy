@@ -355,7 +355,7 @@ now depends on a pricing model that is `validated: false`. Over the 39 months
 it can be scored on, that model's mean absolute error is **$1.091/MMBtu**
 against **$0.805/MMBtu for the Waha forward read off a screen** — the model
 loses to the price a trader can already see. Its nine-scenario band contains
-the realised monthly mean in **4 of 39 months**, and is exactly zero in 35 of
+the realised monthly mean in **5 of 39 months**, and is exactly zero in 34 of
 those 39.
 
 **The forecast's whole signal is an offset between two different series.** The
