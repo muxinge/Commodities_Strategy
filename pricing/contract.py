@@ -2,8 +2,12 @@
 
 Every component (Supply, Demand sub-components, Net Storage, ...) writes its
 forecast as a DataFrame conforming to this contract, so the four components'
-outputs can be summed into one balance. See docs/superpowers/plans/
-2026-11-13-component-modernisation.md for the design this module implements.
+outputs can be summed into one balance.
+
+The nine scenarios, the 21-period horizon and the per-component magnitude
+bands below are the whole contract; it is self-describing on purpose, because
+the design document it was written from is agent planning scratch and is not
+tracked in this repository.
 """
 from __future__ import annotations
 

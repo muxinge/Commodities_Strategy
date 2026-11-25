@@ -24,6 +24,13 @@ __pycache__/
 .env.*
 !.env.example
 
+# ---- Agent planning scratch, not project documentation ----
+# docs/superpowers/ is this project's plan and spec files from agent sessions:
+# 3,307 lines of implementation planning that describes how the code came to be
+# rather than how to use it. The READMEs and METRICS.md are the documentation.
+# Kept on disk, out of the shared repo.
+docs/
+
 # ---- Scratch ----
 *.tmp
 *.log
