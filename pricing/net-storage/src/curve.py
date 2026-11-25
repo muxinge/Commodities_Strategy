@@ -26,6 +26,15 @@ import pandas as pd
 #: 2025-01..2026-11; the component's own holds 13 export files covering the
 #: **six newest** delivery months, 2026-12..2027-05, which is the strip the
 #: LP solves. Resolved from this file so it survives moves.
+#:
+#: Since 2026-11-24 repo-root `data/` is the whole project's one market-data
+#: location: `pricing/market_data/` moved in beside these drops because
+#: `trading/pricing_bridge.py` and the root-level `dashboard/` read it too.
+#: So this is a directory of DIRECTORIES, and `load_curve` globs only a
+#: directory's top level -- callers name the sub-folders they want
+#: (`backtest.DROP_DIRECTORIES`) instead of pointing `load_curve` here, whose
+#: `_classify` knows only NG, BWAHM and NGTXOASI securities and would refuse
+#: the FBWAM/FBHSM/FBSJM/FBKTM/BHSCM folders that now share the directory.
 BLOOMBERG_DROP = Path(__file__).resolve().parents[3] / "data"
 
 #: A Waha basis print above this is treated as a defect rather than weather,

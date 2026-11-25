@@ -65,16 +65,24 @@ pricing/net_exports/reference_capacity_balance/output/
 # Rebuild: run pricing/net_exports tests without -m "not network".
 pricing/net_exports/data_cache/maintenance/epng/
 
-# ---- Blank Bloomberg request templates: six rows, zero data rows ----
-# These are the unfilled _xll.BDH request pack handed to the terminal, not the results.
-# The filled pulls live in fbwam/ fbhsm/ fbktm/ fbsjm/ ngz/ bhscm/ bwahm+.../ and are
-# committed. Committing the templates would preserve nothing.
-pricing/market_data/Bloomberg_full_pull_pack/
-!pricing/market_data/Bloomberg_full_pull_pack/0_README.txt
-!pricing/market_data/Bloomberg_full_pull_pack/0_Ticker_check.xlsx
-pricing/market_data/Bloomberg_full_pull_pack.zip
-pricing/market_data/Bloomberg_pull_SanJuan.zip
-pricing/market_data/Re__waha_neighbour_prices.zip
+# ---- Blank Bloomberg request templates: eight rows, zero data rows ----
+# The unfilled _xll.BDH request pack handed to the terminal, not the results. The filled
+# pulls live in data/{fbwam,fbhsm,fbktm,fbsjm,ngz,bhscm,bwahm+...,waha basis,Re__blmbg_waha}
+# and are committed; committing the templates would preserve nothing. The 372 blank
+# workbooks and the four .zip archives that held them were deleted on 2026-11-24; these
+# rules remain so that re-extracting a pack into the tree does not re-commit them.
+#
+# Written as `dir/*` plus negations, NOT `dir/` plus negations: git does not descend into
+# an excluded directory, so the earlier `pricing/market_data/Bloomberg_full_pull_pack/`
+# form made its two `!` lines dead and the pack's README and ticker-check sheet -- the only
+# record of which securities were requested, and of the FBSJM-versus-FFSJM trap -- were
+# never actually committed. They are now.
+data/Bloomberg_full_pull_pack/*
+!data/Bloomberg_full_pull_pack/0_README.txt
+!data/Bloomberg_full_pull_pack/0_Ticker_check.xlsx
+data/Bloomberg_full_pull_pack.zip
+data/Bloomberg_pull_SanJuan.zip
+data/Re__waha_neighbour_prices.zip
 data/Waha_basis_BDH_files/
 data/Waha_basis_BDH_files.zip
 data/NG_BDH_files.zip

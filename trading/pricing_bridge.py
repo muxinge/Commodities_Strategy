@@ -8,7 +8,7 @@ WHAT THIS DOES: Reads the pricing components' published Waha prices and hands
 READS:  pricing/waha_netback/runs/forecast/waha_netback.csv   (the forward fan)
         pricing/waha_netback/runs/forecast/backtest.csv       (the nowcast history)
         pricing/waha_netback/runs/forecast/metrics.json       (its own backtest error)
-        pricing/market_data/ngz                           (Henry Hub monthly settles)
+        data/ngz                                          (Henry Hub monthly settles)
 WRITES: Nothing. It is a reader; step03 writes the forecast tables.
 KEY FORMULA: a stress shock is a MEASURED forecast error, not a scenario spread.
 =====================================================================
@@ -152,7 +152,11 @@ MODELS: dict[str, dict[str, str]] = {
 # Henry Hub monthly settles, so a nowcast OUTRIGHT can be turned into the BASIS the
 # WAH contract settles on. `curves` is loaded by path, the same way compare.py loads
 # it, so this module never imports a pricing component as a package.
-HENRY_HUB_CURVE = "market_data/ngz"
+#
+# Resolved from REPO_ROOT, not PRICING_DIR: the Bloomberg drops used to live at
+# pricing/market_data/ and moved to repo-root data/ because this module is one of
+# their readers and pricing/ is not this module's half of the project.
+HENRY_HUB_CURVE = "data/ngz"
 CURVES_MODULE = "waha_netback/src/curves.py"
 
 # The retired fixture's columns. `pricing/pricing-output-fixture/` used `series`
@@ -314,7 +318,7 @@ def henry_hub_settles() -> pd.Series:
     if "hub" in _CACHE:
         return _CACHE["hub"]
     curves = _load_pricing_module(CURVES_MODULE, "bridge_pricing_curves")
-    _CACHE["hub"] = curves.settles(PRICING_DIR / HENRY_HUB_CURVE)
+    _CACHE["hub"] = curves.settles(REPO_ROOT / HENRY_HUB_CURVE)
     return _CACHE["hub"]
 
 

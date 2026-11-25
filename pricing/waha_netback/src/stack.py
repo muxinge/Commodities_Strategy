@@ -50,6 +50,9 @@ from pathlib import Path
 import pandas as pd
 
 _PRICING_DIR = Path(__file__).resolve().parents[2]
+#: Repo root. The Bloomberg drops live in `data/` there, not under
+#: `pricing/`, because trading and the root-level dashboard read them too.
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 #: This component's own src/. floor.py and congestion.py used to live in
 #: pricing/waha_price/src/ and were loaded across the component boundary; they
 #: moved here when that component was retired, since this is their only consumer.
@@ -87,8 +90,8 @@ if not hasattr(capacity, "ANCHOR_SURVEY_DATE"):
 #: oil price, so the floor argument needs the price that actually applied on
 #: each day rather than one illustrative level.
 WTI_MIDLAND_XLSX = (
-    _PRICING_DIR
-    / "market_data"
+    _REPO_ROOT
+    / "data"
     / "bwahm+midland+aguaDulce+soCalBorder"
     / "WTI_Midland.xlsx"
 )
