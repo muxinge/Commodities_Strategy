@@ -101,9 +101,13 @@ from simulate import N_FACTORS, Factors, fit_factors
 from solve import Asset, solve_schedule
 
 #: The three folders of the manually-dropped Bloomberg exports that hold
-#: distinct contracts. `Waha_basis_BDH_files` is deliberately absent: it
-#: duplicates `waha basis`, and loading both would double every basis
-#: print.
+#: distinct contracts. Named explicitly, and not discovered by scanning
+#: `BLOOMBERG_DROP`, because repo-root `data/` also holds the monthly-contract
+#: folders that `pricing/waha_netback/src/curves.py` reads (`ngz`, `fbwam`,
+#: `fbhsm`, `fbsjm`, `fbktm`, `bhscm`, `bwahm+...`, `waha_neighbour_prices`),
+#: whose securities `curve._classify` does not recognise. `Waha_basis_BDH_files`
+#: was the unfilled BDH request pack for the same BWAHM contracts -- eight rows,
+#: zero data rows -- and was deleted on 2026-11-24.
 DROP_DIRECTORIES = ("Re__blmbg_waha", "Re__blmbg_waha 1", "waha basis")
 
 HORIZONS = range(1, 7)
