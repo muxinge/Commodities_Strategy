@@ -1,0 +1,4 @@
+position_id,near_contract_id,far_contract_id,direction,units
+DEC24_JAN25_short,WAH_202412,WAH_202501,-1,40
+JUN25_JUL25_short,WAH_202506,WAH_202507,-1,40
+DEC25_JAN26_long,WAH_202512,WAH_202601,1,20
