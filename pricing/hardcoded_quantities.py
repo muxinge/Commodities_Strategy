@@ -1,11 +1,12 @@
 """Find a float constant standing in for a quantity a component publishes.
 
 `waha_price/src/congestion.py` carried `LOCAL_DEMAND_BCF_D = 1.8` for the
-whole of its life. The demand component published that number every month
--- Residential, Commercial, Industrial, FieldUse and PowerBurn, summed,
-swinging by about a Bcf/d between January and July. The constant flattened
-the swing, the model could not see what it was built to see, and nothing in
-the suite objected, because no test asks "is this number already known?".
+whole of its life. The components published that number every month --
+Residential, Commercial, Industrial and PowerBurn summed, with FieldUse
+published beside them as a deduction from supply -- swinging by about a
+Bcf/d between January and July. The constant flattened the swing, the model
+could not see what it was built to see, and nothing in the suite objected,
+because no test asks "is this number already known?".
 
 This asks. It reads source text only, so it stays runnable when every fetch
 in the project is down.
@@ -29,7 +30,9 @@ from pathlib import Path
 #: Concept word -> the contract components that already publish it. The
 #: value is what the failure message tells the reader to go and read.
 PUBLISHED_CONCEPTS: dict[str, str] = {
-    "DEMAND": "Residential, Commercial, Industrial, FieldUse, PowerBurn",
+    # FieldUse is published too, but it is a deduction from supply rather
+    # than a demand term -- see `balance.SUPPLY_DEDUCTIONS`.
+    "DEMAND": "Residential, Commercial, Industrial, PowerBurn",
     "SUPPLY": "Supply",
     "PRODUCTION": "Supply",
     "STORAGE": "NetStorage",

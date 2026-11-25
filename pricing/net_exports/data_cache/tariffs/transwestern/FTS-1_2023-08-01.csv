@@ -1,0 +1,6 @@
+pipeline,rate_schedule,receipt_zone,delivery_zone,effective_date,usage_usd_per_dth,usage_max_usd_per_dth,epc_usd_per_dth,fuel_retention_pct,demand_charge_usd_per_dth_day,source
+transwestern,FTS-1,East of Thoreau,East of Thoreau,2023-08-01,0.0206,0.0206,0.0,1.33,0.2765,"Transwestern FERC tariff Part IV, Currently Effective Rates, Rate Schedule FTS-1, received from East of Thoreau"
+transwestern,FTS-1,East of Thoreau,Phoenix,2023-08-01,0.026,0.026,0.0,2.63,0.9326,"Transwestern FERC tariff Part IV, Currently Effective Rates, Rate Schedule FTS-1, received from East of Thoreau"
+transwestern,FTS-1,East of Thoreau,West of Thoreau California,2023-08-01,0.0245,0.0245,0.0,2.53,0.4326,"Transwestern FERC tariff Part IV, Currently Effective Rates, Rate Schedule FTS-1, received from East of Thoreau"
+transwestern,FTS-1,East of Thoreau,West of Thoreau East of California,2023-08-01,0.0245,0.0245,0.0,2.38,0.4326,"Transwestern FERC tariff Part IV, Currently Effective Rates, Rate Schedule FTS-1, received from East of Thoreau"
+transwestern,FTS-1,East of Thoreau,San Juan except for North of Blanco,2023-08-01,0.0237,0.0237,0.0,2.18,0.4292,"Transwestern FERC tariff Part IV, Currently Effective Rates, Rate Schedule FTS-1, received from East of Thoreau"

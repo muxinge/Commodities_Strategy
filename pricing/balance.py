@@ -2,12 +2,39 @@
 
 The identity is
 
-    supply = local demand + net exports + net storage
+    pipeline supply = local demand + net exports + net storage
 
 with net storage positive for injection, so storage behaves as demand.
 Every component writes a contract-conforming CSV (see ``contract.py``);
 ``assemble`` reads them, checks they describe the same horizon, and lays
 them out one row per period per scenario with a column per component.
+
+**Every term is pipeline gas.** Lease fuel is burned at the wellhead and
+plant fuel inside the processing plant, so neither is ever pipeline gas and
+neither belongs in this identity -- not as supply, and not as demand. EIA's
+own accounting carries field use as a demand component against dry
+production, which is self-consistent but describes a different quantity and
+mixes bases: every ``FieldUse`` input is a WET wellhead measurement (RRC
+disposition-code-1 lease fuel, RRC county gas production, OCD Eddy+Lea
+produced gas) with no conversion anywhere, while ``Supply`` is already
+``marketed x DRY_FACTOR``.
+
+So field use is deducted from marketed production *before* the shrink:
+
+    pipeline_supply = (marketed - FieldUse) x DRY_FACTOR
+                    = Supply - FieldUse x DRY_FACTOR
+
+The deduction MOVES to the other side of the shrink; it does not go away.
+Deleting ``FieldUse`` from the demand side and leaving ``Supply`` alone is
+the tempting wrong implementation -- it keeps gas that is burned before the
+plant ever sees it, and on the committed 2026-12 figures it overstates
+egress by ``FieldUse x DRY_FACTOR`` = 0.900 Bcf/d. Done correctly the whole
+effect on egress is ``FieldUse x (1 - DRY_FACTOR)`` = +0.279 Bcf/d, which is
+only the fuel that would have shrunk away in processing regardless.
+
+``FieldUse`` is still published as a column, beside the shrunk
+``field_use_dry`` that is actually subtracted, because it is a number worth
+reading. It is simply not demand.
 
 ``implied_exports`` is reported but is **not** an input: nobody here
 forecasts exports. It is the residual the identity leaves, published so it
@@ -21,33 +48,152 @@ It is the only outside check the power model has.
 from __future__ import annotations
 
 import argparse
+import importlib.util
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
 
 from contract import ContractError, validate
 
-# Everything that consumes gas inside the basin. Supply and NetStorage are
-# the two sides of the identity and are not part of this sum.
+PRICING_DIR = Path(__file__).resolve().parent
+
+# Pipeline deliveries inside the basin -- gas that reached a pipeline and was
+# taken off it by a consumer. Supply and NetStorage are the two sides of the
+# identity and are not part of this sum, and neither is FieldUse: see the
+# module docstring and SUPPLY_DEDUCTIONS.
 DEMAND_COMPONENTS: tuple[str, ...] = (
     "Residential",
     "Commercial",
     "Industrial",
-    "FieldUse",
     "PowerBurn",
 )
-REQUIRED_COMPONENTS: tuple[str, ...] = ("Supply", *DEMAND_COMPONENTS, "NetStorage")
+
+#: Components measured WET at the wellhead or in the plant, burned before the
+#: gas is pipeline gas. They come off marketed production before the
+#: marketed-to-dry shrink, so what the balance subtracts is the component
+#: times ``DRY_FACTOR``, not the component.
+SUPPLY_DEDUCTIONS: tuple[str, ...] = ("FieldUse",)
+
+REQUIRED_COMPONENTS: tuple[str, ...] = (
+    "Supply", *DEMAND_COMPONENTS, *SUPPLY_DEDUCTIONS, "NetStorage",
+)
 
 # How far PowerBurn may sit from the independent EIA series before it is
 # called a disagreement, as a fraction of the EIA value.
 CROSS_CHECK_TOLERANCE = 0.25
 
 
+@lru_cache(maxsize=1)
+def dry_factor() -> float:
+    """``pricing/supply``'s marketed-to-dry shrink, read from that module.
+
+    Loaded BY PATH under a private name rather than imported: two components
+    ship a ``fetch.py``, so a bare ``import fetch`` resolves to whichever
+    landed on ``sys.path`` first -- the collision ``balance_history.py``
+    documents from the other direction. Read rather than copied because a
+    second literal 0.763 is a second thing to edit and a chance to disagree;
+    the value itself is an open decision and belongs to one module.
+    """
+    path = PRICING_DIR / "supply" / "fetch.py"
+    spec = importlib.util.spec_from_file_location("balance_supply_fetch", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load the supply component from {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return float(module.DRY_FACTOR)
+
+
+def resolve_components(
+    directory: Path | str,
+    *,
+    wanted: tuple[str, ...] = REQUIRED_COMPONENTS,
+    prefer: tuple[str, ...] = (),
+) -> dict[str, Path]:
+    """Map each wanted component to the one contract file in `directory` that carries it.
+
+    Read the contract, not the filename. Every contract row states its own
+    ``component``, so which file a component sits in is an implementation
+    detail of whoever wrote the directory -- and consumers that hard-coded a
+    filename per component broke on a layout that held everything they needed.
+    ``pricing/runs/`` packs four demand components into ``demand.csv``, and
+    ``net_exports/src/forecast.py`` demanded ``Residential.csv``,
+    ``FieldUse.csv`` and five more siblings that have never existed there.
+
+    Files without a ``component`` column are skipped rather than read: the same
+    directory holds ``balance.csv``, which is this module's OUTPUT and has a
+    column per component instead. Globbing ``*.csv`` without that check feeds
+    the balance its own output.
+
+    A component carried by more than one file raises instead of guessing.
+    ``pricing/runs/`` holds ``power.csv``, ``power_observed.csv`` and
+    ``power_raw.csv``, all three carrying ``PowerBurn``, and the choice between
+    them is a modelling decision: ``waha_netback`` wants the observed
+    calibration because it is anchored on EIA-923's measured burn, which is
+    what ``balance_history.py`` replays. Pass `prefer` -- filenames, in
+    priority order -- to state that choice.
+
+    Returns ``{component: path}`` with exactly one path per component, so
+    ``assemble``'s double-count guard still has one file per component to hold.
+    """
+    directory = Path(directory)
+    if not directory.is_dir():
+        raise ContractError(f"{directory} is not a directory")
+
+    carriers: dict[str, list[Path]] = {}
+    for path in sorted(directory.glob("*.csv")):
+        try:
+            columns = pd.read_csv(path, nrows=0).columns
+        except Exception:
+            continue
+        if "component" not in columns:
+            continue
+        for name in pd.read_csv(path, usecols=["component"])["component"].unique():
+            carriers.setdefault(str(name), []).append(path)
+
+    resolved: dict[str, Path] = {}
+    ambiguous: list[str] = []
+    for name in wanted:
+        candidates = carriers.get(name, [])
+        if len(candidates) == 1:
+            resolved[name] = candidates[0]
+        elif len(candidates) > 1:
+            chosen = [p for stem in prefer for p in candidates if p.name == stem]
+            if chosen:
+                resolved[name] = chosen[0]
+            else:
+                ambiguous.append(
+                    f"{name} is carried by "
+                    + " and ".join(p.name for p in candidates)
+                )
+
+    missing = [name for name in wanted if name not in resolved
+               and name not in {a.split(" is carried")[0] for a in ambiguous}]
+    if missing:
+        raise ContractError(
+            f"no file in {directory} carries component(s) {', '.join(missing)}. "
+            f"Run those components first; this reads their published contract "
+            f"output and has no view of its own. Files present: "
+            f"{', '.join(sorted(p.name for p in directory.glob('*.csv'))) or 'none'}."
+        )
+    if ambiguous:
+        raise ContractError(
+            "; ".join(ambiguous)
+            + ". The balance sums its pivot, so choosing for you could "
+            "double-count or silently swap a calibration. Pass `prefer` with "
+            "the filename you mean."
+        )
+    return resolved
+
+
 def assemble(paths: list[Path]) -> pd.DataFrame:
     """Read component contract CSVs into one balance frame.
 
     Returns one row per (period, period_type, scenario) with a column per
-    component, plus ``local_demand`` and ``implied_exports``. Raises
+    component, plus ``field_use_dry``, ``pipeline_supply``, ``local_demand``
+    and ``implied_exports``. Consumers that close the balance identity want
+    ``pipeline_supply``, not ``Supply``: the latter still carries the lease
+    and plant fuel that never reaches a pipeline. Raises
     ContractError if any file violates the contract, if a required
     component is absent, or if the components do not describe the same set
     of periods -- summing forecasts made for different horizons would be
@@ -110,9 +256,18 @@ def assemble(paths: list[Path]) -> pd.DataFrame:
     ).reset_index()
     wide.columns.name = None
 
+    # `FieldUse` is wet and `Supply` is dry, so the deduction has to be
+    # shrunk before it can be subtracted from the same basis. See the module
+    # docstring: this is the whole of the "field use is not demand" change,
+    # and subtracting the WET volume from either side would be a basis error
+    # of `FieldUse x (1 - DRY_FACTOR)`.
+    wide["field_use_dry"] = (
+        wide[list(SUPPLY_DEDUCTIONS)].sum(axis=1) * dry_factor()
+    )
+    wide["pipeline_supply"] = wide["Supply"] - wide["field_use_dry"]
     wide["local_demand"] = wide[list(DEMAND_COMPONENTS)].sum(axis=1)
     wide["implied_exports"] = (
-        wide["Supply"] - wide["local_demand"] - wide["NetStorage"]
+        wide["pipeline_supply"] - wide["local_demand"] - wide["NetStorage"]
     )
     # `implied_exports` is a residual: it closes the identity by construction
     # and so can never disagree with it. A `NetExports` component is a

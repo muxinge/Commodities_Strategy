@@ -17,13 +17,21 @@ failure mode.
 
 WHAT THE CHART IS FOR
 ---------------------
-The top panel is the total, because the total is what the balance consumes.
-The bottom panel is the composition, stacked, because the composition is the
-thing most likely to be misread: field use is roughly four fifths of this
-component and is **mechanically a fraction of production** (measured RRC lease
-fuel plus `PLANT_FUEL_RATE x production`), not an independent weather-driven
-demand. A reader who takes the total for "Permian heating and industrial load"
-will be wrong by that much, so the measured share goes in the figure title.
+The top panel is the total this component publishes. The bottom panel is the
+composition, stacked, because the composition is the thing most likely to be
+misread: field use is roughly four fifths of this component and is
+**mechanically a fraction of production** (measured RRC lease fuel plus
+`PLANT_FUEL_RATE x production`), not an independent weather-driven demand. A
+reader who takes the total for "Permian heating and industrial load" will be
+wrong by that much, so the measured share goes in the figure title.
+
+AND THE BALANCE DOES NOT CONSUME THE TOTAL AS DEMAND. Only Residential,
+Commercial and Industrial are pipeline deliveries. Field use is lease fuel
+burned at the wellhead and plant fuel burned inside the processing plant, so
+it never reaches a pipeline: `balance.py` deducts it from marketed production
+before the marketed-to-dry shrink rather than subtracting it as demand. That
+is why the bottom panel matters more than the top one -- the top one is a sum
+of two things the balance uses on opposite sides of the identity.
 
 The realised history and the forward are drawn on a real date axis rather than
 on evenly spaced positions. There is a gap between the last observed month and
@@ -113,8 +121,8 @@ def observed(months: int | None = None) -> pd.DataFrame:
 
     `permian.history()` returns one series per `(component, state)`. The
     states are summed **skipping missing months**, which is what
-    `balance_history.rci_fielduse` does and therefore what every fit in the
-    project has been scored against. It is not free: New Mexico's EIA
+    `balance_history.rci` and `balance_history.field_use` do and therefore
+    what every fit in the project has been scored against. It is not free: New Mexico's EIA
     deliveries end earlier than Texas's, so the most recent months of
     Residential, Commercial and Industrial are Texas-only and step DOWN for
     that reason rather than for a physical one. `state_coverage` measures it

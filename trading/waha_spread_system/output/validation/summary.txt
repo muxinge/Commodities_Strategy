@@ -1,0 +1,68 @@
+*** SYNTHETIC PRACTICE DATA – NOT REAL MARKET PRICES ***
+
+WAHA BASIS CALENDAR SPREAD TRADING-POLICY VALIDATION
+
+Chronological windows (policy tuning and replay; nothing is fitted):
+  training: 2023-01-02 through 2024-10-17
+  validation: 2024-10-18 through 2025-05-26
+  test: 2025-05-27 through 2025-12-31
+
+FORECAST ACCURACY IS NOT SCORED HERE. The forecast is read from the waha_netback pricing component, which scores itself and publishes the result; this file evaluates the TRADING POLICY only. The component's published out-of-sample error, read from pricing/waha_netback/runs/forecast/backtest.csv and recomputed nowhere in this system:
+  level RMSE 1.37136, MAE 1.09144, max|e| 2.92569 USD/MMBtu over 39 months (2022-02..2025-04).
+  adjacent-month SPREAD RMSE 1.25014, max 2.93344 USD/MMBtu over 38 adjacent pairs. That is the error a near-minus-far position actually runs, and it is what the stress table is built from.
+  Those months are NOWCASTS priced from their own realised balance, and the pricing run was issued after every decision date in this system; step03 states both, per run and per forecast row.
+
+Validation-selected threshold: 1. It was frozen before the test window and then NEVER TESTED: the frozen policy placed 0 trades there. Read this as an untested setting, not as a result.
+  The selection itself rests on NO EVIDENCE: every threshold in the predeclared grid produced 0 trades over the validation window, so the figure above is the declared default surviving a tie among 3 empty results, not a choice made on measured P&L.
+Active human-ledger settings threshold remains 1; validation never rewrites it.
+Validation tuning excludes signals whose target falls after the validation cutoff.
+Policy tuning may not use test-window outcomes. Nothing in this pipeline is fitted, so there is no model refit to describe.
+
+Per-signal realized spread changes are in trading_evaluation.csv. Scaled scores are not win probabilities.
+
+Scope: human decision ledger (whole supplied history)
+  Net P&L including marked open positions: USD -1,897.53
+  Maximum observed dollar drawdown: USD 5,981.68
+  Trades: 11 (11 closed; 0 open)
+  Non-overlapping completed trade intervals: 6
+  Stress-limit breach days in held book: 0
+  Missing-mark days: 0
+  Turnover: 44 contract sides; 110,000 MMBtu
+  Named pipeline events announced while an affected position was held: 0
+
+Predeclared cost multiplier: 0.5x
+Scope: test systematic shadow
+  NOT EVALUATED: 0 trades were placed in this window, so every figure below is vacuously zero and none of it measures the strategy.
+  Net P&L including marked open positions: USD 0.00
+  Maximum observed dollar drawdown: USD 0.00
+  Trades: 0 (0 closed; 0 open)
+  Missing-mark days: 0
+
+Predeclared cost multiplier: 1x
+Scope: test systematic shadow
+  NOT EVALUATED: 0 trades were placed in this window, so every figure below is vacuously zero and none of it measures the strategy.
+  Net P&L including marked open positions: USD 0.00
+  Maximum observed dollar drawdown: USD 0.00
+  Trades: 0 (0 closed; 0 open)
+  Missing-mark days: 0
+
+Predeclared cost multiplier: 2x
+Scope: test systematic shadow
+  NOT EVALUATED: 0 trades were placed in this window, so every figure below is vacuously zero and none of it measures the strategy.
+  Net P&L including marked open positions: USD 0.00
+  Maximum observed dollar drawdown: USD 0.00
+  Trades: 0 (0 closed; 0 open)
+  Missing-mark days: 0
+
+Interpretation and safeguards:
+- Synthetic results test program plumbing only; they provide no evidence of real Waha profitability.
+- The explicit practice calendar uses weekdays, not a verified historical exchange-holiday calendar.
+- Overlapping 20-session outcomes share the same price history; the trades here are not independent seasons.
+- Non-overlapping trade intervals are a descriptive count, not a statistical independence claim.
+- Human results and automatic systematic shadow results are separate; no real orders are sent.
+- Stops seek an exit at the next observable price. They do not cap losses during gaps.
+- Open positions remain marked at the data endpoint; no final exit is invented.
+- If mark gaps occur, drawdown is only the maximum visible in complete observations and may understate risk.
+- Market-data entitlements, commissions, margin, scenarios, and liquidity rules must be verified for real mode.
+- No 99% VaR is estimated here. Scenario budgets are the main risk limits.
+- Test outcomes must not be used to revise the threshold and then relabel the same dates as untouched test.

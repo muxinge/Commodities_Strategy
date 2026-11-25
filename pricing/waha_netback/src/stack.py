@@ -50,6 +50,10 @@ from pathlib import Path
 import pandas as pd
 
 _PRICING_DIR = Path(__file__).resolve().parents[2]
+#: This component's own src/. floor.py and congestion.py used to live in
+#: pricing/waha_price/src/ and were loaded across the component boundary; they
+#: moved here when that component was retired, since this is their only consumer.
+_SRC_DIR = Path(__file__).resolve().parent
 
 
 def _load(name: str, path: Path):
@@ -66,10 +70,10 @@ def _load(name: str, path: Path):
     return module
 
 
-floor = _load("waha_netback_floor", _PRICING_DIR / "waha_price" / "src" / "floor.py")
+floor = _load("waha_netback_floor", _SRC_DIR / "floor.py")
 congestion = _load(
     "waha_netback_congestion",
-    _PRICING_DIR / "waha_price" / "src" / "congestion.py",
+    _SRC_DIR / "congestion.py",
 )
 capacity = _load(
     "waha_netback_capacity", _PRICING_DIR / "net_exports" / "src" / "capacity.py"
@@ -84,8 +88,7 @@ if not hasattr(capacity, "ANCHOR_SURVEY_DATE"):
 #: each day rather than one illustrative level.
 WTI_MIDLAND_XLSX = (
     _PRICING_DIR
-    / "waha_price"
-    / "data"
+    / "market_data"
     / "bwahm+midland+aguaDulce+soCalBorder"
     / "WTI_Midland.xlsx"
 )
@@ -286,7 +289,15 @@ def shut_in_netback(
         if net_revenue_interest is None
         else float(net_revenue_interest)
     )
-    per_mcf = oil_netback(wti_midland) * interest / gas_oil_ratio
+    # Divided by the dry shrink as well as the GOR: the LP's decision variable
+    # is DRY gas disposed, so shutting in to dispose of one dry Mcf means not
+    # producing 1/DRY_FACTOR wet Mcf and forgoing the oil that came with all
+    # of it. The shrink comes from floor.dry_shrink(), which reads
+    # pricing/supply/fetch.py, so this file holds no copy of the constant.
+    per_mcf = (
+        oil_netback(wti_midland) * interest
+        / (gas_oil_ratio * floor.dry_shrink())
+    )
     return -per_mcf / floor.MMBTU_PER_MCF
 
 

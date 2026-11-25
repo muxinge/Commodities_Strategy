@@ -1,0 +1,7 @@
+pipeline,rate_schedule,receipt_zone,delivery_zone,effective_date,usage_usd_per_dth,usage_max_usd_per_dth,epc_usd_per_dth,fuel_retention_pct,demand_charge_usd_per_dth_day,source
+el_paso,FT-1,Permian Basin,Production Area,2025-01-01,0.0029,0.0029,0.0015,0.41000000000000003,0.0766,"EPNG FERC tariff Part II Sec. 1.1. Production Area Rates, with Sec. 3 fuel and L&U"
+el_paso,FT-1,Permian Basin,Texas,2025-01-01,0.0077,0.0077,0.0015,2.49,0.2216,"EPNG FERC tariff Part II Sec. 1.2. Texas Rates, with Sec. 3 fuel and L&U"
+el_paso,FT-1,Permian Basin,New Mexico,2025-01-01,0.0079,0.0079,0.0015,2.49,0.2243,"EPNG FERC tariff Part II Sec. 1.3. New Mexico Rates, with Sec. 3 fuel and L&U"
+el_paso,FT-1,Permian Basin,Arizona,2025-01-01,0.0093,0.0093,0.0015,2.49,0.2869,"EPNG FERC tariff Part II Sec. 1.4. Arizona Rates, with Sec. 3 fuel and L&U"
+el_paso,FT-1,Permian Basin,Nevada,2025-01-01,0.0094,0.0094,0.0015,2.49,0.3008,"EPNG FERC tariff Part II Sec. 1.5. Nevada Rates, with Sec. 3 fuel and L&U"
+el_paso,FT-1,Permian Basin,California,2025-01-01,0.0096,0.0096,0.0015,2.49,0.3145,"EPNG FERC tariff Part II Sec. 1.6. California Rates, with Sec. 3 fuel and L&U"

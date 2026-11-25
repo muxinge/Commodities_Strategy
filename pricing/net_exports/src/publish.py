@@ -141,17 +141,23 @@ def history(start: str = HISTORY_START, end: str | None = None,
     """Realised egress against realised capacity, Bcf/d, month-start index.
 
     `wants_to_leave` is the same identity the dispatch uses, built from the
-    observed balance: `supply_dry - local_demand - net_storage`. It is what
-    the basin had to move, which is the only history the forward is
+    observed balance: `pipeline_supply - local_demand - net_storage`. It is
+    what the basin had to move, which is the only history the forward is
     comparable to -- there is no measured monthly export series to plot
     beside it, and 73% of export flow publishes nothing.
+
+    `pipeline_supply` and not `supply_dry`: the lease and plant fuel burned
+    before the gas reaches a pipeline is already off it, which is what makes
+    this history comparable to the forward rather than a Bcf/d too high.
     """
     frame = _observed_balance(start, end or str(pd.Period.now("M") - 1))
-    frame = frame.dropna(subset=["supply_dry", "local_demand", "net_storage"])
+    frame = frame.dropna(
+        subset=["pipeline_supply", "local_demand", "net_storage"]
+    )
     index = pd.to_datetime(frame["month"].astype(str) + "-01")
     out = pd.DataFrame(index=index)
     out["wants_to_leave"] = (
-        frame["supply_dry"] - frame["local_demand"] - frame["net_storage"]
+        frame["pipeline_supply"] - frame["local_demand"] - frame["net_storage"]
     ).to_numpy()
     out["capacity"] = capacity.monthly(
         str(frame["month"].iloc[0]), str(frame["month"].iloc[-1]), today=today
@@ -487,7 +493,7 @@ def summary(frame: pd.DataFrame, today, source_vintage,
         "capacity_visibility": _maintenance_visibility(),
         "unmodelled_additions": _unmodelled(frame),
         "method": (
-            "net_exports = min(capacity, supply_dry - local_demand - "
+            "net_exports = min(capacity, pipeline_supply - local_demand - "
             "net_storage), dispatched separately in each of the nine "
             "contract scenarios -- not dispatched once and repeated, which "
             "would export a supply surprise a bound pipeline cannot move. "

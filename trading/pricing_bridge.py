@@ -8,8 +8,7 @@ WHAT THIS DOES: Reads the pricing components' published Waha prices and hands
 READS:  pricing/waha_netback/runs/forecast/waha_netback.csv   (the forward fan)
         pricing/waha_netback/runs/forecast/backtest.csv       (the nowcast history)
         pricing/waha_netback/runs/forecast/metrics.json       (its own backtest error)
-        pricing/waha_price/runs/forecast/waha_price.csv
-        pricing/waha_price/data/ngz                           (Henry Hub monthly settles)
+        pricing/market_data/ngz                           (Henry Hub monthly settles)
 WRITES: Nothing. It is a reader; step03 writes the forecast tables.
 KEY FORMULA: a stress shock is a MEASURED forecast error, not a scenario spread.
 =====================================================================
@@ -73,7 +72,7 @@ error. Two separate facts make that an optimistic scale:
 
 1. The netback band carries capacity uncertainty and nothing else. It contains
    no part of the model's own mean error, and its published backtest coverage is
-   **4 of 39 months**, with the band exactly zero in 35 of those 39
+   **5 of 39 months**, with the band exactly zero in 34 of those 39
    (`pricing/waha_netback/src/compare.py`, `band_vs_error`). Several of the nine
    scenarios are numerically identical in any given month, so the envelope can
    be narrow for reasons that have nothing to do with how wrong the point
@@ -110,9 +109,10 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PRICING_DIR = REPO_ROOT / "pricing"
 # APPENDED, not inserted. The stale duplicate `src` packages that used to sit at
-# trading/src and trading/src_manual_backup are archived under trading/_archive/, so
-# neither the repo root nor trading/ holds a package named `src` any more and the
-# shadowing this guarded against cannot happen today. The append stays because it is
+# trading/src and trading/src_manual_backup were archived to trading/_archive/ and
+# then moved again to bin/trading/_archive/ in the repo cleanup, so neither the repo
+# root nor trading/ holds a package named `src` any more and the shadowing this
+# guarded against cannot happen today. The append stays because it is
 # still the correct order: prepending a directory to sys.path from inside a library
 # can only change which module an importer already on the path resolves to, never
 # usefully. test_settings.py::test_prepending_trading_to_sys_path_cannot_shadow_the_
@@ -147,21 +147,12 @@ MODELS: dict[str, dict[str, str]] = {
         "outright_component": "WahaNetback",
         "basis_component": "WahaNetbackBasis",
     },
-    "waha_price": {
-        "forecast_csv": "waha_price/runs/forecast/waha_price.csv",
-        # This component publishes no backtest metrics or nowcast history of its own.
-        "metrics_json": "",
-        "backtest_csv": "",
-        "compare_module": "",
-        "outright_component": "WahaPrice",
-        "basis_component": "WahaBasis",
-    },
 }
 
 # Henry Hub monthly settles, so a nowcast OUTRIGHT can be turned into the BASIS the
 # WAH contract settles on. `curves` is loaded by path, the same way compare.py loads
 # it, so this module never imports a pricing component as a package.
-HENRY_HUB_CURVE = "waha_price/data/ngz"
+HENRY_HUB_CURVE = "market_data/ngz"
 CURVES_MODULE = "waha_netback/src/curves.py"
 
 # The retired fixture's columns. `pricing/pricing-output-fixture/` used `series`

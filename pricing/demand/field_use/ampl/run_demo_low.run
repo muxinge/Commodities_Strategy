@@ -1,8 +1,0 @@
-reset;
-model model.mod;
-data inputs/demo_low.dat;
-option solver highs;
-solve;
-if solve_result_num >= 100 then { printf "FAILED: %s\n", solve_result; exit 1; }
-printf "AMPL_RESULT,%s,%.15g\n", solve_result, Objective;
-for {t in PERIODS,s in SOURCES} printf "AMPL_VAR\tBuy[%s,%s]\t%.15g\n", t,s, Buy[t,s];

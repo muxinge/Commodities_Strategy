@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pandas as pd
 
-DATA = Path(__file__).resolve().parents[2] / "waha_price" / "data"
+DATA = Path(__file__).resolve().parents[2] / "market_data"
 
 #: Bloomberg's month codes, in calendar order.
 MONTH_CODES = {
@@ -160,7 +160,7 @@ def latest(folder: str | Path) -> pd.Series:
     return newest.set_index("delivery_month")["price"].sort_index()
 
 
-#: Henry Hub's own monthly contracts, `pricing/waha_price/data/ngz`, cover
+#: Henry Hub's own monthly contracts, `pricing/market_data/ngz`, cover
 #: delivery 2022-01 through 2025-04 and then jump to 2027-06. **2025-05
 #: through 2027-05 are missing**, which is most of the window that matters.
 #:

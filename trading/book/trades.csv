@@ -1,0 +1,10 @@
+# REAL DESK TRADES - not practice data. Each row's `source` column states its provenance.
+# entry_basis_usd_per_mmbtu is DELIBERATELY EMPTY: the desk traded intraday on 2026-11-23 and
+# the repo holds no intraday Waha quote. The last real market close before these decisions was
+# Friday 2026-11-20 (FBWAM Z26 -1.394, F27 -1.094, H27 -1.455, K27 -1.642). Those are NOT the
+# fills and are not recorded as such. The desk will supply the 2026-11-23 levels.
+trade_id,decision_time,leg,side,contract_id,delivery_month,bloomberg_ticker,mmbtu,contracts,entry_basis_usd_per_mmbtu,entry_price_status,decided_by,recorded_at,source
+T001,2026-11-23 11:14:00,near,long,WAH_202612,2026-12,FBWAM Z26 Index,100000,40,,PENDING_DESK_FILL,team decision,2026-11-24,DESK TRADE: real position, entry level pending
+T001,2026-11-23 11:14:00,far,short,WAH_202703,2027-03,FBWAM H27 Index,100000,40,,PENDING_DESK_FILL,team decision,2026-11-24,DESK TRADE: real position, entry level pending
+T002,2026-11-23 11:15:00,near,long,WAH_202701,2027-01,FBWAM F27 Index,100000,40,,PENDING_DESK_FILL,team decision,2026-11-24,DESK TRADE: real position, entry level pending
+T002,2026-11-23 11:15:00,far,short,WAH_202705,2027-05,FBWAM K27 Index,100000,40,,PENDING_DESK_FILL,team decision,2026-11-24,DESK TRADE: real position, entry level pending

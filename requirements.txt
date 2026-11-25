@@ -1,26 +1,60 @@
-# One shared environment for the whole pricing project.
+# One environment for the whole project. Install it once, at the repo root:
+#
+#     python3.12 -m venv .venv
+#     .venv/bin/pip install -r requirements.txt
 #
 # The components used to carry a venv each, which was right while they were
-# separately pushable folders and wrong the moment one of them needed a
-# solver: installing AMPL and HiGHS five times over buys nothing. Component
-# requirements.txt files stay as the record of what each one needs; this is
-# what actually gets installed, at the repo root, and `.venv/` is gitignored.
+# separately pushable folders and wrong the moment one of them needed a solver:
+# installing AMPL and HiGHS four times over buys nothing. The per-component
+# requirements.txt files are gone -- they had drifted into three overlapping and
+# partly contradictory dependency lists, and the two under trading/ hard-pinned
+# numpy==2.3.5 and pandas==2.2.3 against an environment that has run on numpy
+# 2.5.5 and pandas 3.1.1 with all 107 trading tests passing. Stale pins that
+# nothing enforces are worse than no pins.
 
 pandas>=2.2
 numpy>=1.26
 scipy>=1.11
 openpyxl>=3.1,<4
-python-calamine>=0.2      # reads the EIA weekly regional .xls
+# No module imports python-calamine and nothing passes engine="calamine". It is
+# kept because pandas warns on every .xlsx read that its default engine moves from
+# openpyxl to calamine in a future version, and this repo reads several hundred
+# workbooks. Verified rather than asserted: an earlier comment here claimed it
+# "reads the EIA weekly regional .xls", which no code does.
+python-calamine>=0.2
+xlrd>=2.0                 # legacy BIFF .xls: pricing/eia_series.py's dnav workbooks
 matplotlib>=3.8           # charts
 pypdf>=5                  # RRC G-3 and the flaring summary tables
-requests>=2.31            # live tariff, notice and EBB fetches
+# pricing/demand/power only -- native_load.py, weather.py, ercot_client.py.
+# An earlier comment here credited it with "live tariff, notice and EBB fetches";
+# those are pricing/net_exports, which uses stdlib urllib and needs nothing here.
+requests>=2.31
+
+# The non-power demand model. All three are genuinely imported by
+# pricing/demand/res&comm+industrial/model/permian/, and their absence from this
+# file meant that component's 29 tests could not even be COLLECTED -- pytest
+# reported 3 collection errors, not 29 failures, so the suite read as absent
+# rather than broken. They pass once these are installed.
+statsmodels>=0.15
+plotly>=5.18
+lxml>=5.0
+
+# AMPL's solver modules are NOT on PyPI -- they are published on AMPL's own
+# index, and without this line `pip install -r requirements.txt` fails with
+# "No matching distribution found for ampl-module-base" and installs NOTHING,
+# because pip aborts the whole resolution. Verified from a fresh clone: that is
+# exactly what happened, and the repo was unrunnable until this line existed.
+--extra-index-url https://pypi.ampl.com
+
 amplpy>=0.14              # the disposal LP, and the dual that is the price
 # The solver itself, which `amplpy` does NOT pull in. Without these a fresh
 # `pip install -r requirements.txt` gives the Python bindings and no solver,
 # and pricing/waha_netback/tests/test_solver.py -- the one artefact proving
 # this environment can return a dual -- fails. They are the same thing
 # `python -m amplpy.modules install highs` installs, named so the install is
-# reproducible from this file alone.
+# reproducible from this file alone. The bundled licence is AMPL's free Demo
+# tier, no registration, with maintenance through 2027-01-31.
 ampl-module-base
 ampl-module-highs
+
 pytest>=8

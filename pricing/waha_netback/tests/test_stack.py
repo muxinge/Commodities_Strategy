@@ -93,11 +93,16 @@ def test_flaring_earns_less_than_any_pipe_and_more_than_shutting_in():
 
 def test_the_shut_in_floor_uses_net_revenue_interest():
     """The operator forgoes their NET share of the oil and stops paying
-    royalty on it, so the loss is scaled by NRI. Working interest gives
-    -$12.93, NRI gives -$9.96, and the worst Waha daily print on record is
-    -$9.52 -- about 40 cents above the NRI floor and three dollars above the
-    working-interest one. The data picks NRI."""
-    assert shut_in_netback(wti_midland=WTI_MIDLAND) == pytest.approx(-9.96, abs=0.15)
+    royalty on it, so the loss is scaled by NRI.
+
+    At $66 WTI Midland, NRI gives -$13.05 and working interest -$16.95. Both
+    sit below the worst Waha daily print on record, -$9.52, so neither is
+    excluded by it. An earlier version of this test read -$9.96 and concluded
+    "the data picks NRI" from a 40-cent margin; that was wrong twice over --
+    the comparison is against a fixed $66 barrel rather than each day's own
+    oil price, and the floor was missing the dry-gas shrink. See
+    `test_the_data_does_not_discriminate_nri_from_working_interest`."""
+    assert shut_in_netback(wti_midland=WTI_MIDLAND) == pytest.approx(-13.05, abs=0.15)
     assert shut_in_netback(wti_midland=WTI_MIDLAND) < -9.52
 
 
@@ -339,10 +344,14 @@ def test_the_closest_approach_is_a_low_oil_day_not_the_deepest_print():
     """And this is why the fixed-$66 reading misleads in BOTH directions.
 
     The tightest the market has ever come to the floor is 2025-10-02 --
-    about 30 cents -- when Waha printed -$8.91 and WTI Midland was $61.19.
-    That is not the deepest gas print; it is the deepest gas print relative
-    to a cheap barrel. A floor that scales with oil is approached on cheap
-    oil days, not on cheap gas days."""
+    about $3.15 on the dry basis -- when Waha printed -$8.91 and WTI Midland
+    was $61.19. That is not the deepest gas print; it is the deepest gas
+    print relative to a cheap barrel. A floor that scales with oil is
+    approached on cheap oil days, not on cheap gas days.
+
+    The gap was 30 cents before the floor was put on a dry-gas basis. The
+    DATE is the finding and it does not move; the margin widened because the
+    floor deepened from -$9.96 to -$13.05 at a $66 barrel."""
     import pandas as pd
 
     prints = stack.congestion_prints()
@@ -355,7 +364,7 @@ def test_the_closest_approach_is_a_low_oil_day_not_the_deepest_print():
         ],
         index=joined["date"],
     )
-    assert gap.min() == pytest.approx(0.296, abs=0.03)
+    assert gap.min() == pytest.approx(3.154, abs=0.03)
     assert str(gap.idxmin().date()) == "2025-10-02"
 
 
@@ -364,10 +373,12 @@ def test_the_data_does_not_discriminate_nri_from_working_interest():
 
     The claim was that the worst print sat 40 cents above the NRI floor and
     three dollars above the working-interest one, so "the data picks NRI".
-    Against each day's own oil price neither floor is ever reached: the
-    closest approach is 30 cents to NRI and $3.04 to working interest, on
-    the same day. Nothing has come near enough to the wider floor to rule
-    it out.
+    Against each day's own oil price neither floor is ever reached: on the
+    dry basis the closest approach is $3.15 to NRI and $6.76 to working
+    interest, on the same day. Nothing has come near enough to the wider
+    floor to rule it out, and putting the floor on a dry-gas basis widened
+    both gaps -- so the history discriminates even less than when this
+    correction was first recorded.
 
     NRI is still the right choice, on reasoning rather than evidence: an
     operator shutting a well in forgoes their NET share of the oil and
@@ -385,7 +396,7 @@ def test_the_data_does_not_discriminate_nri_from_working_interest():
     gap = min(
         p - f for p, f in zip(joined["waha_usd_mmbtu"], working_interest)
     )
-    assert gap == pytest.approx(3.04, abs=0.15)
+    assert gap == pytest.approx(6.757, abs=0.15)
     assert gap > 1.0, "a floor the market came within a dollar of would be ruled out"
 
 
@@ -470,3 +481,42 @@ def test_the_derate_pool_counts_the_quiet_months():
     assert quiet / len(pool) > 0.75, f"{quiet}/{len(pool)} quiet months"
     assert sum(pool) / len(pool) < 0.02
     assert max(pool) < 0.25
+
+
+# --------------------------------------------------------------------------
+# The shut-in floor prices DRY gas, because that is what the LP disposes
+# --------------------------------------------------------------------------
+
+
+def test_the_shut_in_floor_is_per_dry_mmbtu_not_per_wet_mmbtu():
+    """The GOR is Mcf of MARKETED (wet) gas per barrel, but Waha is a pipeline
+    interconnect index: it settles on processed, pipeline-spec gas in $/MMBtu
+    of DRY gas, and the NGLs in the wet stream are sold at NGL prices, not at
+    the gas index. The LP's decision variable is dry gas disposed, so shutting
+    in to dispose of one dry Mcf means not producing 1/DRY_FACTOR wet Mcf and
+    forgoing the oil that came with all of it.
+
+    Without the shrink the floor divides the oil loss over 4.4872 wet Mcf as
+    though every one reached the pipeline; only about 3.42 do. That understated
+    the floor's depth by 23.7% -- and understating depth is the failure that
+    matters for a LOWER bound, because it makes the model claim producers shut
+    in sooner than they would."""
+    import importlib.util
+    import sys
+
+    spec = importlib.util.spec_from_file_location(
+        "floor_dry_check",
+        Path(__file__).resolve().parents[2] / "supply" / "fetch.py",
+    )
+    fetch = importlib.util.module_from_spec(spec)
+    sys.modules["floor_dry_check"] = fetch
+    spec.loader.exec_module(fetch)
+
+    wet_only = -(
+        oil_netback(66.0) * NET_REVENUE_INTEREST / stack.floor.gor()
+    ) / stack.floor.MMBTU_PER_MCF
+    expected = wet_only / fetch.DRY_FACTOR
+
+    assert shut_in_netback(wti_midland=66.0) == pytest.approx(expected, abs=0.01)
+    # The shrink makes it deeper, never shallower.
+    assert shut_in_netback(wti_midland=66.0) < wet_only

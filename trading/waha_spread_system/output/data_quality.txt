@@ -1,0 +1,16 @@
+*** SYNTHETIC PRACTICE DATA – NOT REAL MARKET PRICES ***
+
+DATA MODE: synthetic
+Required headers, provenance, keys, dates, and units: PASS
+contracts: 8 rows
+market_prices: 4,606 rows
+fundamentals: 2,890 rows
+pipeline_events: 4 rows
+stress_scenarios: 7 rows
+human_decisions: 110 rows
+trading_calendar: 848 rows
+Flagged price observations skipped by models: 0
+No missing market price is filled or replaced with a forecast.
+Date-only releases are usable after 23:59:59 UTC on their release date.
+Calendar accuracy and vendor entitlements must be verified externally for real mode.
+WAH basis calendars only. FQW/HH metadata do not enable trading those products.

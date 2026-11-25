@@ -3,20 +3,47 @@
 The last term of the Permian gas balance:
 
 ```
-supply = local demand + net exports + net storage
+pipeline supply = local demand + net exports + net storage
 ```
 
-**`validated: false`, permanently.** Read the last section before using any
-number here.
+**`validated: false`, permanently, by design.** There are 23 days of measured
+truth and no prospect of more, the capacity-congestion mechanism this
+component was built to feed could not be demonstrated on the forward curve,
+and that is published rather than buried. Read *Design decisions* before using
+any number.
 
-## What this component is, and why it is not a residual
+**It also stops working on 2027-01-04**, regardless of committed data.
+`src/nagf.py:36 MAX_DROP_AGE_DAYS = 45` runs out against a drop dated
+2026-11-20, and `nagf.load_balance` raises rather than forecasting from a
+stale basin. A fresh hand-exported NAGF drop is the only fix.
+
+## What this is
+
+| file | what it does |
+|---|---|
+| `src/nagf.py` | parse the drop; capacity from flow ÷ utilisation; the vendor's own residual; staleness guard |
+| `src/capacity.py` | the step series: measured anchor, published in-service dates, constant unobservable share |
+| `src/ebb.py` | Transwestern's capacity board; El Paso's CAPACITY page recorded as unreachable; never raises into capacity |
+| `src/maintenance.py` | planned-outage NOTICES: EPNG's maintenance calendars and Transwestern's PSO csv; the two together are 19% of takeaway |
+| `src/forecast.py` | the dispatch, the per-scenario contract output, the sidecar, and a CLI |
+| `src/publish.py` | a **second** CLI: the chart, plus the band, method and limits folded into `summary.json`. It takes different input file names from `forecast.py` — see *Running it* |
+| `src/reconcile.py` | the gate, the directional check, `summary.json` |
+| `src/tariffs.py`, `src/flaring.py` | the FERC tariff sheets and the RRC flaring summaries, both parsed with the standard library |
+| `reference_capacity_balance/` | **preserved source references only — not a model.** Holds the takeaway-additions survey `capacity.IN_SERVICE` and `KNOWN_UNMODELLED` are reconciled against, the Permian STEO history the 35-month reconstruction uses, and an earlier standalone balance script kept for provenance. |
+
+### Why this is not a residual
 
 Net exports is neither forecast nor a residual. It is a **dispatch output
 bounded by a forecast constraint**:
 
 ```
-net_exports = min(capacity, supply_dry − local_demand − net_storage)
+net_exports = min(capacity, pipeline_supply − local_demand − net_storage)
 ```
+
+`pipeline_supply` is `balance.py`'s own column: `Supply − FieldUse ×
+DRY_FACTOR`. Lease and plant fuel burns at the wellhead and inside the
+processing plant, so it never reaches a pipeline and is not demand either;
+`local_demand` is pipeline deliveries only (R/C/I plus power burn).
 
 That shape comes from how power markets are modelled. A production-cost model
 forecasts demand and transmission *ratings* exogenously, then lets flows and
@@ -38,7 +65,108 @@ disagree with it; an independently sourced second number is the only thing
 that can catch a component being wrong, which is exactly how the 30%
 marketed-versus-dry supply error surfaced.
 
-## When the constraint binds: a game of chicken, not a curtailment
+## Running it
+
+From the repo root, after the root install (see [`../README.md`](../README.md)):
+
+```bash
+cd pricing/net_exports
+../../.venv/bin/python src/forecast.py \
+    --inputs ../runs --out ../runs \
+    --source-vintage 2026-11-20 --nagf-exports 19.471
+```
+
+`--inputs`, `--out` and `--source-vintage` are all required.
+
+**`--inputs` is a directory of contract CSVs, resolved by component rather
+than by filename.** It used to want one file per contract component name —
+`Supply.csv`, `FieldUse.csv` and five more — which are not the names
+`pricing/runs/` uses, so the documented command failed on a directory holding
+every component it needed. `balance.resolve_components` now reads each row's
+own `component` column and asks which file CARRIES a component, so
+`pricing/runs/`'s `supply.csv`, `demand.csv` (R/C/I and FieldUse in one
+file), `net_storage.csv` and `power*.csv` work as they are. It refuses by
+COMPONENT name when nothing supplies one, and refuses rather than guessing
+when two files carry the same one — which `pricing/runs/` does for
+`PowerBurn`, so this component passes `prefer=("power.csv",)`.
+
+Two further things a run will teach you the hard way:
+
+- **Every input must carry the same period set.** `balance.assemble` refuses
+  to sum mismatched horizons, so all the components have to be run at the same
+  `--today`, or their `day` periods will not line up.
+- **`Supply` must be the DRY series.** Fed MARKETED gas, which
+  `pricing/runs/supply.csv` used to carry, the reconciliation gate **fails at
+  20.2%** against its 8.0% tolerance. Fed a dry `Supply` from a current
+  `pricing/supply/forecast.py` run, the same command passes at **5.3%**. The
+  dispatch itself reads `balance.assemble`'s `pipeline_supply`, which takes
+  the lease and plant fuel off that dry series.
+
+`--source-vintage` is the drop's own `as_of`, **not** the run date:
+`contract.require_fresh` reads that field, so a run date there would report a
+months-old manual export as zero days old. Omit `--nagf-exports` and the
+reconciliation gate does not run and says so in `summary.json`, rather than
+claiming a pass it could not compute.
+
+A successful run prints one line — `net exports: 189 contract rows, gate
+PASSES at 5.3% against a 8.0% tolerance, validated=False` — and writes
+`net_exports.csv`, `net_exports_sidecar.csv` and `summary.json` to `--out`.
+
+### The chart, from the second CLI
+
+`src/publish.py` writes `net_exports.png` and extends `summary.json`. It is a
+separate entry point and **it does not take the same input file names**: it
+wants `supply.csv`, `demand.csv`, `power.csv`, `net_storage.csv` — the names
+`pricing/runs/` actually uses, which is also its default — where
+`forecast.py` wants one file per contract component. Two CLIs in one
+component disagreeing about their inputs is a wart, not a design.
+
+```bash
+cd pricing/net_exports
+../../.venv/bin/python src/publish.py --out runs/forecast \
+    --today 2026-11-13 --source-vintage 2026-11-20
+```
+
+`--today` is required and not defaulted, deliberately: `capacity.monthly`
+raises once a documented addition has come due, so the date that pins the
+survey has to be a decision rather than the clock.
+
+**What it prints is a direct demonstration of the dry-versus-marketed
+problem.** Against `pricing/runs/` as committed, with its marketed `Supply`:
+
+```
+net exports: 6 months, base 25.254 Bcf/d, binding in 6/6 by 3.350-4.336 Bcf/d,
+published band 0.000 Bcf/d, validated=False
+```
+
+Against the same directory with a dry `Supply` substituted:
+
+```
+net exports: 6 months, base 22.209 Bcf/d, binding in 0/6 by 0.000-0.000 Bcf/d,
+published band 2.179 Bcf/d, validated=False
+```
+
+The marketed series is above takeaway capacity, so the constraint binds in
+every month and all nine scenarios clip to the same 25.254 — which is where
+`publish.py`'s own docstring claim that "the band on `NetExports` is zero
+wide, and that is the finding" comes from. **On a correct dry input the band
+is 2.179 Bcf/d wide and nothing binds**, which is what *What was measured*
+below describes. Feed it dry gas.
+
+## Testing it
+
+```bash
+.venv/bin/python -m pytest pricing/net_exports/tests -q -m "not network"
+# 234 passed, 9 deselected -- about 3 seconds
+```
+
+Drop the `-m` filter to hit the live tariff, notice and EBB boards; those 9
+tests are the only ones that touch the network, and they are also how the
+gitignored `data_cache/maintenance/epng/` scrape cache is rebuilt.
+
+## Design decisions
+
+### When the constraint binds: a game of chicken, not a curtailment
 
 Permian gas is **associated** — it comes out with the oil whether anyone wants
 it or not, because oil revenue carries the economics. So when takeaway binds,
@@ -57,8 +185,8 @@ threshold.** Permian gas is associated, so to avoid flowing a marginal Mcf a
 producer must shut in the oil carrying it, forgoing `oil_netback / GOR` of oil
 revenue. STEO publishes both Permian crude and marketed gas, so GOR is
 observable: **4.49 Mcf/bbl on a trailing year, and rising from 3.84.** At a
-$60/bbl wellhead netback that puts the floor near **−$12.90/MMBtu** (−$8.60 at
-$40, −$17.19 at $80). Two consequences:
+$60/bbl wellhead netback that puts the floor near **−$16.90/MMBtu** (−$11.27 at
+$40, −$22.53 at $80), after the dry-gas shrink. Two consequences:
 
 - It explains why **−$9.52 happened without production stopping** — the market
   was still above the floor, so no producer had reason to curtail.
@@ -77,7 +205,7 @@ component's real output; that was wrong, because it is zero in every month
 ever reconstructed. The signal is in how full the pipes are, not in an
 overflow that has never occurred.
 
-## Dry gas, and the two factors
+### Dry gas, and the two factors
 
 | factor | value | where it lives | used by |
 |---|---:|---|---|
@@ -87,6 +215,11 @@ overflow that has never occurred.
 The balance closes on **dry** gas, because it is a physical identity and
 marketed production still carries the NGLs extracted before the gas reaches a
 pipeline. EIA, December 2025: Permian dry 22.2 Bcf/d against marketed 29.1.
+
+It closes on `pipeline_supply` rather than `Supply`, which is the same
+argument carried one step further: the lease and plant fuel comes off marketed
+production before the shrink, `(marketed − FieldUse) × DRY_FACTOR`, because it
+is measured wet at the wellhead and in the plant. 0.900 Bcf/d for 2026-12.
 
 `NAGF_COVERAGE` is NAGF's pipeline receipts as a fraction of dry gas. It is an
 artifact of which pipelines report to one vendor, **not a physical quantity**,
@@ -102,7 +235,7 @@ the Permian Basin" while 29.1 is "the geographic Permian region" — different
 footprints, so the ratio may understate dry gas by excluding conventional
 production. One named constant, one edit to correct.
 
-## The capacity series
+### The capacity series
 
 Its **level** is measured and only its **changes** assumed. `nagf.named_leg_capacity`
 backs 18.653 Bcf/d out of flow ÷ utilisation for 14 legs; `OTHER_INTRASTATE_BCF_D
@@ -123,7 +256,7 @@ would claim an observation no public source makes. (That 76.5% is a share of
 *capacity*; the 73% quoted elsewhere for the same pipelines is their share of
 measured export *flow*. Two different denominators, close by coincidence.)
 
-### Two guards the series needs, because a step function has no opinion
+#### Two guards the series needs, because a step function has no opinion
 
 `reference_capacity_balance/data/permian_takeaway_additions.csv` — in this
 component's own directory — lists additions out to 2029. Five are flagged
@@ -144,7 +277,7 @@ fresh drop. This matters because `nagf`'s own age check guards
 this guard existed `monthly("2028-01", "2028-06")` returned a 2026-measured
 anchor with no complaint from anywhere.
 
-## The feed is manual, and goes stale loudly
+### The feed is manual, and goes stale loudly
 
 The NAGF drop is hand-exported from a terminal. There is no API, and no free
 alternative for 73% of export flow. So `nagf.load_balance` **raises** past
@@ -152,7 +285,7 @@ alternative for 73% of export flow. So `nagf.load_balance` **raises** past
 failure mode this guard exists for is a months-old export quietly feeding a
 live price.
 
-## What the reference data itself cannot do
+### What the reference data itself cannot do
 
 **NAGF's own Permian balance does not close**, by **+1.758 Bcf/d — 8.0% of its
 own supply, sd 0.166**. Systematic, not noise. That is the tolerance our
@@ -165,12 +298,17 @@ that. It is very likely the vendor's own balancing plug, which makes the
 "measured" export total partly a residual as well, and this gate softer than
 it looks.
 
-## What was measured, and what failed
+### What was measured, and what failed
 
-**The reconciliation gate passes.** Our dry-basis 21.836 Bcf/d against NAGF's
-19.471 measured — 21.00 on a dry-equivalent basis — is a gap of **4.0%**,
-inside the 8.0% tolerance. Before the dry-gas correction the same comparison
-was **50%** out.
+**The reconciliation gate passes.** Our pipeline-basis 22.119 Bcf/d against
+NAGF's 19.471 measured — 21.004 on a dry-equivalent basis — is a gap of
+1.114 Bcf/d, or **5.3%**, inside the 8.0% tolerance. Before the dry-gas
+correction the same comparison was **20.2%** out.
+
+The 8.0% bar is not a round number chosen to be passed: it is NAGF's own
+unclosed residual, the amount by which its Permian supply exceeds its own
+uses. A tighter bar than the reference data meets would manufacture
+failures.
 
 **The dispatch is currently inert.** On the live forecast, constrained volume,
 binding days and curtailment are all **zero in every month**, and the
@@ -285,7 +423,7 @@ point, and keeps the sum available as an upper bound). Against headroom of
 even a scrapable El Paso four times larger would top out near 0.8 Bcf/d, an
 order of magnitude short of flipping a binding condition.
 
-## Why `validated` is false and will stay false
+### Why `validated` is false and will stay false
 
 Every other component here was scored against a measured target with a naive
 baseline to beat. This one has **23 days** of measured truth and no prospect
@@ -301,26 +439,21 @@ Other standing limits: storage is taken as given, so when takeaway binds real
 operators inject more than our storage component predicts; and the
 `CURTAILMENT_THRESHOLD_BCF_D` is an assumption with no measurement behind it.
 
-## Layout
+## Dependencies
 
-| file | what it does |
-|---|---|
-| `src/nagf.py` | parse the drop; capacity from flow ÷ utilisation; the vendor's own residual; staleness guard |
-| `src/capacity.py` | the step series: measured anchor, published in-service dates, constant unobservable share |
-| `src/ebb.py` | Transwestern's capacity board; El Paso's CAPACITY page recorded as unreachable; never raises into capacity |
-| `src/maintenance.py` | planned-outage NOTICES: EPNG's maintenance calendars and Transwestern's PSO csv; the two together are 19% of takeaway |
-| `src/forecast.py` | the dispatch, the per-scenario contract output, the sidecar, the CLI |
-| `src/reconcile.py` | the gate, the directional check, `summary.json` |
-| `reference_capacity_balance/` | **preserved source references only — not a model.** Holds the takeaway-additions survey `capacity.IN_SERVICE` and `KNOWN_UNMODELLED` are reconciled against, the Permian STEO history the 35-month reconstruction uses, and an earlier standalone balance script kept for provenance. |
+Everything from the root `requirements.txt`; the per-component requirements
+file was removed in this cleanup. **This component has the smallest
+dependency set in `pricing/`, and `src/maintenance.py` says so in a comment:
+numpy, pandas, openpyxl and pytest.** `openpyxl` is the `pandas.read_excel`
+engine for the NAGF drop and the takeaway survey; `matplotlib` is needed for
+`src/publish.py`'s chart.
 
-```bash
-.venv/bin/python -m pytest tests/ -q -m "not network"   # drop the filter to hit the live board
-.venv/bin/python src/forecast.py --inputs ../runs --out ../runs \
-    --source-vintage 2026-11-20 --nagf-exports 19.471
-```
+Everything else is the standard library, on purpose. The tariff, notice, EBB
+and flaring fetches use `urllib.request`, **not `requests`**. There is no
+`lxml`, `bs4` or `html5lib`, so `pandas.read_html` cannot be used and the
+notice and board HTML is parsed with `re` instead. The RRC flaring PDFs are
+decompressed with `zlib` rather than `pypdf`.
 
-`--source-vintage` is the drop's own `as_of`, **not** the run date:
-`contract.require_fresh` reads that field, so a run date there would report a
-months-old manual export as zero days old. Omit `--nagf-exports` and the
-reconciliation gate does not run and says so in `summary.json`, rather than
-claiming a pass it could not compute.
+No solver, no API key, no credentials. The one input that cannot be fetched is
+the NAGF drop, which is hand-exported from a terminal because no API reaches
+it — and which is why `MAX_DROP_AGE_DAYS` exists.

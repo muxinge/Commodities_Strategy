@@ -92,13 +92,11 @@ def test_the_bridge_reads_the_pricing_contract_not_a_fixture():
     assert len(frame) == 9 * frame.delivery_month.nunique()
 
 
-def test_the_bridge_reads_the_competing_model_through_the_same_door():
-    """waha_price is the other live component. Same contract, same shape."""
-    frame = load_pricing_forecast("waha_price")
-    assert set(frame.scenario) == set(contract.SCENARIOS)
-    assert len(frame) == 9 * frame.delivery_month.nunique()
-    assert frame["basis_usd_per_mmbtu"].notna().all()
-    assert frame["outright_usd_per_mmbtu"].notna().all()
+# `test_the_bridge_reads_the_competing_model_through_the_same_door` was here. It
+# read waha_price through the same MODELS registry to prove the door was generic
+# rather than netback-shaped. That component is retired, so there is no second
+# model to read; what the test protected -- that an unknown name raises instead of
+# silently falling back -- is covered by the refusal test below.
 
 
 def test_the_bridge_refuses_the_retired_fixture_schema():

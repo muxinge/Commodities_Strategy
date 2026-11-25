@@ -9,7 +9,7 @@ is just how to run it.
 
 ## Prerequisites
 
-- `/opt/anaconda3/bin/python3` (this environment's Python; `pandas`,
+- `../../../.venv/bin/python` (this environment's Python; `pandas`,
   `numpy`, `requests`, `openpyxl` already present).
 - No credentials of any kind are required for anything below. ERCOT's
   credentialed API (`ercot_client.py`) is never called at run time by this
@@ -30,7 +30,7 @@ Downloads the two archives and extracts only the three sheets
 ## 2) Run the tests
 
 ```bash
-/opt/anaconda3/bin/python3 -m pytest tests/ -q
+../../../.venv/bin/python -m pytest tests/ -q
 ```
 
 `test_footprint.py` needs step 1's workbooks (skips itself if they're
@@ -47,7 +47,7 @@ much faster once `.cache/` is warm.
 ## 3) Produce a forecast
 
 ```bash
-/opt/anaconda3/bin/python3 forecast.py
+../../../.venv/bin/python forecast.py
 ```
 
 Prints the `pricing.contract`-conforming PowerBurn forecast (every period
@@ -72,7 +72,7 @@ see README.md for why.
 ## 4) Reproduce the measurement behind README.md's scorecard
 
 ```bash
-/opt/anaconda3/bin/python3 -c "
+../../../.venv/bin/python -c "
 import backtest, forecast
 history = forecast.history_for('archive')
 scored = backtest.score(history[['target'] + forecast.CANDIDATES['both']], range(1, 7))
