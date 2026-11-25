@@ -5,8 +5,10 @@ Permian gas production from the EIA Short-Term Energy Outlook, series
 dry gas, and **`SupplyMarketed`**, the wet series as STEO publishes it.
 
 This is an **ingestion layer with a revision-error band, not a scored
-model.** It carries no `validated` flag because there is nothing here to
-validate: the forecast months are EIA's own forecast, not ours.
+model.** It publishes **`validated: false`** — `publish.py` emits the flag
+with its reason — because there is nothing here to validate: the forecast
+months are EIA's own forecast, not ours, so scoring them would be scoring
+EIA's model and nothing in this component would change on the result.
 
 ## What this is
 

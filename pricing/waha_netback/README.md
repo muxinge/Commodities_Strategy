@@ -132,7 +132,7 @@ precision — not approximately, identically. Egress runs 12.95–18.78 Bcf/d an
 never exhausts a route. What the model measures is **Waha ≈ Gulf Coast price −
 $0.53**: a basis identity with one fitted constant. The destination price
 *alone* — no spread, no LP — correlates **+0.883** over the long window
-against the full model's +0.875.
+against the full model's +0.877.
 
 **And the market's own Waha forward beats it on every metric.** The Waha basis
 contract publishes a forward for the same delivery month, settling at the same

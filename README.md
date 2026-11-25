@@ -34,9 +34,18 @@ forecast.** It reads the pricing model's published output through
 `trading/pricing_bridge.py`; the duplicate forecaster it shipped with was
 deleted, and `trading/INTEGRATION.md` is the record of what went and why.
 
-Next pages: [`pricing/README.md`](pricing/README.md),
-[`trading/README.md`](trading/README.md), then the component README under each
-folder.
+**Looking for the numbers? [`METRICS.md`](METRICS.md).** Every component's
+measured performance in one place — the price model's correlation and MAE with
+the benchmarks that beat it, forecast accuracy by horizon for the three
+components that have one, which figures are safe to screenshot and which
+committed artefacts are stale. Each figure there was recomputed from a file or
+a command rather than copied from prose, and it names the places in this repo
+that still print a superseded number.
+
+Next pages: [`METRICS.md`](METRICS.md) for results,
+[`pricing/README.md`](pricing/README.md) and
+[`trading/README.md`](trading/README.md) for method, then the component README
+under each folder.
 
 ## Install: one environment, one requirements file
 
@@ -181,7 +190,7 @@ collide, so the suites are run one component at a time:
 
 | command (from the repo root unless noted) | result | time |
 | --- | --- | --- |
-| `.venv/bin/python -m pytest pricing/tests -q` | 60 passed | 49 s |
+| `.venv/bin/python -m pytest pricing/tests -q` | 68 passed | 48 s |
 | `.venv/bin/python -m pytest pricing/supply/tests -q` | 25 passed | 92 s |
 | `.venv/bin/python -m pytest "pricing/demand/res&comm+industrial/tests" -q` | 4 passed | 10 s |
 | `cd "pricing/demand/res&comm+industrial/model" && PYTHONPATH=. ../../../../.venv/bin/python -m pytest tests -q` | 29 passed | 17 s |
@@ -192,10 +201,12 @@ collide, so the suites are run one component at a time:
 | `.venv/bin/python -m pytest pricing/dashboard -q` | 21 passed | 51 s |
 | `.venv/bin/python -m pytest trading/tests -q` | 106 passed | 78 s |
 
-**907 tests, every suite green, no xfail.** Verified from a fresh clone, not
+**915 tests, every suite green, no xfail.** Verified from a fresh clone, not
 from this working tree: cloned to a temp directory, built a new venv, ran
 `pip install -r requirements.txt`, and ran all ten suites plus the `net_exports`
-CLI, the trading pipeline and a dashboard rebuild.
+CLI, the trading pipeline and a dashboard rebuild. `pricing/tests` was
+re-counted at 68 on 2026-11-24, which is where the earlier total of 907 came
+from.
 Drop `-m "not network"` on `pricing/net_exports` to hit the live pipeline
 boards. `pytest.mark.slow` is used in the power suite but never registered, so
 `-m "not slow"` is unreliable.
@@ -204,7 +215,7 @@ boards. `pytest.mark.slow` is used in the power suite but never registered, so
 
 | path | what it is | state |
 | --- | --- | --- |
-| [`pricing/supply/`](pricing/supply/README.md) | EIA STEO ingestion with a revision-error band; publishes `Supply` as dry gas and `SupplyMarketed` beside it | no `validated` flag — this is ingestion, not a scored model |
+| [`pricing/supply/`](pricing/supply/README.md) | EIA STEO ingestion with a revision-error band; publishes `Supply` as dry gas and `SupplyMarketed` beside it | `validated: false` — this is ingestion, not a scored model, and `publish.py` emits the flag saying so |
 | [`pricing/demand/res&comm+industrial/`](pricing/demand/res&comm+industrial/README.md) | Residential, Commercial, Industrial, Field Use | `validated: false`. R&C do not beat seasonal-naive, Industrial has no selected driver, and Field Use — ~80% of the component — is mechanically `PLANT_FUEL_RATE × production` |
 | [`pricing/demand/power/`](pricing/demand/power/README.md) | ERCOT Far West load regression plus a merit-order capacity factor, plus New Mexico | backtested with an honest scorecard; loses to persistence on one of its two load sources, and its level rests on one scalar fitted on one year |
 | [`pricing/net-storage/`](pricing/net-storage/README.md) | Texas and New Mexico working-gas change, from 92 Railroad Commission G-3 reports | `validated: false`, and the hypothesis was **tested and rejected** — see below |
@@ -216,6 +227,7 @@ boards. `pytest.mark.slow` is used in the power suite but never registered, so
 | `trading/pricing_bridge.py` | the only reader of the pricing model's published output | reads; writes nothing |
 | `trading/book/trades.csv` | **two real desk trades**, decided 2026-11-23, entry levels pending | real positions. No code reads it |
 | [`bin/`](bin/README.md) | the 2026-11-24 cleanup's **recycle bin** — not a source directory, and nothing in it is imported by live code or any test | kept so the removals can be audited and cheaply restored |
+| [`METRICS.md`](METRICS.md) | every component's measured performance and benchmarks in one page, plus which figures are slide-safe | the scoreboard; the component READMEs are the method |
 
 `pricing/VALIDATION.md` records what was verified during consolidation and
 `pricing/SOURCE_MANIFEST.json` the provenance of every copied file.

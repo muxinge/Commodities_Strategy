@@ -35,7 +35,7 @@ dependencies.
 
 | Folder | Emits | Tests | State |
 | --- | --- | ---: | --- |
-| [`supply/`](supply/README.md) | `Supply` (dry), `SupplyMarketed` (wet) | 25 | STEO ingestion with a revision-error band from 29 prior vintages. Not a scored model — no `validated` flag |
+| [`supply/`](supply/README.md) | `Supply` (dry), `SupplyMarketed` (wet) | 25 | **`validated: false`.** STEO ingestion with a revision-error band from 29 prior vintages. Not a scored model: `base` is EIA's own projection taken unchanged, so the flag's reason is that there is nothing of ours to score |
 | [`demand/res&comm+industrial/`](demand/res&comm+industrial/README.md) | `Residential`, `Commercial`, `Industrial`, `FieldUse` | 4 + 29 | **`validated: false`.** R&C do not beat seasonal-naive; Industrial has no selected driver; Field Use is ~80% of the component and is mechanically `PLANT_FUEL_RATE × production`. 4 tests here, 29 in `model/` |
 | [`demand/power/`](demand/power/README.md) | `PowerBurn` | 103 | **`validated: false`.** 22 ERCOT Far West counties + NM Eddy/Lea, keyless load 2019–2026, honest rolling-origin scorecard. Loses to persistence on the archive load source |
 | [`net-storage/`](net-storage/README.md) | `NetStorage` | 233 | **`validated: false`, and the hypothesis was tested and rejected.** Rolling-intrinsic scores 4.87 Bcf change-MAE against the seasonal median's 2.90 and zero-change's 3.14, so `base` now ships as the seasonal median |
@@ -233,8 +233,13 @@ client's committed 2025 extract as a plain CSV instead.
   change, 31.2 → 23.8 Bcf/d — because the balance is a physical identity and
   marketed production still carries the NGLs extracted before the gas reaches
   a pipeline. The wet series ships beside it as `SupplyMarketed`. Any run
-  output older than this change carries marketed gas in the `Supply` column,
-  and `pricing/runs/supply.csv` is exactly that.
+  output older than this change carries marketed gas in the `Supply` column.
+  **`pricing/runs/supply.csv` is dry as of 2026-11-24** — its own `method`
+  column reads `× DRY_FACTOR 0.763 -> dry gas` and `Supply` is 23.806 Bcf/d
+  for 2026-12. Note that `pricing/supply/runs/forecast/summary.json`'s
+  `published_contract_check` block still reports the old defect
+  (`publishes_marketed_as_supply: true`, 31.2009 Bcf/d); that check was
+  measured against the pre-fix file and is stale, not a live warning.
 - **Net exports is a component, and `implied_exports` is still a residual.**
   `balance.py` reports both numbers and their `net_exports_discrepancy`, and
   prefers neither. The residual closes the identity by construction and so

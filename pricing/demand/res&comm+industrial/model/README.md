@@ -202,11 +202,21 @@ KEPT between the two conventions for a threshold-sensitive reason: a ~6% MAE
 reduction on the smaller 24-origin selection window clears the 5% `tol`, while
 the same regressor on the full 36-origin window does not. Measured correlation
 favours HDD strongly and production weakly-negatively on both sample lengths,
-which sits uneasily next to the live run keeping it. This reads like
+which sits uneasily next to a run that keeps it. This reads like
 forward-selection threshold noise at the margin of a small sample rather than
 a real driver — but keeping it, requiring a stricter threshold, or requiring
-agreement across both origin conventions is a human's call. As shipped the
-step is offered and the live decision for Residential is KEPT.
+agreement across both origin conventions is a human's call.
+
+**That call was made, and as shipped the step is NOT offered to Residential.**
+`permian/model.py` sets `PRODUCTION_COMPONENTS = frozenset({"Field Use"})`, so
+`select_cfg` never evaluates the production step for Residential, Commercial or
+Industrial: it records
+`"excluded by decision: offered to Field Use only"` in the ablation table's
+`decision` column and logs `EXCLUDED (offered to Field Use only)`. Field Use is
+the only component the step reaches, and it keeps it knowingly — the regressor
+correlates 0.992 with the target in levels, which is an identity rather than a
+discovery. **The table above is the historical measurement that informed the
+decision, not a description of what ships.**
 
 Tests: `tests/test_regressors.py`.
 

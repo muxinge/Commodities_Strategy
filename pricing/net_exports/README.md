@@ -98,7 +98,7 @@ Two further things a run will teach you the hard way:
 - **`Supply` must be the DRY series.** Fed MARKETED gas, which
   `pricing/runs/supply.csv` used to carry, the reconciliation gate **fails at
   20.2%** against its 8.0% tolerance. Fed a dry `Supply` from a current
-  `pricing/supply/forecast.py` run, the same command passes at **4.5%**. The
+  `pricing/supply/forecast.py` run, the same command passes at **5.3%**. The
   dispatch itself reads `balance.assemble`'s `pipeline_supply`, which takes
   the lease and plant fuel off that dry series.
 
@@ -109,7 +109,7 @@ reconciliation gate does not run and says so in `summary.json`, rather than
 claiming a pass it could not compute.
 
 A successful run prints one line — `net exports: 189 contract rows, gate
-PASSES at 4.5% against a 8.0% tolerance, validated=False` — and writes
+PASSES at 5.3% against a 8.0% tolerance, validated=False` — and writes
 `net_exports.csv`, `net_exports_sidecar.csv` and `summary.json` to `--out`.
 
 ### The chart, from the second CLI
@@ -300,10 +300,15 @@ it looks.
 
 ### What was measured, and what failed
 
-**The reconciliation gate passes.** Our dry-basis 21.836 Bcf/d against NAGF's
-19.471 measured — 21.00 on a dry-equivalent basis — is a gap of **4.0%**,
-inside the 8.0% tolerance. Before the dry-gas correction the same comparison
-was **50%** out.
+**The reconciliation gate passes.** Our pipeline-basis 22.119 Bcf/d against
+NAGF's 19.471 measured — 21.004 on a dry-equivalent basis — is a gap of
+1.114 Bcf/d, or **5.3%**, inside the 8.0% tolerance. Before the dry-gas
+correction the same comparison was **20.2%** out.
+
+The 8.0% bar is not a round number chosen to be passed: it is NAGF's own
+unclosed residual, the amount by which its Permian supply exceeds its own
+uses. A tighter bar than the reference data meets would manufacture
+failures.
 
 **The dispatch is currently inert.** On the live forecast, constrained volume,
 binding days and curtailment are all **zero in every month**, and the

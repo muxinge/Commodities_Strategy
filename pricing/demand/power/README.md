@@ -203,7 +203,7 @@ score.
 | archive (2019-01..2026-10, n=16,611) | weekend | 1,305.0 | 23.97% | 2.43% | 2.70% | **no** |
 | archive (2019-01..2026-10, n=16,611) | temperature | 1,289.0 | 23.68% | 2.43% | 2.70% | **no** |
 | archive (2020-01..2026-10, n=14,421) | production | 235.7 | 4.12% | 2.41% | 2.68% | **no** |
-| archive (2020-01..2026-10, n=14,421) | both | 212.1 | 3.70% | 2.41% | 2.68% | **no** |
+| archive (2020-01..2026-10, n=14,421) | both | 222.7 | 3.89% | 2.41% | 2.68% | **no** |
 | api (2025 only, n=1,623) | both | 165.2 | **2.15%** | 2.68% | 2.85% | yes |
 
 **Monthly, horizons 1–6 pooled** (`step="MS"`, seasonal-naive at 12 months,
@@ -214,7 +214,24 @@ score.
 | weekend | 2019-01..2026-10 | 405 | 30.04% | 4.61% | 11.78% |
 | temperature | 2019-01..2026-10 | 405 | 29.30% | 4.61% | 11.78% |
 | production | 2020-01..2026-10 | 333 | 4.40% | 4.16% | 11.59% |
-| **both** | 2020-01..2026-10 | 333 | **3.90%** | 4.16% | 11.59% |
+| **both** | 2020-01..2026-10 | 333 | **5.88%** | 4.16% | 11.59% |
+
+**The model columns above move with every STEO release, and these were
+re-measured on 2026-11-24.** The `production` and `both` candidates regress on
+`fetch.steo_series(MARKETED_GAS)` at the CURRENT release, so a new vintage
+changes the fit and therefore the score. Reproduced with this file's own
+RUNBOOK command: daily `both` is MAE 222.7 / WAPE 3.89% where an earlier
+measurement recorded 212.1 / 3.70%, and monthly `both` is 5.88% where an
+earlier measurement recorded 3.90%. **The baselines reproduce bit-exactly in
+both cases** -- persistence 2.41% and seasonal-naive 2.68% daily, 4.16% and
+11.59% monthly -- which is what identifies the model column as the thing that
+drifted, not the harness.
+
+That correction matters for one reading in particular: at 3.90% the monthly
+table had `both` BEATING persistence's 4.16%, which contradicted this file's
+own prose below. At the re-measured 5.88% it loses by 41%, and the prose is
+right. If a number from this table is quoted anywhere, re-run the RUNBOOK
+command first.
 
 **Read the monthly table with its correction.** An earlier version showed
 `both` beating persistence from horizon 3 on. That was wrong: the backtest was
